@@ -141,7 +141,7 @@ public struct SkillDiscovery: Sendable {
     /// - Parameter skillDirectory: A layer directory of a skill.
     /// - Returns: The `SKILL.md` file of that directory, whether or not it
     ///   exists on disk.
-    private static func skillFileURL(in skillDirectory: URL) -> URL {
+    static func skillFileURL(in skillDirectory: URL) -> URL {
         skillDirectory.appendingPathComponent(Self.skillFileName)
     }
 }

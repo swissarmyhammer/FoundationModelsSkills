@@ -57,6 +57,11 @@ type Skill {
 
   """The Markdown body of the SKILL.md, not rendered."""
   body: String!
+
+  """
+  The absolute path of the SKILL.md that gives the skill, in the layer that wins. A client shows the file, for example with Reveal in Finder.
+  """
+  path: String!
 }
 
 """

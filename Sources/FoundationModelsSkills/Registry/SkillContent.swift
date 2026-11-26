@@ -20,4 +20,7 @@ struct SkillContent: Sendable, Equatable {
     /// Read by the synthesized `Equatable` conformance; periphery sees no caller.
     // periphery:ignore
     let body: String
+
+    /// The absolute path of the winning `SKILL.md`.
+    let path: String
 }

@@ -73,6 +73,9 @@ struct SkillsGraphSkill: Codable, Sendable {
     /// The Markdown body of the `SKILL.md`, not rendered.
     let body: String
 
+    /// The absolute path of the `SKILL.md` that gives the skill.
+    let path: String
+
     /// Makes the object of the content of one skill of the registry.
     ///
     /// - Parameter content: The record, the frontmatter and the body of the
@@ -88,6 +91,7 @@ struct SkillsGraphSkill: Codable, Sendable {
         enabled = record.isEnabled
         rawDescription = content.frontmatter.description ?? ""
         body = content.body
+        path = content.path
     }
 }
 
@@ -209,6 +213,10 @@ struct SkillsGraphAPI: API {
                     Field("rawDescription", at: \.rawDescription)
                         .description("The description as the SKILL.md gives it, not rendered. An editor shows this text.")
                     Field("body", at: \.body).description("The Markdown body of the SKILL.md, not rendered.")
+                    Field("path", at: \.path)
+                        .description(
+                            "The absolute path of the SKILL.md that gives the skill, in the layer that wins. "
+                                + "A client shows the file, for example with Reveal in Finder.")
                 }
                 .description("One skill on disk, also one that is off.")
                 Enum(SkillsGraphLayer.self, as: "SkillLayer") {

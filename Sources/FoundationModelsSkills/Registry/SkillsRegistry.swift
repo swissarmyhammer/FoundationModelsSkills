@@ -1277,7 +1277,9 @@ public struct SkillsRegistry: Sendable {
     ///   - isEnabled: Whether the skill is on.
     /// - Returns: The value.
     private func content(of entry: CatalogEntry, isEnabled: Bool) -> SkillContent {
-        SkillContent(record: record(for: entry, isEnabled: isEnabled), frontmatter: entry.frontmatter, body: entry.body)
+        SkillContent(
+            record: record(for: entry, isEnabled: isEnabled), frontmatter: entry.frontmatter, body: entry.body,
+            path: SkillDiscovery.skillFileURL(in: entry.skillDirectory).path)
     }
 
     /// Builds one `records()` row for `entry`.
