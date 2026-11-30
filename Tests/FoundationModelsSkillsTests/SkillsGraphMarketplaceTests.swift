@@ -38,7 +38,18 @@ struct SkillsGraphMarketplaceTests {
     private static let selectedSkill = "review"
 
     /// The selection of each field of a `Marketplace`.
-    private static let fields = "id url ref sha path alias skills autoUpdate"
+    private static let fields = "id url ref sha path alias skills autoUpdate description"
+
+    /// The commit of the fixture snapshot of ``acmeID``.
+    private static let acmeSha = "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b"
+
+    /// The description of the `MARKETPLACE.md` of a fixture snapshot.
+    private static let acmeDescription =
+        "Skills, agents and model profiles to plan, write, test, review and commit code with a kanban board."
+
+    /// The `marketplace(id:)` document that selects the description of
+    /// ``acmeID``.
+    private static let descriptionQuery = "{ marketplace(id: \"\(acmeID)\") { description } }"
 
     /// The `resetMarketplaces` document. Its input has no required field.
     private static let resetMutation = "mutation { resetMarketplaces(input: {}) { id } }"
@@ -76,6 +87,66 @@ struct SkillsGraphMarketplaceTests {
         let marketplace = try #require(reply.data?["marketplace"] as? [String: Any])
 
         #expect(marketplace["skills"] is NSNull)
+    }
+
+    /// A marketplace whose layer root has a `MARKETPLACE.md` gives the
+    /// `description` of its front matter.
+    @Test func aMarketplaceWithAMarketplaceFileGivesItsDescription() async throws {
+        let text = "---\nname: swissarmyhammer-skills\ndescription: \(Self.acmeDescription)\n---\n\n# Skills\n"
+        let fixture = try Fixture(acmeLayerFiles: [MarketplaceLayer.marketplaceDocumentName: text])
+        defer { fixture.remove() }
+
+        let reply = try await fixture.run(Self.descriptionQuery)
+        let marketplace = try #require(reply.data?["marketplace"] as? [String: Any])
+
+        #expect(marketplace["description"] as? String == Self.acmeDescription)
+    }
+
+    /// The description is in the list of `marketplaces` too.
+    @Test func marketplacesGivesTheDescription() async throws {
+        let text = "---\ndescription: \(Self.acmeDescription)\n---\n"
+        let fixture = try Fixture(acmeLayerFiles: [MarketplaceLayer.marketplaceDocumentName: text])
+        defer { fixture.remove() }
+
+        let reply = try await fixture.run("{ marketplaces { description } }")
+        let list = try #require(reply.data?["marketplaces"] as? [[String: Any]])
+
+        #expect(list.map { $0["description"] as? String } == [Self.acmeDescription])
+    }
+
+    /// A marketplace whose layer root has no `MARKETPLACE.md` gives an
+    /// empty description.
+    @Test func aMarketplaceWithNoMarketplaceFileGivesAnEmptyDescription() async throws {
+        let fixture = try Fixture(acmeLayerFiles: [:])
+        defer { fixture.remove() }
+
+        let reply = try await fixture.run(Self.descriptionQuery)
+        let marketplace = try #require(reply.data?["marketplace"] as? [String: Any])
+
+        #expect(marketplace["description"] as? String == "")
+    }
+
+    /// A `MARKETPLACE.md` with no `description` gives an empty description.
+    @Test func aMarketplaceFileWithNoDescriptionGivesAnEmptyDescription() async throws {
+        let fixture = try Fixture(acmeLayerFiles: [MarketplaceLayer.marketplaceDocumentName: "---\nname: acme\n---\n"])
+        defer { fixture.remove() }
+
+        let reply = try await fixture.run(Self.descriptionQuery)
+        let marketplace = try #require(reply.data?["marketplace"] as? [String: Any])
+
+        #expect(marketplace["description"] as? String == "")
+    }
+
+    /// A marketplace that the skill registry has no layer for gives an empty
+    /// description.
+    @Test func aMarketplaceWithNoLayerGivesAnEmptyDescription() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+
+        let reply = try await fixture.run(Self.descriptionQuery)
+        let marketplace = try #require(reply.data?["marketplace"] as? [String: Any])
+
+        #expect(marketplace["description"] as? String == "")
     }
 
     /// `marketplace(id:)` of an id that no marketplace has is `null`.
@@ -360,6 +431,10 @@ struct SkillsGraphMarketplaceTests {
         /// The temporary root of the skill layer.
         let root: URL
 
+        /// The temporary layer root of ``acmeID``, or `nil` when the skill
+        /// registry has no marketplace layer.
+        let marketplaceRoot: URL?
+
         /// The marketplace registry, or `nil` for an endpoint with none.
         let marketplaces: MarketplaceRegistry?
 
@@ -372,9 +447,16 @@ struct SkillsGraphMarketplaceTests {
         ///   - withMarketplaces: Whether the endpoint has a marketplace
         ///     registry.
         ///   - acmeSelection: The skill selection of ``acmeID``.
+        ///   - acmeLayerFiles: The files of the layer root of ``acmeID``,
+        ///     keyed by path, or `nil` for a skill registry with no
+        ///     marketplace layer.
         /// - Throws: Whatever the folder or the schema builder throws.
-        init(withMarketplaces: Bool = true, acmeSelection: SkillSelection = .all) throws {
+        init(
+            withMarketplaces: Bool = true, acmeSelection: SkillSelection = .all,
+            acmeLayerFiles: [String: String]? = nil
+        ) throws {
             root = try HotReloadTestSupport.makeTempDirectory()
+            marketplaceRoot = try acmeLayerFiles.map { try MarketplaceTestSupport.makeTempDirectory(withFiles: $0) }
             let source = MarketplaceSource(
                 SkillsGraphMarketplaceTests.acmeURL, alias: SkillsGraphMarketplaceTests.acmeID, select: acmeSelection)
             marketplaces =
@@ -383,7 +465,15 @@ struct SkillsGraphMarketplaceTests {
                     storage: InMemoryMarketplaceSourceStorage(
                         sources: [source], defaultSources: [MarketplaceSource(SkillsGraphMarketplaceTests.toolsURL)]))
                 : nil
-            let registry = SkillsRegistry(layers: [DotfolderStack.Layer(source: .project, root: root)], mode: .open)
+            let registry: SkillsRegistry
+            if let marketplaceRoot {
+                let layer = MarketplaceTestSupport.makeMarketplaceLayer(
+                    root: marketplaceRoot, id: SkillsGraphMarketplaceTests.acmeID,
+                    sha: SkillsGraphMarketplaceTests.acmeSha)
+                registry = FakeMarketplaceProvider(layers: [layer]).makeRegistry(projectRoot: root)
+            } else {
+                registry = SkillsRegistry(layers: [DotfolderStack.Layer(source: .project, root: root)], mode: .open)
+            }
             graph = try SkillsGraph(registry: registry, marketplaces: marketplaces)
         }
 
@@ -428,9 +518,12 @@ struct SkillsGraphMarketplaceTests {
             return try #require(try GraphQLTestSupport.data(of: response)["marketplaceChanges"] as? [String: Any])
         }
 
-        /// Deletes the temporary root.
+        /// Deletes the temporary roots.
         func remove() {
             try? FileManager.default.removeItem(at: root)
+            if let marketplaceRoot {
+                try? FileManager.default.removeItem(at: marketplaceRoot)
+            }
         }
     }
 }

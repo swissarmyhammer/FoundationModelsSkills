@@ -38,10 +38,17 @@ struct SkillsGraphMarketplace: Codable, Sendable {
     /// Whether the store installs a new commit when it finds one.
     let autoUpdate: Bool
 
+    /// The `description` of the `MARKETPLACE.md` of the marketplace, or an
+    /// empty text when there is none.
+    let description: String
+
     /// Makes the object of one entry of the registry.
     ///
-    /// - Parameter entry: The entry.
-    init(_ entry: MarketplaceEntry) {
+    /// - Parameters:
+    ///   - entry: The entry.
+    ///   - description: The description of the marketplace, or an empty
+    ///     text.
+    init(_ entry: MarketplaceEntry, description: String) {
         let source = entry.source
         id = ToolkitID(entry.id)
         url = source.url
@@ -54,6 +61,7 @@ struct SkillsGraphMarketplace: Codable, Sendable {
         case .skills(let names): skills = names
         }
         autoUpdate = source.autoUpdate
+        self.description = description
     }
 }
 
@@ -297,7 +305,7 @@ extension SkillsGraphResolver {
     /// - Throws: An error of the storage of the registry.
     func marketplaces(context _: SkillsGraphContext, arguments _: NoArguments) async throws -> [SkillsGraphMarketplace] {
         guard let marketplaces else { return [] }
-        return try await Self.coding { try await marketplaces.marketplaces().map(SkillsGraphMarketplace.init) }
+        return try await Self.coding { try await marketplaces.marketplaces().map(marketplace(of:)) }
     }
 
     /// Resolves `Query.marketplace`.
@@ -310,7 +318,7 @@ extension SkillsGraphResolver {
     ) async throws -> SkillsGraphMarketplace? {
         guard let marketplaces else { return nil }
         return try await Self.coding {
-            try await marketplaces.marketplace(id: arguments.id.text).map(SkillsGraphMarketplace.init)
+            try await marketplaces.marketplace(id: arguments.id.text).map(marketplace(of:))
         }
     }
 
@@ -325,7 +333,7 @@ extension SkillsGraphResolver {
     ) async throws -> SkillsGraphMarketplace? {
         let marketplaces = try requireMarketplaces()
         return try await Self.coding {
-            SkillsGraphMarketplace(try await marketplaces.add(arguments.input.fields.newSource()))
+            marketplace(of: try await marketplaces.add(arguments.input.fields.newSource()))
         }
     }
 
@@ -341,7 +349,7 @@ extension SkillsGraphResolver {
         let marketplaces = try requireMarketplaces()
         let input = arguments.input
         return try await Self.coding {
-            SkillsGraphMarketplace(try await MarketplaceEdits.update(id: input.id.text, with: input.fields, in: marketplaces))
+            marketplace(of: try await MarketplaceEdits.update(id: input.id.text, with: input.fields, in: marketplaces))
         }
     }
 
@@ -356,7 +364,7 @@ extension SkillsGraphResolver {
     ) async throws -> SkillsGraphMarketplace? {
         let marketplaces = try requireMarketplaces()
         return try await Self.coding {
-            SkillsGraphMarketplace(try await marketplaces.remove(id: arguments.input.id.text))
+            marketplace(of: try await marketplaces.remove(id: arguments.input.id.text))
         }
     }
 
@@ -373,7 +381,18 @@ extension SkillsGraphResolver {
         context _: SkillsGraphContext, arguments _: SkillsGraphInputArguments<ResetMarketplacesInput>
     ) async throws -> [SkillsGraphMarketplace] {
         let marketplaces = try requireMarketplaces()
-        return try await Self.coding { try await marketplaces.reset().map(SkillsGraphMarketplace.init) }
+        return try await Self.coding { try await marketplaces.reset().map(marketplace(of:)) }
+    }
+
+    /// Makes the object of one entry of the marketplace list.
+    ///
+    /// The description comes from the `MARKETPLACE.md` at the layer root of
+    /// the marketplace in the current catalog of ``registry``.
+    ///
+    /// - Parameter entry: The entry.
+    /// - Returns: The object.
+    private func marketplace(of entry: MarketplaceEntry) -> SkillsGraphMarketplace {
+        SkillsGraphMarketplace(entry, description: registry.marketplaceDescription(id: entry.id))
     }
 
     /// The marketplace registry of the endpoint.

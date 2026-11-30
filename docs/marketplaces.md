@@ -393,6 +393,11 @@ GraphQL endpoint has `marketplaces`, `marketplace(id:)`, `addMarketplace`,
 `marketplaceChanges(after:)`. A reset makes the list the default list of the
 host again: the storage of the host clears its value (`resetSources()`) and
 gives the list that then applies.
+Each `Marketplace` of the endpoint has a `description`: the description from
+the `MARKETPLACE.md` of the marketplace (see
+[Describe a marketplace](#describe-a-marketplace)), or an empty text when there
+is none. `SkillsRegistry.marketplaceDocument(id:)` gives the location where the
+endpoint reads that file.
 The registry saves the list through the storage of the host. It does not
 fetch: on each change the host makes a new `MarketplaceStore` from the list.
 
@@ -422,6 +427,26 @@ root down to a selected skill into `<snapshot>/_partials/`. A partial in a more
 specific folder wins over a partial with the same name in a less specific
 folder. A `_partials/` folder in a skill folder stays in that skill folder, and
 it wins for that skill.
+
+### Describe a marketplace
+
+Put an optional `MARKETPLACE.md` file at the root of the repository, or at the
+root of the `path` subfolder. Its YAML front matter has the same shape as the
+front matter of a `SKILL.md`:
+
+```markdown
+---
+name: swissarmyhammer-skills
+description: Skills, agents and model profiles to plan, write, test, review and commit code with a kanban board.
+---
+```
+
+The snapshot of a git marketplace puts the file at its root. For a local
+marketplace, the file stays in the folder (or in its `path` subfolder), not in
+the `skills` folder. This package parses the front matter
+as it parses a `SKILL.md`, and keeps `description`. The GraphQL `Marketplace`
+gives it in its `description` field. A marketplace with no file, or with no
+`description` in the file, gives an empty text.
 
 A release is a git tag, for example `v1.0.0`. To hold the marketplace at one
 release, a host gives that tag in the `ref` field or in a `#ref` suffix.

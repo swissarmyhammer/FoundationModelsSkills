@@ -277,6 +277,9 @@ struct SkillsGraphAPI: API {
                     Field("skills", at: \.skills).description("The skills to take, or null for all the skills.")
                     Field("autoUpdate", at: \.autoUpdate)
                         .description("Whether the store installs a new commit when it finds one.")
+                    Field("description", at: \.description)
+                        .description(
+                            "The description from the MARKETPLACE.md of the marketplace, or an empty text when there is none.")
                 }
                 .description("One skill marketplace of the list.")
                 Type(SkillsGraphMarketplaceChange.self, as: "MarketplaceChange") {

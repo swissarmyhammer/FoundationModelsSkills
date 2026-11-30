@@ -181,6 +181,11 @@ type Marketplace {
 
   """Whether the store installs a new commit when it finds one."""
   autoUpdate: Boolean!
+
+  """
+  The description from the MARKETPLACE.md of the marketplace, or an empty text when there is none.
+  """
+  description: String!
 }
 
 """One change of the marketplace list."""
