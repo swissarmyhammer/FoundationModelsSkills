@@ -1,4 +1,23 @@
 ---
+comments:
+- actor: claude-code
+  id: 01m967282zgnz8ckke4dfnrajg
+  text: |-
+    ### Additions from the TestudoApp coordinator (2026-12-06)
+    - [ ] The add accepts `enabled` too: in `add skill` and in `AddSkillInput`, with the default true. `SkillWriteFields` already has `enabled`. `SkillWriter.add(name:fields:layer:)` does not write it yet, and `SkillFileText.make` has no parameter for it. `content` together with `enabled` stays a refused call.
+    - [ ] The conformance check asks for the op `list skills`. The tool has `list skill` today, and it accepts the two numbers.
+    - [ ] `filter` of `list skill` can stay when the query `skills` gets the same argument. If not, write it in the alias table as a known difference.
+
+    Do not start this task before the message of the coordinator.
+  timestamp: 2026-12-06T17:40:11.999710+00:00
+- actor: claude-code
+  id: 01m967d1savx4g2g9g1aej06ws
+  text: |-
+    ### Addition from the TestudoApp coordinator (2026-12-06): unknown error texts
+    - [ ] Check that no error of the `skills` endpoint sends the text of an unknown error to an external client. Such a text can hold an absolute path. The new `marketplaces` endpoint gives a fixed code and a fixed message for this case.
+    - Where to look: `addSkill`, `updateSkill` and `removeSkill` throw the errors of the file system and of the YAML emitter as they are. These mutations refuse an external client first, thus check also the queries and the subscription.
+    - The old marketplace fields of the `skills` endpoint have this defect. They go away in ^rdnt73m.
+  timestamp: 2026-12-06T17:46:05.994238+00:00
 depends_on:
 - 01M95X0CHY7ZFG9EEVAANC1DN7
 - 01M95X0D2G8X07HKADRRDNT73M
