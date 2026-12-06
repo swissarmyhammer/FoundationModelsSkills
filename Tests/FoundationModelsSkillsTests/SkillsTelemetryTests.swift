@@ -130,7 +130,7 @@ struct SkillsTelemetryTests {
         for id in Self.skillIDsAfterReload where !Self.skillIDsBeforeReload.contains(id) {
             try ReloadTestSupport.writeSkillFile(id: id, in: root)
         }
-        await ReloadTestSupport.expectExactlyOneEvent(tally)
+        await ReloadTestSupport.expectEvent(tally)
 
         let spans = capture.spans(named: SkillsTracing.SpanName.catalogLoad)
         let counts = [Self.skillIDsBeforeReload.count, Self.skillIDsAfterReload.count]

@@ -16,15 +16,12 @@ import Testing
 /// round trip, and a golden result against the static `release-notes`
 /// fixture.
 struct RunScriptTests {
-    /// A non-default `timeout` for the round-trip tests, chosen so a decoded
-    /// value equal to `RunScript.defaultTimeoutSeconds` could not pass by
-    /// accident.
+    /// The `timeout` of the round-trip tests.
     private static let sampleTimeoutSeconds = 5
 
     /// The count of seconds the failed-to-start test gives `RunScript`. A
     /// start that fails gives a result immediately. Thus a short timeout
-    /// makes a hang fail the test quickly. The test does not wait for
-    /// `RunScript.defaultTimeoutSeconds`.
+    /// makes a hang fail the test quickly.
     private static let failedToSpawnTimeoutSeconds: Int = 1
 
     /// Builds a `SkillsToolContext` over `roots` in `mode`, via the shared
@@ -378,10 +375,96 @@ struct RunScriptTests {
         let childPID = try #require(childPIDText.flatMap(pid_t.init))
 
         // The direct child (the `#!/bin/sh` interpreter) and everything it
-        // spawned share its process group -- give the kernel a moment to
-        // finish reaping after the group-wide SIGKILL before checking.
-        try await Task.sleep(for: .milliseconds(200))
-        #expect(kill(childPID, 0) == -1, "the backgrounded grandchild should have died with the whole process group")
+        // spawned share its process group. Thus the group-wide SIGKILL ends
+        // the grandchild, and the kernel tells it.
+        try await ProcessExitSignal.wait(for: childPID)
+    }
+
+    // MARK: - No timeout and no output limit
+
+    /// The number of lines that the script of the output cases writes: more
+    /// than the 32 lines that the result had before.
+    private static let outputLineCount = 100
+
+    /// Writes a skill with the script `scripts/writer.sh`, which writes
+    /// `outputLineCount` lines.
+    ///
+    /// - Returns: The layer root. The caller removes it.
+    private static func makeWriterSkill() throws -> URL {
+        let root = try HotReloadTestSupport.makeTempDirectory()
+        try ResourceTestSupport.writeMinimalSkillFile(id: "writer", in: root, allowedTools: "Script")
+        try ResourceTestSupport.writeExecutableShebangScript(
+            named: "writer.sh", inSkillID: "writer", under: root,
+            contents: "#!/bin/sh\nseq -f 'line %g' 1 \(outputLineCount)\n")
+        return root
+    }
+
+    /// The full output of the script of `makeWriterSkill()`, as the result
+    /// gives it.
+    private static let fullOutput = (1...outputLineCount).map { "\($0): line \($0)" }
+
+    @Test func runScriptGivesEachLineOfTheOutput() async throws {
+        let root = try Self.makeWriterSkill()
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let output = try await RunScript(id: "writer", path: "scripts/writer.sh")
+            .execute(in: Self.makeContext(roots: [root]))
+
+        let result = try #require(ResourceTestSupport.successResult(of: output))
+        #expect(result.lines == Self.outputLineCount)
+        #expect(result.output == Self.fullOutput)
+    }
+
+    /// An output that does not fit in the context of the model is cut, and the
+    /// mark names a file that has the full output.
+    @Test func runScriptCutsTheOutputToTheBudgetAndNamesTheFileWithTheFullOutput() async throws {
+        let root = try Self.makeWriterSkill()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let room = 700
+
+        let output = try await BudgetedCall.run(op: RunScript.opString, room: room) {
+            try await RunScript(id: "writer", path: "scripts/writer.sh")
+                .execute(in: Self.makeContext(roots: [root]))
+        }
+
+        let result = try #require(ResourceTestSupport.successResult(of: output))
+        #expect(try BudgetedCall.encodedCount(of: result) <= room)
+        #expect(result.lines == Self.outputLineCount)
+        #expect(result.output.first == Self.fullOutput.first)
+        let mark = try #require(result.output.last)
+        let path = try #require(mark.split(separator: "`").dropFirst().first.map(String.init))
+        defer { try? FileManager.default.removeItem(atPath: path) }
+        let file = try String(contentsOfFile: path, encoding: .utf8)
+        #expect(file == (1...Self.outputLineCount).map { "line \($0)\n" }.joined())
+    }
+
+    /// A cancel of a call with no timeout kills the script, and the call
+    /// throws the cancel. It does not give a failed result.
+    @Test(.timeLimit(.minutes(1)))
+    func aCancelOfARunWithNoTimeoutKillsTheScriptAndThrows() async throws {
+        let root = try HotReloadTestSupport.makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try ResourceTestSupport.writeMinimalSkillFile(id: "sleeper", in: root, allowedTools: "Script")
+        let pidPipe = root.appendingPathComponent("pid-pipe")
+        #expect(mkfifo(pidPipe.path, S_IRUSR | S_IWUSR) == 0)
+        try ResourceTestSupport.writeExecutableShebangScript(
+            named: "sleeper.sh", inSkillID: "sleeper", under: root,
+            contents: "#!/bin/sh\necho $$ > \"$1\"\nexec sleep 3600\n")
+
+        let call = Task {
+            try await RunScript(id: "sleeper", path: "scripts/sleeper.sh", arguments: [pidPipe.path])
+                .execute(in: Self.makeContext(roots: [root]))
+        }
+        // The read of the pipe returns when the script wrote its pid.
+        let pidBytes = try await Task.detached {
+            try FileHandle(forReadingFrom: pidPipe).readToEnd() ?? Data()
+        }.value
+        let pidText = String(decoding: pidBytes, as: UTF8.self)
+        let pid = try #require(pid_t(pidText.trimmingCharacters(in: .whitespacesAndNewlines)))
+        call.cancel()
+
+        await #expect(throws: CancellationError.self) { try await call.value }
+        try await ProcessExitSignal.wait(for: pid)
     }
 
     // MARK: - RunScript: the failed-to-start branch

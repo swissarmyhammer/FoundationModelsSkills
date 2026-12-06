@@ -2,15 +2,15 @@
 
 ## Known deviations
 
-- **A body render suspends, and the shell pass has a timeout and an output
-  limit.** The render has three passes, and a shell command runs fresh on
-  each render. The design gave no limit on that command, and it showed a
+- **A body render suspends, and a host can limit the shell pass.** The render
+  has three passes, and a shell command runs fresh on each render. The design gave no limit on that command, and it showed a
   synchronous render. The implementation gives the shell pass the same
   process control that `run script` has: the `ProcessRunner` of `FoundationModelsExtras` starts each command
   in a process group of its own, the pid stands in `ProcessRegistry.global`
-  while it runs, the whole group dies with `SIGKILL` at
-  `RenderPolicy.shellCommandTimeout`, and the read of the output stops at
-  `RenderPolicy.shellOutputByteLimit`. A command that passes either limit
+  while it runs, and the whole group dies with `SIGKILL` at a cancel of the
+  render. The host can give a timeout (`RenderPolicy.shellCommandTimeout`) and
+  a limit of the output (`RenderPolicy.shellOutputByteLimit`). There is no
+  default for the two. A command that passes a limit of the host
   gives an inert marker in place of its output, and the render of the rest of
   the body goes on. That runner is `async`, thus pass 2 is `async`, and with
   it `RenderPipeline.renderBody`, `SkillsRegistry.call(id:arguments:)` and
@@ -20,19 +20,18 @@
   only, thus it stays synchronous and every catalog reader keeps its
   signature. The pass protocol splits in two for that reason: `RenderPass`
   for the synchronous passes 1 and 3, and `ShellRenderPass` for pass 2.
-- **`read resource` adds a per-call content byte budget.** The design
-  gives one cap: 500 lines maximum for each call, and `totalLines` tells
-  the model to page with `start`/`end`. The implementation keeps that cap
-  and adds a second one: 1,000,000 content bytes for each call. Thus the
-  memory one call retains stays bounded for all line lengths. The
-  operation streams the file in 64 KiB parts and never loads the full
-  file. Each call scans to the end of the file, thus `totalLines` is
-  exact. When the next line of the window would push the content over the
-  byte budget, the window stops at the last line that fits, and `end`
-  reports that line. The model pages on from `end + 1` as before. If a
-  single line alone exceeds the budget, the operation refuses with a
-  corrective message that names the line, because no window can return
-  it. A file that is not UTF-8 text is not refused:
+- **The context of the model limits `read resource`.** The design gives one
+  cap: 500 lines maximum for each call. The implementation has no number of
+  its own. The host gives the free room of the context with each call, as
+  `ToolContext.modelTextBudget` of `FoundationModelsExtras`. With no budget
+  there is no cut. When the JSON of the result does not fit,
+  `ModelText.fitted` cuts the content, and the mark gives the `start` of the
+  next call. `end` reports the last full line, thus the model pages on from
+  `end + 1`. If not even the first line of the window fits, the mark says so
+  and names the next line. The operation streams the file in 64 KiB parts and
+  holds only the lines of the window. Each call scans to the end of the file,
+  thus `totalLines` is exact.
+  A file that is not UTF-8 text is not refused:
   a binary file gives its absolute path and its size, not its content.
   The scan stops at the first invalid byte, and the byte size comes from
   `stat`, thus the operation never loads the whole binary file. The

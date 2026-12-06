@@ -1,14 +1,14 @@
 import Foundation
 import FoundationModels
+import FoundationModelsExtras
 import Operations
 
 /// The outcome of a `read resource` operation: either the sliced content,
 /// the binary result, or a corrective message.
 ///
-/// An unknown/stale/model-hidden `id`, a path confinement violation, an
-/// unreadable file, or a single line larger than the per-call content byte
-/// budget are the conditions `ReadResource.execute(in:)` fails correctively
-/// on. A file that is not UTF-8 text is not a failure: it gives the binary
+/// An unknown/stale/model-hidden `id`, a path confinement violation, or an
+/// unreadable file are the conditions `ReadResource.execute(in:)` fails
+/// correctively on. A file that is not UTF-8 text is not a failure: it gives the binary
 /// result.
 public typealias ReadResourceOutput = CorrectiveOutcome<ReadResourceResult>
 
@@ -18,21 +18,20 @@ public typealias ReadResourceOutput = CorrectiveOutcome<ReadResourceResult>
 /// Never renders: no `$args` substitution, no shell injection, no Stencil --
 /// resources are read exactly as they sit on disk.
 ///
-/// **Paging semantics.** The file is streamed in fixed chunks, never loaded
-/// whole, so a UTF-8 text resource of any size pages. Each call returns at
-/// most `maxLinesPerCall` lines and at most `maxContentBytesPerCall` bytes of
-/// content: when the next line of the requested window would push the
-/// content past the byte budget, the window stops there and `end` reports
-/// the last line actually returned, so the caller continues from `end + 1`.
-/// `totalLines` is always the exact line count of the whole file -- every
-/// call scans the file to its end (linear in file size, but bounded in
-/// memory by one chunk plus the returned window). A line is a run of bytes
-/// ended by `\n` (0x0A); a trailing newline does not add an empty final line,
-/// the same rule that `RunScript` gets from the output tail of the Extras
-/// `ProcessRunner`.
+/// **Paging semantics.** With no `start` and no `end`, the call gives the
+/// whole file. The operation has no limit of its own on the lines or on the
+/// bytes of the content. The context of the model owns the limit, and the host
+/// gives it with the call as `ToolContext.modelTextBudget`. When the JSON of
+/// the result does not fit, `ModelText.fitted` cuts the content. The mark at
+/// the end of the cut content gives the `start` of the next call, and `end`
+/// reports the last line that the content gives in full, so the caller
+/// continues from `end + 1`. With no budget there is no cut.
 ///
-/// A single line that alone exceeds the content byte budget refuses the read
-/// with a corrective that names the line number.
+/// The file is streamed in parts, and the operation holds only the lines of
+/// the window. `totalLines` is always the exact line count of the whole file
+/// -- every call scans the file to its end. A line is a run of bytes ended by
+/// `\n` (0x0A); a trailing newline does not add an empty final line, the same
+/// rule as in the output of `RunScript`.
 ///
 /// **Binary files.** A file that is not valid UTF-8 text is binary. The read
 /// of a binary file is a success: the result gives `binary == true`, the
@@ -59,8 +58,7 @@ public struct ReadResource: OperationDefinition {
     /// The first line to return (1-based); `nil` defaults to `1`.
     public var start: Int?
 
-    /// The last line to return; `nil` defaults to `start + maxLinesPerCall -
-    /// 1`.
+    /// The last line to return; `nil` defaults to the last line of the file.
     public var end: Int?
 
     /// Creates a `ReadResource` operation by directly assigning its
@@ -71,8 +69,8 @@ public struct ReadResource: OperationDefinition {
     ///   - path: The resource's path, relative to the skill directory, or an
     ///     absolute path in a layer directory of the skill.
     ///   - start: The first line to return; `nil` defaults to `1`.
-    ///   - end: The last line to return; `nil` defaults to `start +
-    ///     maxLinesPerCall - 1`.
+    ///   - end: The last line to return; `nil` defaults to the last line of
+    ///     the file.
     public init(id: String, path: String, start: Int? = nil, end: Int? = nil) {
         self.id = id
         self.path = path
@@ -105,9 +103,9 @@ public struct ReadResource: OperationDefinition {
         ParamMeta(
             name: endKey, type: .integer, required: false,
             description:
-                "The last line to return. Defaults to start + \(Self.maxLinesPerCall - 1), capped at "
-                + "\(Self.maxLinesPerCall) lines and \(Self.maxContentBytesPerCall) content bytes per call; "
-                + "the result's end reports the last line returned."
+                "The last line to return. Defaults to the last line of the file. When the text does not fit in "
+                + "your context, the content ends with a mark that tells you how to read the rest, "
+                + "and the result's end is the last full line."
         ),
     ]
 
@@ -144,18 +142,9 @@ public struct ReadResource: OperationDefinition {
             optional: [(Self.startKey, start), (Self.endKey, end)])
     }
 
-    /// The maximum number of lines a successful read returns per call.
-    private static let maxLinesPerCall = 500
-
-    /// The maximum number of content bytes a successful read returns per
-    /// call -- the bound on the memory one call retains for its window.
-    /// A window whose lines would exceed it is cut short at the last line
-    /// that fits (`end` reports it); a single line that alone exceeds it is
-    /// refused with a corrective naming the line.
-    private static let maxContentBytesPerCall = 1_000_000
-
     /// The number of bytes one streaming read pulls from the file at a
-    /// time -- the other half of the per-call memory bound.
+    /// time. It cuts nothing: the scan joins the parts. 64 KiB is the size of
+    /// one read of the `ProcessRunner` of Extras too.
     private static let readChunkByteSize = 65_536
 
     /// Reads `path` of the combined view of `id`, or returns a corrective
@@ -177,14 +166,72 @@ public struct ReadResource: OperationDefinition {
     ///   registry.
     /// - Returns: `.success(_:)` carrying the sliced content, or the binary
     ///   result for a file that is not UTF-8 text; `.corrective(_:)` for an
-    ///   unusable id, a confinement violation, an unreadable file, or a single
-    ///   line over the content byte budget.
-    /// - Throws: Nothing; the signature carries `throws` to satisfy the
-    ///   `OperationDefinition` protocol requirement.
+    ///   unusable id, a confinement violation, or an unreadable file.
+    /// - Throws: The error of the token counter of the host, which makes the
+    ///   content fit in the context of the model.
     public func execute(in context: SkillsToolContext) async throws -> ReadResourceOutput {
-        await ResourceIDLookup.withResolvedPath(path, id: id, context: context) { relativePath, overlay in
+        let output = await ResourceIDLookup.withResolvedPath(path, id: id, context: context) { relativePath, overlay in
             read(relativePath, in: overlay)
         }
+        guard case .success(let result) = output, !result.binary else { return output }
+        return .success(try await Self.fitted(result, in: ToolContext.current?.modelTextBudget))
+    }
+
+    /// Makes `result` fit in the budget of the call.
+    ///
+    /// - Parameters:
+    ///   - result: The result with the full window.
+    ///   - budget: The budget of the call, or `nil` for no cut.
+    /// - Returns: `result` when it fits. Otherwise the result with the start
+    ///   of the content and the mark of the cut, and with `end` at the last
+    ///   line that the content gives in full.
+    /// - Throws: The error of the token counter of the host.
+    private static func fitted(
+        _ result: ReadResourceResult, in budget: ModelTextBudget?
+    ) async throws -> ReadResourceResult {
+        guard let budget else { return result }
+        let encodedBudget = budget.counting { content in result.replacing(content: content, end: result.end) }
+        let fitted = try await ModelText.fitted(result.content, in: encodedBudget) { offset in
+            restSentence(of: result, firstLine: result.start + fullLineCount(in: result.content, before: offset))
+        }
+        guard fitted.isCut else { return result }
+        let lineCount = fullLineCount(in: result.content, before: fitted.end)
+        return result.replacing(content: fitted.text, end: result.start + lineCount - 1)
+    }
+
+    /// Counts the lines that the start of `content` gives in full.
+    ///
+    /// - Parameters:
+    ///   - content: The lines of the window, joined with line breaks.
+    ///   - offset: Where the start ends, in UTF-16 units.
+    /// - Returns: The number of full lines. A line that the cut divides does
+    ///   not count.
+    private static func fullLineCount(in content: String, before offset: Int) -> Int {
+        let end = String.Index(utf16Offset: offset, in: content)
+        let brokenLines = content.utf16[..<end].count { $0 == lineBreakUnit }
+        let endsAtLineBreak = offset > 0 && end < content.endIndex && content.utf16[end] == lineBreakUnit
+        return brokenLines + (endsAtLineBreak ? 1 : 0)
+    }
+
+    /// The UTF-16 unit of a line break.
+    private static let lineBreakUnit = "\n".utf16.first
+
+    /// Gives the sentence of the mark that tells the model how to read the
+    /// rest of the window.
+    ///
+    /// - Parameters:
+    ///   - result: The result with the full window.
+    ///   - firstLine: The first line that the content does not give in full.
+    /// - Returns: The sentence. When not even the first line of the window
+    ///   fits, the same call gives the same cut. Thus the sentence says so,
+    ///   and names the next line when there is one.
+    private static func restSentence(of result: ReadResourceResult, firstLine: Int) -> String {
+        guard firstLine == result.start else {
+            return "To read the rest, call `\(opString)` again with \(startKey) \(firstLine)."
+        }
+        let tooLong = "Line \(firstLine) does not fit in your context, and `\(opString)` cannot start inside a line."
+        guard firstLine < result.totalLines else { return tooLong }
+        return tooLong + " To read the lines after it, call `\(opString)` again with \(startKey) \(firstLine + 1)."
     }
 
     /// Reads the window of the winning copy of `relativePath`, or returns a
@@ -197,8 +244,7 @@ public struct ReadResource: OperationDefinition {
     ///   - overlay: The combined view of the layer directories of the skill.
     /// - Returns: `.success(_:)` carrying the sliced content, or the binary
     ///   result for a file that is not UTF-8 text; `.corrective(_:)` for a
-    ///   confinement violation, an unreadable file, or a single line over the
-    ///   content byte budget.
+    ///   confinement violation or an unreadable file.
     private func read(_ relativePath: String, in overlay: SkillOverlay) -> ReadResourceOutput {
         guard let winningCopy = overlay.resolve(relativePath) else {
             return .corrective(Self.unresolvedMessage(path: relativePath, in: overlay))
@@ -206,18 +252,14 @@ public struct ReadResource: OperationDefinition {
         guard let statedSize = overlay.size(of: relativePath) else {
             return .corrective(Self.unreadableMessage(path: relativePath))
         }
-        let window = LineWindow(start: start, end: end, maxLines: Self.maxLinesPerCall)
-        var scanner = LineWindowScanner(
-            window: window, contentByteBudget: Self.maxContentBytesPerCall,
-            chunkByteSize: Self.readChunkByteSize)
+        let window = LineWindow(start: start, end: end)
+        var scanner = LineWindowScanner(window: window, chunkByteSize: Self.readChunkByteSize)
         switch scanner.scan(relativePath, in: overlay) {
         case .unreadable:
             return .corrective(Self.unreadableMessage(path: relativePath))
         case .nonUTF8:
             return .success(
                 .binaryFile(id: id, path: relativePath, absolutePath: winningCopy.url.path, byteSize: statedSize))
-        case .oversizedLine(let lineNumber):
-            return .corrective(Self.oversizedLineMessage(path: relativePath, lineNumber: lineNumber))
         case .window(let lines, let totalLines):
             return .success(
                 result(path: relativePath, window: window, lines: lines, totalLines: totalLines))
@@ -232,7 +274,7 @@ public struct ReadResource: OperationDefinition {
     ///   - window: The requested window; its first line is the result's
     ///     `start`.
     ///   - lines: The retained lines, in order -- possibly fewer than the
-    ///     window asked for when the file ended or the byte budget cut it.
+    ///     window asked for when the file ended.
     ///   - totalLines: The file's exact line count.
     /// - Returns: The result, whose `end` is the last line returned, or
     ///   `start - 1` when no line was.
@@ -264,40 +306,27 @@ public struct ReadResource: OperationDefinition {
     private static func unreadableMessage(path: String) -> String {
         "The path `\(path)` could not be read."
     }
-
-    /// The corrective message for a confined, readable `path` one of whose
-    /// lines alone exceeds `maxContentBytesPerCall` -- no window can return
-    /// that line, so the read is refused naming it.
-    ///
-    /// - Parameters:
-    ///   - path: The resource's path.
-    ///   - lineNumber: The 1-based number of the oversized line.
-    /// - Returns: The corrective message.
-    private static func oversizedLineMessage(path: String, lineNumber: Int) -> String {
-        "Line \(lineNumber) of `\(path)` is longer than \(Self.maxContentBytesPerCall) bytes, exceeding the "
-            + "\(Self.maxContentBytesPerCall)-byte content budget this operation returns per call."
-    }
 }
 
 /// The 1-based, inclusive line range one `read resource` call asks for,
-/// after the `start`/`end` defaults and the per-call line cap are applied.
+/// after the `start`/`end` defaults are applied.
 private struct LineWindow {
     /// The first line of the window; never below 1.
     let first: Int
 
-    /// The last line the window may hold; below `first` for an empty window.
-    let last: Int
+    /// The last line the window may hold, or `nil` for the last line of the
+    /// file; below `first` for an empty window.
+    let last: Int?
 
     /// Resolves the requested range.
     ///
     /// - Parameters:
     ///   - start: The requested first line, or `nil` for `1`.
-    ///   - end: The requested last line, or `nil` for `start + maxLines - 1`.
-    ///   - maxLines: The per-call line cap the window is clamped to.
-    init(start: Int?, end: Int?, maxLines: Int) {
+    ///   - end: The requested last line, or `nil` for the last line of the
+    ///     file.
+    init(start: Int?, end: Int?) {
         first = max(start ?? 1, 1)
-        let maxAllowedLast = first + maxLines - 1
-        last = min(end ?? maxAllowedLast, maxAllowedLast)
+        last = end
     }
 
     /// Whether `lineNumber` falls inside the window.
@@ -305,17 +334,16 @@ private struct LineWindow {
     /// - Parameter lineNumber: A 1-based line number.
     /// - Returns: Whether the window holds that line.
     func contains(_ lineNumber: Int) -> Bool {
-        lineNumber >= first && lineNumber <= last
+        lineNumber >= first && last.map { lineNumber <= $0 } ?? true
     }
 }
 
 /// Streams a resource file in fixed chunks, validating UTF-8 as it goes,
 /// counting every line, and retaining only the lines inside one
-/// `LineWindow` -- up to a content byte budget.
+/// `LineWindow`.
 ///
-/// Memory is bounded by one chunk, the incomplete-scalar carry (at most
-/// three bytes), the line being read (never past the budget), and the
-/// retained window (never past the budget).
+/// Memory holds one chunk, the incomplete-scalar carry (at most three
+/// bytes), and the window that the caller asked for.
 private struct LineWindowScanner {
     /// The outcome of one scan.
     enum Outcome {
@@ -325,10 +353,6 @@ private struct LineWindowScanner {
         /// The file holds bytes that are not valid UTF-8.
         case nonUTF8
 
-        /// The line with this 1-based number alone exceeds the content byte
-        /// budget.
-        case oversizedLine(number: Int)
-
         /// The file could not be opened or read.
         case unreadable
     }
@@ -337,9 +361,6 @@ private struct LineWindowScanner {
     private enum Interruption: Error {
         /// A byte sequence that is not valid UTF-8 was met.
         case nonUTF8
-
-        /// The first window line alone exceeded the content byte budget.
-        case oversizedLine(number: Int)
     }
 
     /// The byte that ends a line.
@@ -385,9 +406,6 @@ private struct LineWindowScanner {
     /// The window whose lines are retained.
     private let window: LineWindow
 
-    /// The maximum byte size of the retained window, newlines included.
-    private let contentByteBudget: Int
-
     /// The number of bytes each read pulls from the file.
     private let chunkByteSize: Int
 
@@ -407,21 +425,13 @@ private struct LineWindowScanner {
     /// The window lines decoded so far.
     private var retainedLines: [String] = []
 
-    /// The byte size of `retainedLines` joined by newlines.
-    private var retainedByteCount = 0
-
-    /// Whether the budget cut the window, so no further line is retained.
-    private var budgetExhausted = false
-
     /// Creates a scanner for one window.
     ///
     /// - Parameters:
     ///   - window: The window whose lines are retained.
-    ///   - contentByteBudget: The maximum byte size of the retained window.
     ///   - chunkByteSize: The number of bytes each read pulls from the file.
-    init(window: LineWindow, contentByteBudget: Int, chunkByteSize: Int) {
+    init(window: LineWindow, chunkByteSize: Int) {
         self.window = window
-        self.contentByteBudget = contentByteBudget
         self.chunkByteSize = chunkByteSize
     }
 
@@ -440,8 +450,6 @@ private struct LineWindowScanner {
             try finish()
         } catch Interruption.nonUTF8 {
             return .nonUTF8
-        } catch Interruption.oversizedLine(let number) {
-            return .oversizedLine(number: number)
         } catch {
             return .unreadable
         }
@@ -457,8 +465,7 @@ private struct LineWindowScanner {
     ///   - overlay: The combined view that gives the bytes.
     /// - Returns: `true` when the read reached the end of the file; `false`
     ///   when a read gave no bytes at all, which says the file cannot be read.
-    /// - Throws: `Interruption.nonUTF8` for invalid bytes;
-    ///   `Interruption.oversizedLine` from the line splitter.
+    /// - Throws: `Interruption.nonUTF8` for invalid bytes.
     private mutating func consumeChunks(of relativePath: String, in overlay: SkillOverlay) throws -> Bool {
         var offset = 0
         while let chunk = overlay.data(relativePath, in: offset..<(offset + chunkByteSize)) {
@@ -473,8 +480,7 @@ private struct LineWindowScanner {
     /// feeds its complete scalars to the line splitter.
     ///
     /// - Parameter chunk: The bytes just read.
-    /// - Throws: `Interruption.nonUTF8` for invalid bytes;
-    ///   `Interruption.oversizedLine` from the line splitter.
+    /// - Throws: `Interruption.nonUTF8` for invalid bytes.
     private mutating func consume(chunk: Data) throws {
         var bytes = incompleteScalar
         bytes.append(contentsOf: chunk)
@@ -482,7 +488,7 @@ private struct LineWindowScanner {
         let complete = bytes[..<completeCount]
         guard String(validating: complete, as: UTF8.self) != nil else { throw Interruption.nonUTF8 }
         incompleteScalar = Array(bytes[completeCount...])
-        try consumeLines(in: complete)
+        consumeLines(in: complete)
     }
 
     /// Ends the scan: a carry left over is a truncated scalar, and a final
@@ -500,51 +506,35 @@ private struct LineWindowScanner {
     /// newline ends.
     ///
     /// - Parameter bytes: Validated UTF-8 bytes.
-    /// - Throws: `Interruption.oversizedLine` when the first window line
-    ///   alone exceeds the budget.
-    private mutating func consumeLines(in bytes: ArraySlice<UInt8>) throws {
+    private mutating func consumeLines(in bytes: ArraySlice<UInt8>) {
         var segmentStart = bytes.startIndex
         while let newlineIndex = bytes[segmentStart...].firstIndex(of: Self.newline) {
-            try append(segment: bytes[segmentStart..<newlineIndex])
+            append(segment: bytes[segmentStart..<newlineIndex])
             commitLine()
             segmentStart = newlineIndex + 1
         }
-        try append(segment: bytes[segmentStart...])
+        append(segment: bytes[segmentStart...])
     }
 
     /// Whether the line being read belongs to the retained window.
     private var isRetainingCurrentLine: Bool {
-        window.contains(currentLineNumber) && !budgetExhausted
-    }
-
-    /// The byte size the retained window would have with the current line
-    /// added: the retained bytes, a joining newline when one is needed, and
-    /// the current line's bytes.
-    private var projectedWindowByteCount: Int {
-        retainedByteCount + (retainedLines.isEmpty ? 0 : 1) + currentLineBytes.count
+        window.contains(currentLineNumber)
     }
 
     /// Adds part of the current line, retaining its bytes only while the
-    /// line is in the window and within the budget.
+    /// line is in the window.
     ///
     /// - Parameter segment: The bytes to add; holds no newline.
-    /// - Throws: `Interruption.oversizedLine` when the first window line
-    ///   alone exceeds the budget.
-    private mutating func append(segment: ArraySlice<UInt8>) throws {
+    private mutating func append(segment: ArraySlice<UInt8>) {
         currentLineByteCount += segment.count
         guard isRetainingCurrentLine else { return }
         currentLineBytes.append(contentsOf: segment)
-        guard projectedWindowByteCount > contentByteBudget else { return }
-        guard !retainedLines.isEmpty else { throw Interruption.oversizedLine(number: currentLineNumber) }
-        budgetExhausted = true
-        currentLineBytes = []
     }
 
     /// Ends the current line: retains it when it belongs to the window,
     /// then moves to the next line number.
     private mutating func commitLine() {
         if isRetainingCurrentLine {
-            retainedByteCount = projectedWindowByteCount
             retainedLines.append(String(decoding: currentLineBytes, as: UTF8.self))
         }
         currentLineBytes.removeAll(keepingCapacity: true)

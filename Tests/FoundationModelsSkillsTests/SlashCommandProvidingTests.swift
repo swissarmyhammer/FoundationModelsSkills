@@ -298,7 +298,7 @@ struct SlashCommandProvidingTests {
     /// publishes during a test.
     ///
     /// An actor rather than relying on the `AsyncStream` itself for
-    /// assertions, mirroring `SkillsRegistryReloadTests.MetadataUpdateRecorder`.
+    /// assertions.
     private actor SlashCommandUpdateRecorder {
         private(set) var publications: [[SlashCommand]] = []
 

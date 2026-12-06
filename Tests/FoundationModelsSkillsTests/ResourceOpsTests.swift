@@ -9,7 +9,7 @@ import Testing
 ///
 /// `list resource`/`read resource` dispatched through the fused `skills`
 /// `OperationTool`, over both the static `release-notes` fixture and
-/// temp-directory fixtures generated for the confinement and cap matrices.
+/// temp-directory fixtures generated for the confinement and size matrices.
 struct ResourceOpsTests {
     // MARK: - Fixture root (mirrors SkillOperationsTests)
 
@@ -73,17 +73,17 @@ struct ResourceOpsTests {
 
     // MARK: - Paging
 
-    @Test func readResourcePagesA700LineReferenceInTwoCallsWithCorrectTotalLines() async throws {
+    @Test func readResourceGivesTheWholeFileAndAWindowOfItWithCorrectTotalLines() async throws {
         let tool = try Self.makeTool()
 
         let firstArguments = GeneratedContent(
             properties: ["op": "read resource", "id": "release-notes", "path": "references/changelog.md"])
         let firstJSON = try await tool.call(arguments: firstArguments)
         #expect(firstJSON.contains("\"start\":1"))
-        #expect(firstJSON.contains("\"end\":500"))
+        #expect(firstJSON.contains("\"end\":700"))
         #expect(firstJSON.contains("\"totalLines\":700"))
         #expect(firstJSON.contains("Changelog line 1\\n"))
-        #expect(!firstJSON.contains("Changelog line 501"))
+        #expect(firstJSON.contains("Changelog line 700"))
 
         let secondArguments = GeneratedContent(
             properties: [
@@ -172,24 +172,10 @@ struct ResourceOpsTests {
     /// The byte size the large text fixture must reach: 5 MB.
     private static let largeFixtureMinimumByteSize = 5_000_000
 
-    /// The content byte budget one `read resource` call returns, mirrored
-    /// from `ReadResource`.
-    private static let contentByteBudget = 1_000_000
-
-    /// The byte size of one line in the budget-cut fixture. Three lines of
-    /// this size fit the budget; four do not.
-    private static let budgetFixtureLineByteSize = 300_000
-
-    /// The line count of the budget-cut fixture.
-    private static let budgetFixtureLineCount = 10
-
-    /// The byte size of the single-line fixture: twice the content budget.
-    private static let oversizedLineByteSize = 2 * Self.contentByteBudget
-
     /// The line count of ASCII text that stands before the invalid bytes in
     /// the late-binary fixture. With `lateBinaryPrefixLineWidth`, the prefix
-    /// is over the content budget, so the invalid bytes are found after the
-    /// first chunk of the scan and after the requested window.
+    /// is longer than one part of the scan, so the invalid bytes are found
+    /// after the first part.
     private static let lateBinaryPrefixLineCount = 12_000
 
     /// The byte width of one late-binary prefix line, its newline included.
@@ -200,8 +186,7 @@ struct ResourceOpsTests {
     /// multiple of 9 splits one character.
     private static let multiByteSampleRepeatCount = 30_000
 
-    /// The line count of the chunk-straddle fixture: over the content
-    /// budget in total, so the old whole-file read refused it.
+    /// The line count of the chunk-straddle fixture.
     private static let multiByteFixtureLineCount = 5
 
     /// The label that opens large-fixture line `number`.
@@ -250,7 +235,7 @@ struct ResourceOpsTests {
         return try await tool.call(arguments: arguments)
     }
 
-    @Test func readResourceOnAFiveMegabyteTextPagesTheFirstWindow() async throws {
+    @Test func readResourceGivesAFiveMegabyteTextInOneCall() async throws {
         let bytes = Self.makeLargeFixtureBytes()
         #expect(bytes.count >= Self.largeFixtureMinimumByteSize)
         let root = try Self.writeSkillWithResource(id: "large", fileName: "large.txt", bytes: bytes)
@@ -260,19 +245,21 @@ struct ResourceOpsTests {
 
         #expect(!Self.isCorrective(json))
         #expect(json.contains("\"start\":1"))
-        #expect(json.contains("\"end\":500"))
+        #expect(json.contains("\"end\":\(Self.largeFixtureLineCount)"))
         #expect(json.contains("\"totalLines\":\(Self.largeFixtureLineCount)"))
         #expect(json.contains(Self.lineLabel(1)))
-        #expect(json.contains(Self.lineLabel(500)))
-        #expect(!json.contains(Self.lineLabel(501)))
+        #expect(json.contains(Self.lineLabel(Self.largeFixtureLineCount)))
     }
 
-    @Test func readResourceOnAFiveMegabyteTextPagesAMiddleWindow() async throws {
+    @Test func readResourceOnAFiveMegabyteTextGivesAMiddleWindow() async throws {
         let root = try Self.writeSkillWithResource(
             id: "large", fileName: "large.txt", bytes: Self.makeLargeFixtureBytes())
         defer { try? FileManager.default.removeItem(at: root) }
 
-        let json = try await Self.readResource(roots: [root], id: "large", path: "large.txt", start: 50_001)
+        let json = try await Self.makeTool(roots: [root]).call(
+            arguments: GeneratedContent(properties: [
+                "op": "read resource", "id": "large", "path": "large.txt", "start": 50_001, "end": 50_500,
+            ]))
 
         #expect(json.contains("\"start\":50001"))
         #expect(json.contains("\"end\":50500"))
@@ -313,43 +300,12 @@ struct ResourceOpsTests {
         #expect(json.contains("\"totalLines\":\(Self.largeFixtureLineCount)"))
     }
 
-    @Test func readResourceCutsAWindowAtTheContentByteBudgetAndReportsTheLastLineReturned() async throws {
-        var bytes = Data()
-        for _ in 1...Self.budgetFixtureLineCount {
-            bytes.append(Data(repeating: 0x42, count: Self.budgetFixtureLineByteSize - 1))
-            bytes.append(0x0A)
-        }
-        let root = try Self.writeSkillWithResource(id: "wide", fileName: "wide.txt", bytes: bytes)
-        defer { try? FileManager.default.removeItem(at: root) }
-
-        let json = try await Self.readResource(roots: [root], id: "wide", path: "wide.txt", start: 1)
-
-        #expect(!Self.isCorrective(json))
-        #expect(json.contains("\"start\":1"))
-        #expect(json.contains("\"end\":3"))
-        #expect(json.contains("\"totalLines\":\(Self.budgetFixtureLineCount)"))
-    }
-
-    @Test func readResourceOnASingleOversizedLineDrawsACorrectiveNamingTheLine() async throws {
-        let bytes = Data(repeating: 0x41, count: Self.oversizedLineByteSize)
-        let root = try Self.writeSkillWithResource(id: "oversized", fileName: "huge.txt", bytes: bytes)
-        defer { try? FileManager.default.removeItem(at: root) }
-
-        let json = try await Self.readResource(roots: [root], id: "oversized", path: "huge.txt", start: 1)
-
-        #expect(Self.isCorrective(json))
-        #expect(json.contains("exceeding"))
-        #expect(json.contains("Line 1 of"))
-        #expect(json.contains("\(Self.contentByteBudget)-byte"))
-    }
-
     @Test func readResourceGivesTheBinaryResultForNonUTF8BytesFoundAfterTheFirstChunk() async throws {
         var bytes = Data()
         for _ in 1...Self.lateBinaryPrefixLineCount {
             bytes.append(Data(repeating: 0x61, count: Self.lateBinaryPrefixLineWidth - 1))
             bytes.append(0x0A)
         }
-        #expect(bytes.count > Self.contentByteBudget)
         bytes.append(contentsOf: [0xFF, 0xFE, 0x0A])
         let root = try Self.writeSkillWithResource(id: "late-binary", fileName: "mixed.bin", bytes: bytes)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -366,7 +322,6 @@ struct ResourceOpsTests {
     @Test func readResourceKeepsMultiByteCharactersThatStraddleReadChunks() async throws {
         let line = String(repeating: "é€😀", count: Self.multiByteSampleRepeatCount)
         let text = Array(repeating: line, count: Self.multiByteFixtureLineCount).joined(separator: "\n")
-        #expect(text.utf8.count > Self.contentByteBudget)
         let root = try Self.writeSkillWithResource(id: "wide-chars", fileName: "chars.txt", bytes: Data(text.utf8))
         defer { try? FileManager.default.removeItem(at: root) }
 
@@ -473,9 +428,9 @@ struct ResourceOpsTests {
         #expect(ReadResource.operationDescription == Self.readDescriptionText)
     }
 
-    // MARK: - >100-file cap (over a generated temp skill)
+    // MARK: - Many files (over a generated temp skill)
 
-    @Test func listResourceCapsAt100RowsWithTheRealTotalOverAGeneratedTempSkill() async throws {
+    @Test func listResourceGivesEachRowOfASkillWithManyFiles() async throws {
         let root = try HotReloadTestSupport.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
 
@@ -492,12 +447,8 @@ struct ResourceOpsTests {
         let json = try await tool.call(arguments: arguments)
 
         #expect(json.contains("\"total\":150"))
-        #expect(!json.contains("\"total\":100"))
-        // The row-count cap itself was never asserted -- `total: 150` alone
-        // doesn't prove `resources` was actually truncated to 100 rather
-        // than, say, silently returning all 150. Each row's `"path":` key
-        // appears exactly once per row.
-        #expect(json.components(separatedBy: "\"path\":").count - 1 == 100)
+        // The `"path":` key appears exactly one time for each row.
+        #expect(json.components(separatedBy: "\"path\":").count - 1 == 150)
     }
 
     // MARK: - Hidden files skipped

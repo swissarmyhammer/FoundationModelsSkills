@@ -78,7 +78,7 @@ public struct ReadResourceResult: Encodable, Sendable, Equatable {
     public let start: Int
 
     /// The last line returned -- fewer than requested when the file ended or
-    /// the per-call content byte budget cut the window short; `start - 1`
+    /// the context of the model cut the window short; `start - 1`
     /// when no line was returned. Paging continues from `end + 1`. `0` for a
     /// binary file.
     public let end: Int
@@ -144,6 +144,17 @@ public struct ReadResourceResult: Encodable, Sendable, Equatable {
             id: id, path: path, content: binaryContent(absolutePath: absolutePath, byteSize: byteSize),
             start: binaryLineValue, end: binaryLineValue, totalLines: binaryLineValue,
             kind: .binary(absolutePath: absolutePath, byteSize: byteSize))
+    }
+
+    /// Gives this result with other content and another last line.
+    ///
+    /// - Parameters:
+    ///   - content: The new content.
+    ///   - end: The new last line.
+    /// - Returns: The changed copy.
+    internal func replacing(content: String, end: Int) -> Self {
+        Self(
+            id: id, path: path, content: content, start: start, end: end, totalLines: totalLines, kind: kind)
     }
 
     /// The one initializer that sets the stored fields. The text initializer

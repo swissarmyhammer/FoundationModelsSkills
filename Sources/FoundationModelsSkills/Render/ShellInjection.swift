@@ -28,13 +28,13 @@ import FoundationModelsExtras
 /// transcript" falls out of `ShellRenderPass`'s per-call contract with no extra
 /// bookkeeping here.
 ///
-/// **The limits.** `FoundationModelsExtras.ProcessRunner` starts every command, thus each one
-/// runs in a process group of its own, stands in `ProcessRegistry.global` while it runs, and
-/// dies with its whole group at `RenderPolicy.shellCommandTimeout`. The read of the output stops
-/// at `RenderPolicy.shellOutputByteLimit`, thus a command that writes without end cannot grow the
-/// memory of the host. A command that passes either limit writes no output into the body: this
-/// pass writes the inert marker of that limit in its place, and the render of the rest of the
-/// body goes on.
+/// **The limits.** `CapturedProcess` starts every command, thus each one runs in a process group
+/// of its own, and stands in `ProcessRegistry.global` while it runs. A command has no timeout and
+/// no output limit, unless the host gives one with `RenderPolicy.shellCommandTimeout` and
+/// `RenderPolicy.shellOutputByteLimit`. A cancel of the render kills the whole group of the
+/// command. A command that passes a limit of the host writes no output into the body: this pass
+/// writes the inert marker of that limit in its place, and the render of the rest of the body goes
+/// on.
 ///
 /// **Body only.** `RenderPipeline.renderMetadata` never includes this pass in its pass-set
 /// (`description`/`metadata.*` values render at metadata-build/reload/list time, where shell
@@ -72,7 +72,7 @@ public struct ShellInjection: ShellRenderPass {
     /// The inert text an injection site carries when its command wrote more than
     /// `RenderPolicy.shellOutputByteLimit`.
     ///
-    /// The kept part of the output never reaches the body, and the render of the rest of the
+    /// No part of the output reaches the body, and the render of the rest of the
     /// body goes on.
     public static let outputOverTheLimitMarker = marker(reason: "output over the limit")
 
@@ -224,19 +224,12 @@ public struct ShellInjection: ShellRenderPass {
     /// The option that tells the shell to read its command from the argument that follows.
     private static let shellCommandOption = "-c"
 
-    /// The count of lines the pass keeps of one command's output.
-    ///
-    /// The byte limit of the policy is the true bound of the memory, and the pass inlines the
-    /// whole output rather than a tail of it, thus the count of lines holds back nothing.
-    private static let outputLineCap = Int.max
-
     /// Runs `command` via `/bin/sh -c` with `workingDirectory` as its current directory and the
     /// host process's environment fully inherited, capturing merged stdout+stderr.
     ///
-    /// `ProcessRunner` of `FoundationModelsExtras` starts the shell directly, thus the shell and
-    /// each process it starts share one process group, the pid stands in `ProcessRegistry.global`
-    /// while the command runs, and the group dies with `SIGKILL` at the timeout. The exit code
-    /// of the command decides nothing: a command that failed inlines whatever it wrote, exactly
+    /// The run ends when the shell ends. A process that the command left in the background
+    /// continues, and its later output is not in the body. The exit code of the command decides
+    /// nothing: a command that failed inlines whatever it wrote, exactly
     /// as `$(...)` of a shell does.
     ///
     /// - Parameters:
@@ -247,19 +240,19 @@ public struct ShellInjection: ShellRenderPass {
     /// - Returns: The command's merged stdout+stderr, decoded as UTF-8 with trailing newlines
     ///   trimmed, or the marker of the limit the command passed.
     /// - Throws: `ProcessRunner.Failure` when the shell never reached exec -- for example when
-    ///   `workingDirectory` does not exist.
+    ///   `workingDirectory` does not exist. `CancellationError` when a cancel of the render
+    ///   killed a command with no timeout.
     private static func run(command: String, workingDirectory: URL, policy: RenderPolicy) async throws -> String {
-        let outcome = try await ProcessRunner.run(
-            executable: shellURL,
-            arguments: [shellCommandOption, command],
-            workingDirectory: workingDirectory,
-            timeout: policy.shellCommandTimeout,
-            outputCap: ProcessRunner.OutputCap(
-                lineCount: outputLineCap, byteLimit: policy.shellOutputByteLimit))
+        let process = try await CapturedProcess.run(
+            executable: shellURL, arguments: [shellCommandOption, command], workingDirectory: workingDirectory,
+            timeout: policy.shellCommandTimeout)
+        defer { process.deleteOutputFile() }
 
-        guard outcome.termination != .timedOut else { return timedOutMarker }
-        guard !outcome.isTruncated else { return outputOverTheLimitMarker }
-        return trimmingTrailingNewlines(outcome.output.joined(separator: "\n"))
+        guard process.outcome.termination != .timedOut else { return timedOutMarker }
+        if let limit = policy.shellOutputByteLimit, process.outcome.outputLength > limit {
+            return outputOverTheLimitMarker
+        }
+        return trimmingTrailingNewlines(try process.outputText())
     }
 
     /// Strips every trailing `"\n"` from `text`, mirroring POSIX `$(...)` command-substitution

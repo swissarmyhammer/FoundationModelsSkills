@@ -1,6 +1,18 @@
 ---
-position_column: todo
-position_ordinal: '8180'
+comments:
+- actor: claude-code
+  id: 01m96sv33dfdn6k5ecf82tddqv
+  text: |-
+    ### implement — changed
+    - The catalog list, the `/` menu, `list resource` and the file list of `use skill` have no limit. `catalogCharacterLimit` is optional, and only a host gives it. `SkillsTool.defaultCatalogCharacterLimit` is deprecated, and stays until FoundationModelsAgents does not use it.
+    - `read resource` and `run script` are cut only to `ToolContext.modelTextBudget`, with `ModelText.fitted`. The mark gives the next `start`, or the temporary file with the full output of the script. That file stays on the disk after a cut.
+    - `run script` and the shell injection have no default timeout and no default output limit. A run ends when the script ends: a process in the background continues, and its later output is not in the result.
+    - The tests of the list wait for a signal.
+    - evidence: `swift test`, 958 tests passed, three times in sequence, with Extras f96ea93. After that run only two comments changed.
+    - review: not complete. The `review working` run started more than 60 agent processes and was stopped. The author read the diff. A review with a small scope comes after the push.
+  timestamp: 2026-12-06T23:08:20.461757+00:00
+position_column: done
+position_ordinal: ffc880
 title: Limits with no source that cut what a model reads or kill a correct script
 ---
 ## Why

@@ -12,8 +12,8 @@ public typealias ListResourceOutput = CorrectiveOutcome<ListResourceResult>
 /// Lists every file of the combined view of a skill except `SKILL.md`.
 ///
 /// A passive, ungated read: every file of the layer directories of the skill,
-/// sorted by path, capped at `rowCap` rows with `total` reporting the real
-/// count. Hidden files (any path component starting with `.`) are silently
+/// sorted by path, with the count in `total`. The list has no row limit.
+/// Hidden files (any path component starting with `.`) are silently
 /// skipped, and the combined view itself leaves out a file that resolves
 /// outside its own layer directory -- `ReadResource`'s `path` parameter is
 /// where an escaping symlink draws a corrective, since only there does a
@@ -76,12 +76,6 @@ public struct ListResource: OperationDefinition {
         GeneratedContent(properties: [Self.idKey: id])
     }
 
-    /// The maximum number of rows a successful listing returns.
-    ///
-    /// The list of files in the answer of `use skill` gives the same number
-    /// of rows, thus `SkillFilesText` reads this value too.
-    internal static let rowCap = 100
-
     /// The skill definition file every listing excludes.
     private static let skillFileName = "SKILL.md"
 
@@ -105,7 +99,7 @@ public struct ListResource: OperationDefinition {
     public func execute(in context: SkillsToolContext) async throws -> ListResourceOutput {
         await ResourceIDLookup.withResolvedOverlay(id: id, context: context) { overlay in
             let rows = Self.listedRows(in: overlay)
-            return .success(ListResourceResult(id: id, resources: Array(rows.prefix(Self.rowCap)), total: rows.count))
+            return .success(ListResourceResult(id: id, resources: rows, total: rows.count))
         }
     }
 
@@ -123,7 +117,7 @@ public struct ListResource: OperationDefinition {
     ///
     /// - Parameter overlay: The combined view of the layer directories of the
     ///   skill.
-    /// - Returns: One row per listed file, sorted by path, with no row limit.
+    /// - Returns: One row per listed file, sorted by path.
     internal static func listedRows(in overlay: SkillOverlay) -> [ResourceRow] {
         overlay.entries().keys
             .filter { Self.isListed($0) }

@@ -1,12 +1,12 @@
 import Foundation
+import FoundationModelsExtras
 import FoundationModelsSkills
 import Testing
 
 /// Shared reload/watcher test-support helpers for `HotReloadTests` and
 /// `SkillsRegistryReloadTests`: the count-only event tally, the forwarding
 /// of one reload stream into a search agent, the generic deadline-polling
-/// loop, the "exactly one event, then settles" assertion both files' own
-/// recorders wait on, and the `SKILL.md` fixture-writing helpers -- each
+/// loop, the "exactly one event" assertion, and the `SKILL.md` fixture-writing helpers -- each
 /// previously reimplemented in parallel across the two files (review
 /// findings, 2026-07-29 21:57).
 ///
@@ -15,19 +15,31 @@ import Testing
 enum ReloadTestSupport {
     // MARK: - Event tally
 
-    /// Counts how many events a subscription has observed, independent of
-    /// their payload -- the shared shape `HotReloadTests.UpdateCallRecorder`
-    /// and `SkillsRegistryReloadTests.EventTally` duplicated identically.
+    /// Counts the events that a subscription observed.
+    ///
+    /// ``settle(_:of:in:)`` adds and removes a marker skill. The two events
+    /// of the marker are not in `count`.
     actor EventTally {
+        /// The number of observed events, without the events of the marker.
         private(set) var count = 0
 
+        /// Whether the last observed event had the marker skill.
+        private(set) var showsMarker = false
+
         /// Records one more observed event.
-        func record() {
-            count += 1
+        ///
+        /// - Parameter skillIDs: The ids of the skills that the event gives.
+        func record(skillIDs: [String]) {
+            let hasMarker = skillIDs.contains(markerSkillID)
+            if hasMarker == showsMarker {
+                count += 1
+            } else {
+                showsMarker = hasMarker
+            }
         }
     }
 
-    /// Starts a background task that iterates `stream` (when non-`nil`)
+    /// Starts a background task that iterates `stream`
     /// and records one event into `tally` per element.
     ///
     /// The caller evaluates `stream` on its own thread -- `registry.onReload`
@@ -39,15 +51,29 @@ enum ReloadTestSupport {
     /// it times out.
     ///
     /// - Parameters:
+    ///   - stream: The already-subscribed stream to iterate.
+    ///   - tally: The tally each element is recorded into.
+    /// - Returns: The subscription task; the caller cancels it once done
+    ///   observing.
+    static func tally(_ stream: AsyncStream<[SkillMetadata]>, into tally: EventTally) -> Task<Void, Never> {
+        Task {
+            for await metadata in stream { await tally.record(skillIDs: metadata.map(\.id)) }
+        }
+    }
+
+    /// Starts a background task that records one event into `tally` for each
+    /// list of slash commands, as ``tally(_:into:)`` does for the metadata.
+    ///
+    /// - Parameters:
     ///   - stream: The already-subscribed stream to iterate, or `nil` for a
     ///     stream that is absent, which records nothing.
     ///   - tally: The tally each element is recorded into.
     /// - Returns: The subscription task; the caller cancels it once done
     ///   observing.
-    static func tally<Element: Sendable>(_ stream: AsyncStream<Element>?, into tally: EventTally) -> Task<Void, Never> {
+    static func tally(_ stream: AsyncStream<[SlashCommand]>?, into tally: EventTally) -> Task<Void, Never> {
         Task {
             guard let stream else { return }
-            for await _ in stream { await tally.record() }
+            for await commands in stream { await tally.record(skillIDs: commands.map(\.name)) }
         }
     }
 
@@ -75,7 +101,7 @@ enum ReloadTestSupport {
         Task {
             for await metadata in stream {
                 await agent.update(items: metadata)
-                await tally.record()
+                await tally.record(skillIDs: metadata.map(\.id))
             }
         }
     }
@@ -130,35 +156,6 @@ enum ReloadTestSupport {
         return newest
     }
 
-    /// The number of new events, after the baseline, that proves a second
-    /// and unwanted event came after the one event the caller expects.
-    private static let oneEventTooMany = 2
-
-    /// Asserts that exactly one new event lands (per `countGetter`) after
-    /// `baseline`: the count reaches `baseline + 1` within `signalTimeout`,
-    /// and stays there through `settleWindow`.
-    ///
-    /// - Parameters:
-    ///   - countGetter: Reads the current observed-event count.
-    ///   - baseline: The count observed before the action under test.
-    ///   - signalTimeout: How long to wait for the first new event.
-    ///   - settleWindow: How long to keep watching afterward to confirm no
-    ///     *second* event follows it.
-    /// - Returns: The settled count, for chaining a further action's
-    ///   `baseline` in the same test.
-    @discardableResult
-    static func expectExactlyOneEvent(
-        countGetter: () async -> Int, since baseline: Int, signalTimeout: Duration, settleWindow: Duration
-    ) async -> Int {
-        let afterFirst = await Self.poll(countGetter, until: { $0 >= baseline + 1 }, timeout: signalTimeout)
-        #expect(afterFirst == baseline + 1)
-
-        let afterSettling = await Self.poll(
-            countGetter, until: { $0 >= baseline + oneEventTooMany }, timeout: settleWindow)
-        #expect(afterSettling == baseline + 1)
-        return afterSettling
-    }
-
     /// The number of seconds of ``expectedSignalTimeout``. The literal is
     /// named here, because a literal inside the `.seconds(_:)` call is a
     /// magic number.
@@ -172,36 +169,125 @@ enum ReloadTestSupport {
     /// thus neither suite holds a private copy of it.
     static let expectedSignalTimeout: Duration = .seconds(expectedSignalTimeoutSeconds)
 
-    /// How long a wait keeps watching, after an expected publication
-    /// arrived, to confirm that no second publication follows it.
-    static let noFurtherSignalWindow: Duration = .seconds(1)
-
-    /// Asserts that exactly one new event lands on `tally` after `baseline`,
-    /// with ``expectedSignalTimeout`` and ``noFurtherSignalWindow``.
+    /// Waits until `tally` holds a minimum of `count` events.
     ///
     /// - Parameters:
-    ///   - tally: The tally to assert against.
-    ///   - baseline: The count observed before the action under test. The
-    ///     default is `0`, for a tally that the action started empty.
-    /// - Returns: The settled count, for chaining a further action's
-    ///   `baseline` in the same test.
-    @discardableResult
-    static func expectExactlyOneEvent(_ tally: EventTally, since baseline: Int = 0) async -> Int {
-        await expectExactlyOneEvent(
-            countGetter: { await tally.count }, since: baseline,
-            signalTimeout: expectedSignalTimeout, settleWindow: noFurtherSignalWindow)
+    ///   - tally: The tally to read.
+    ///   - count: The number of events to wait for. The default is one.
+    static func expectEvent(_ tally: EventTally, reaching count: Int = 1) async {
+        let reached = await poll({ await tally.count }, until: { $0 >= count }, timeout: expectedSignalTimeout)
+        #expect(reached >= count)
     }
 
-    /// Asserts that no new event lands on `tally` after `baseline` through
-    /// ``noFurtherSignalWindow``.
+    /// Asserts that exactly one new event lands on `tally` after `baseline`.
+    ///
+    /// The function waits for the event, and then for ``settle(_:of:in:)``.
+    /// Thus the count is final when the function reads it, and no case waits a
+    /// fixed time for an event that must not come.
     ///
     /// - Parameters:
     ///   - tally: The tally to assert against.
     ///   - baseline: The count observed before the action under test. The
     ///     default is `0`, for a tally that the action started empty.
-    static func expectNoEvent(_ tally: EventTally, since baseline: Int = 0) async {
-        let settled = await poll({ await tally.count }, until: { $0 > baseline }, timeout: noFurtherSignalWindow)
-        #expect(settled == baseline)
+    ///   - registry: The registry that gives the events.
+    ///   - root: The root of a layer of `registry`.
+    /// - Throws: Whatever ``settle(_:of:in:)`` throws.
+    static func expectExactlyOneEvent(
+        _ tally: EventTally, since baseline: Int = 0, of registry: SkillsRegistry, in root: URL
+    ) async throws {
+        await expectEvent(tally, reaching: baseline + 1)
+        try await settle([tally], of: registry, in: root)
+        #expect(await tally.count == baseline + 1)
+    }
+
+    /// Asserts that no new event lands on `tally` after `baseline`.
+    ///
+    /// - Parameters:
+    ///   - tally: The tally to assert against.
+    ///   - baseline: The count observed before the action under test. The
+    ///     default is `0`, for a tally that the action started empty.
+    ///   - registry: The registry that gives the events.
+    ///   - root: The root of a layer of `registry`.
+    /// - Throws: Whatever ``settle(_:of:in:)`` throws.
+    static func expectNoEvent(
+        _ tally: EventTally, since baseline: Int = 0, of registry: SkillsRegistry, in root: URL
+    ) async throws {
+        try await settle([tally], of: registry, in: root)
+        #expect(await tally.count == baseline)
+    }
+
+    /// The id of the skill that ``settle(_:of:in:)`` adds and removes.
+    static let markerSkillID = "settle-marker"
+
+    /// Waits until each tally holds every event of the files that are in the
+    /// layers now.
+    ///
+    /// The first `reload()` publishes each difference that is on the disk. A
+    /// rebuild that finds no difference publishes nothing, thus a late signal
+    /// of the watcher gives no event after it. The function then adds a marker
+    /// skill, and waits until each tally saw it. A stream gives its events in
+    /// order, thus each tally then holds all the events before the marker. At
+    /// the end the function removes the marker, and waits for that event too.
+    ///
+    /// The marker comes into the root, and goes out of it, with one rename.
+    /// Thus no rebuild finds a part of it. It is hidden from the model, thus
+    /// no search index holds it.
+    ///
+    /// - Parameters:
+    ///   - tallies: The tallies that follow `registry`.
+    ///   - registry: The registry that gives the events.
+    ///   - root: The root of a layer of `registry`.
+    /// - Throws: The error of a file operation.
+    static func settle(_ tallies: [EventTally], of registry: SkillsRegistry, in root: URL) async throws {
+        let outside = try HotReloadTestSupport.makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: outside) }
+        try writeSkillFile(
+            id: markerSkillID, in: outside, extraFrontmatter: "disable-model-invocation: true\n")
+        let outsideMarker = outside.appendingPathComponent(markerSkillID, isDirectory: true)
+        let marker = root.appendingPathComponent(markerSkillID, isDirectory: true)
+
+        registry.reload()
+        try FileManager.default.moveItem(at: outsideMarker, to: marker)
+        registry.reload()
+        await expectMarker(true, on: tallies)
+        try FileManager.default.moveItem(at: marker, to: outsideMarker)
+        registry.reload()
+        await expectMarker(false, on: tallies)
+    }
+
+    /// Waits until the last event of each tally has, or does not have, the
+    /// marker skill.
+    ///
+    /// - Parameters:
+    ///   - isShown: Whether the last event must have the marker.
+    ///   - tallies: The tallies to read.
+    private static func expectMarker(_ isShown: Bool, on tallies: [EventTally]) async {
+        for tally in tallies {
+            let shows = await poll(
+                { await tally.showsMarker }, until: { $0 == isShown }, timeout: expectedSignalTimeout)
+            #expect(shows == isShown)
+        }
+    }
+
+    /// Writes a change that a registry which does not watch `root` must not
+    /// see, and waits until a watcher of `root` saw it.
+    ///
+    /// The function makes a control registry that watches `root`. The reload
+    /// of the control registry is the signal that the change of the disk
+    /// reached a watcher. The caller then reads its own registry.
+    ///
+    /// - Parameters:
+    ///   - root: The root that the control registry watches.
+    ///   - change: Writes one change of a skill into `root`.
+    /// - Throws: Whatever `change` throws.
+    static func waitForAControlWatcher(of root: URL, after change: () throws -> Void) async throws {
+        let control = SkillsRegistry(roots: [root], mode: .open, watch: true)
+        let tally = EventTally()
+        let subscription = Self.tally(control.onReload, into: tally)
+        defer { subscription.cancel() }
+        try change()
+        await expectEvent(tally)
+        withExtendedLifetime(control) {}
     }
 
     // MARK: - Fixture file helpers

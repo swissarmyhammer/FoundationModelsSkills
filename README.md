@@ -79,8 +79,8 @@ schema is a plain string. The description and the schema are fixed when the
 tool is made. A skill that a hot reload adds is found by `search skill` and
 loads with `use skill` in the same session. The next session gets it in the
 description. An unknown id gets a corrective that names the closest usable ids
-and the `search skill` call. `catalogCharacterLimit` (8,000 characters by
-default) limits the list. See
+and the `search skill` call. The list has no limit, unless the host
+gives one with `catalogCharacterLimit`. See
 [`docs/operations.md`](docs/operations.md).
 
 `show skill` gives the fields and the source text of one skill, also one that is

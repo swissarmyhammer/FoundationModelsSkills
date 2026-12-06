@@ -45,10 +45,6 @@ struct SkillsCatalogNoticeTests {
     /// The op of the run that starts a child session, in the child case.
     private static let childStartOp = "use skill"
 
-    /// How long the release case watches the sink after it releases the
-    /// follower. A follower that still runs posts inside this window.
-    private static let releaseWindow: Duration = .milliseconds(300)
-
     // MARK: - One notice for a visible change
 
     @Test(.timeLimit(.minutes(1)))
@@ -58,7 +54,7 @@ struct SkillsCatalogNoticeTests {
         let session = Session()
         session.mount(fixture.tool)
 
-        try await Self.expectExactlyOneNotice(on: session) {
+        try await Self.expectExactlyOneNotice(on: session, root: fixture.root) {
             try ReloadTestSupport.writeSkillFile(id: Self.firstAddedSkillID, in: fixture.root)
         }
         let notice = try #require(await session.sink.notices.first)
@@ -82,7 +78,7 @@ struct SkillsCatalogNoticeTests {
         let session = Session()
         session.mount(tool)
 
-        try await Self.expectExactlyOneNotice(on: session) {
+        try await Self.expectExactlyOneNotice(on: session, root: root) {
             _ = try await tool.call(
                 arguments: GeneratedContent(properties: [
                     "op": "add skill", "id": Self.firstAddedSkillID,
@@ -229,6 +225,8 @@ struct SkillsCatalogNoticeTests {
         let registry = SkillsRegistry(roots: [root], mode: .open)
         let seed = registry.metadata()
         let (reloads, publish) = AsyncStream.makeStream(of: [SkillMetadata].self)
+        let (termination, terminate) = AsyncStream.makeStream(of: Never.self)
+        publish.onTermination = { _ in terminate.finish() }
         let session = Session()
         let board: CatalogNoticeBoard
 
@@ -248,7 +246,7 @@ struct SkillsCatalogNoticeTests {
         }
 
         publish.yield(seed + [Self.visibleSkill(Self.secondAddedSkillID)])
-        try await Task.sleep(for: Self.releaseWindow)
+        for await _ in termination {}
 
         #expect(await session.sink.notices.count == 1, "a released follower must post no more notices")
         #expect(board.sessionIDs == [session.registry.sessionID])
@@ -297,20 +295,31 @@ struct SkillsCatalogNoticeTests {
     /// Runs `trigger`, and asserts that `session` then gets exactly one
     /// notice and no second one.
     ///
+    /// After the first notice the function adds `secondAddedSkillID`, and
+    /// waits for that notice. The notices come in order, thus a second notice
+    /// that names only that skill proves that `trigger` posted one notice.
+    ///
     /// - Parameters:
     ///   - session: The session that mounted the tool. Its sink holds no
     ///     notice before the call.
+    ///   - root: The watched root of the tool.
     ///   - trigger: The change under test.
-    /// - Throws: Whatever `trigger` throws.
+    /// - Throws: Whatever `trigger` or the file write throws.
     private static func expectExactlyOneNotice(
-        on session: Session, after trigger: () async throws -> Void
-    ) async rethrows {
+        on session: Session, root: URL, after trigger: () async throws -> Void
+    ) async throws {
         try await trigger()
-        await ReloadTestSupport.expectExactlyOneEvent(
-            countGetter: { await session.sink.notices.count }, since: 0,
-            signalTimeout: ReloadTestSupport.expectedSignalTimeout,
-            settleWindow: ReloadTestSupport.noFurtherSignalWindow)
+        #expect(await session.notices(reaching: 1).count == 1)
+
+        try ReloadTestSupport.writeSkillFile(id: secondAddedSkillID, in: root)
+        let notices = await session.notices(reaching: noticeCountWithTheSecondSkill)
+        #expect(notices.count == noticeCountWithTheSecondSkill)
+        #expect(notices.last?.added.map(\.name) == [secondAddedSkillID])
     }
+
+    /// The notices of one change under test and of the add of
+    /// `secondAddedSkillID` after it.
+    private static let noticeCountWithTheSecondSkill = 2
 
     /// Builds a tool over a watched registry, applies `change` to its root,
     /// and asserts that the change posts no notice.
@@ -332,7 +341,7 @@ struct SkillsCatalogNoticeTests {
         defer { tally.cancel() }
 
         try change(fixture.root)
-        await ReloadTestSupport.expectExactlyOneEvent(reloads)
+        await ReloadTestSupport.expectEvent(reloads)
         try ReloadTestSupport.writeSkillFile(id: Self.secondAddedSkillID, in: fixture.root)
         let notices = await session.notices(reaching: 1)
 

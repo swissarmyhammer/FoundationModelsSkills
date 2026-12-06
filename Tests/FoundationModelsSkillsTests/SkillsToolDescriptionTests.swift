@@ -6,9 +6,10 @@ import Testing
 /// the model as its description.
 ///
 /// The text has fixed sentences, then a list of the visible skills. The
-/// list has a character limit. The text tries four steps in order and stops
-/// at the first one that fits: (a) each skill with its full description,
-/// (b) each description shortened to the menu length, (c) the ids only on
+/// list has no limit, unless the host gives one. With a limit, the text tries
+/// four steps in order and stops at the first one that fits: (a) each skill
+/// with its full description, (b) each description shortened to the longest
+/// length that fits, (c) the ids only on
 /// one line, and (d) as many ids as fit and a count of the others. Each case
 /// below makes a catalog that stops at one step.
 struct SkillsToolDescriptionTests {
@@ -17,13 +18,8 @@ struct SkillsToolDescriptionTests {
     /// A limit that each small catalog of these cases fits in.
     private static let generousLimit = 8_000
 
-    /// The length of each long description in the limit cases. It is longer
-    /// than the menu length, thus step (b) shortens it.
+    /// The length of each long description in the limit cases.
     private static let longDescriptionLength = 300
-
-    /// The most characters a description has after step (b): the menu
-    /// length and one ellipsis.
-    private static let shortenedDescriptionMaximum = 201
 
     /// The number of skills in the case that stops at step (b).
     private static let fewSkillCount = 3
@@ -36,8 +32,8 @@ struct SkillsToolDescriptionTests {
     private static let manySkillCount = 20
 
     /// A limit that holds each id of the many skills on one line, but not a
-    /// shortened description for each of them.
-    private static let idOnlyLimit = 900
+    /// description of one word for each of them.
+    private static let idOnlyLimit = 300
 
     /// The number of skills in the case that stops at step (d).
     private static let hugeSkillCount = 200
@@ -117,7 +113,7 @@ struct SkillsToolDescriptionTests {
 
     // MARK: - (b) The descriptions shorten
 
-    @Test func overTheLimitEachDescriptionShortensToTheMenuLength() throws {
+    @Test func overTheLimitEachDescriptionShortensToTheLongestLengthThatFits() throws {
         let catalog = Self.longCatalog(count: Self.fewSkillCount)
 
         let text = SkillsToolDescription.make(catalog: catalog, characterLimit: Self.shortenLimit)
@@ -130,8 +126,29 @@ struct SkillsToolDescriptionTests {
             let prefix = "- \(entry.id): "
             #expect(line.hasPrefix(prefix))
             #expect(line.hasSuffix("…"), "a shortened description ends with an ellipsis")
-            #expect(line.count - prefix.count <= Self.shortenedDescriptionMaximum)
         }
+        let oneMoreWordOnEachLine = catalog.count * "word ".count
+        #expect(list.count + oneMoreWordOnEachLine > Self.shortenLimit, "one more word on each line does not fit")
+    }
+
+    @Test func aDescriptionWithNoSpaceShortensInsideTheText() throws {
+        let catalog = [Self.skill(id: "explore", description: String(repeating: "技", count: 50))]
+        let shortened = "- explore: " + String(repeating: "技", count: 10) + "…"
+
+        let text = SkillsToolDescription.make(catalog: catalog, characterLimit: shortened.count)
+
+        #expect(try Self.list(in: text) == shortened)
+    }
+
+    // MARK: - No limit
+
+    @Test func withNoLimitEachSkillOfAHugeCatalogShowsItsFullDescription() throws {
+        let catalog = Self.longCatalog(count: Self.hugeSkillCount)
+
+        let text = SkillsToolDescription.make(catalog: catalog, characterLimit: nil)
+
+        #expect(
+            try Self.list(in: text) == catalog.map { "- \($0.id): \($0.description)" }.joined(separator: "\n"))
     }
 
     // MARK: - (c) The ids only

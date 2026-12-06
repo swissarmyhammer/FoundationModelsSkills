@@ -541,18 +541,14 @@ struct SkillsRegistryTests {
         #expect(await registry.preloadedBodies().contains("Body text, unused by this fixture's own tests."))
     }
 
-    // MARK: - commandListing() description truncation
+    // MARK: - commandListing() description
 
-    /// Writes a `SKILL.md` under `root` whose `description:` is well over
-    /// `SkillsRegistry`'s menu truncation cap, built from repeated words so
-    /// the truncation boundary always lands on a space.
-    ///
-    /// - Parameter root: The directory to write the skill's own subdirectory
-    ///   and `SKILL.md` under.
-    /// - Throws: Whatever `writeSkillFixture(id:skillMarkdown:in:)` throws.
-    private static func writeLongDescriptionSkill(in root: URL) throws {
+    /// The menu has no limit of its own: a long description is complete.
+    @Test func aLongDescriptionIsCompleteInCommandListing() throws {
+        let root = try Self.makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
         let longDescription = Array(repeating: "wordwordword", count: 30).joined(separator: " ")
-        try writeSkillFixture(
+        try Self.writeSkillFixture(
             id: "long-description",
             skillMarkdown: """
                 ---
@@ -562,46 +558,12 @@ struct SkillsRegistryTests {
                 Body text, unused by this fixture's own tests.
                 """,
             in: root)
-    }
-
-    @Test func aDescriptionOverTwoHundredCharactersIsTruncatedInCommandListingButFullLengthInMetadata()
-        throws
-    {
-        let root = try Self.makeTempDirectory()
-        defer { try? FileManager.default.removeItem(at: root) }
-        try Self.writeLongDescriptionSkill(in: root)
 
         let registry = SkillsRegistry(roots: [root], mode: .open)
-
-        let metadataEntry = try #require(registry.metadata().first { $0.id == "long-description" })
-        #expect(metadataEntry.description.count > 200)
 
         let listingEntry = try #require(registry.commandListing().first { $0.id == "long-description" })
-        let listingDescription = try #require(listingEntry.description)
-        #expect(listingDescription.count <= 201)
-        #expect(listingDescription.hasSuffix("…"))
-        #expect(metadataEntry.description.hasPrefix(listingDescription.dropLast()))
-    }
-
-    @Test func aDescriptionAtOrUnderTwoHundredCharactersIsUnchangedInCommandListing() throws {
-        let root = try Self.makeTempDirectory()
-        defer { try? FileManager.default.removeItem(at: root) }
-        let shortDescription = String(repeating: "a", count: 200)
-        try Self.writeSkillFixture(
-            id: "boundary-description",
-            skillMarkdown: """
-                ---
-                name: boundary-description
-                description: "\(shortDescription)"
-                ---
-                Body text, unused by this fixture's own tests.
-                """,
-            in: root)
-
-        let registry = SkillsRegistry(roots: [root], mode: .open)
-
-        let listingEntry = try #require(registry.commandListing().first { $0.id == "boundary-description" })
-        #expect(listingEntry.description == shortDescription)
+        #expect(listingEntry.description == longDescription)
+        #expect(registry.metadata().first { $0.id == "long-description" }?.description == longDescription)
     }
 
     // MARK: - An unreadable SKILL.md drops the skill with a `.skip` diagnostic

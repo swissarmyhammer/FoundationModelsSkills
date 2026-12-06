@@ -9,16 +9,6 @@ import Testing
 /// names the marketplace that lost; and one provider update rebuilds the
 /// catalog one time, also for a `watch: false` registry.
 struct MarketplaceRegistryTests {
-    /// How long a test waits for an expected `onReload` publication before
-    /// it treats the absence as a failure (mirrors
-    /// `SkillsRegistryReloadTests.expectedSignalTimeout`).
-    private static let expectedSignalTimeout: Duration = .seconds(10)
-
-    /// How long a test waits, after an expected publication arrived, to
-    /// confirm that no *second* publication follows it (mirrors
-    /// `SkillsRegistryReloadTests.noFurtherSignalWindow`).
-    private static let noFurtherSignalWindow: Duration = .seconds(1)
-
     /// The id of the skill every precedence test writes into each layer.
     private static let sharedSkillID = "commit"
 
@@ -122,9 +112,7 @@ struct MarketplaceRegistryTests {
         defer { subscription.cancel() }
 
         try fixture.publishSecondMarketplaceUpdate(body: "second marketplace body v2", sha: "sha-second-2")
-        await ReloadTestSupport.expectExactlyOneEvent(
-            countGetter: { await tally.count }, since: 0,
-            signalTimeout: Self.expectedSignalTimeout, settleWindow: Self.noFurtherSignalWindow)
+        try await ReloadTestSupport.expectExactlyOneEvent(tally, of: registry, in: fixture.localRoot)
 
         let bodyAfter = try await registry.call(id: Self.sharedSkillID)
         #expect(bodyAfter.contains("second marketplace body v2"))

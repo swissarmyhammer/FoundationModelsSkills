@@ -129,15 +129,16 @@ internal enum ResourceIDLookup {
     ///   id that did not resolve. `UnusableSkillIDText` writes that message,
     ///   thus `use skill` gives the same text: the closest usable ids and the
     ///   `search skill` call.
+    /// - Throws: Whatever `whenGranted` throws.
     internal static func withResolvedOverlay<Success: Encodable & Sendable & Equatable>(
-        id: String, context: SkillsToolContext, whenGranted: (SkillOverlay) async -> CorrectiveOutcome<Success>
-    ) async -> CorrectiveOutcome<Success> {
+        id: String, context: SkillsToolContext, whenGranted: (SkillOverlay) async throws -> CorrectiveOutcome<Success>
+    ) async rethrows -> CorrectiveOutcome<Success> {
         guard Self.isUsable(id: id, context: context) else {
             return .corrective(
                 UnusableSkillIDText.message(
                     id: id, catalog: context.registry.metadata(), visibilityPredicate: context.visibilityPredicate))
         }
-        return await whenGranted(Self.overlay(id: id, context: context))
+        return try await whenGranted(Self.overlay(id: id, context: context))
     }
 
     /// Resolves `id`, then finds the path of `path` relative to a layer
@@ -164,15 +165,16 @@ internal enum ResourceIDLookup {
     ///     directory of the skill holds an absolute `path`.
     /// - Returns: `whenResolved`'s result, the corrective message for an id
     ///   that did not resolve, or the denied corrective for `path`.
+    /// - Throws: Whatever `whenResolved` throws.
     internal static func withResolvedPath<Success: Encodable & Sendable & Equatable>(
         _ path: String, id: String, context: SkillsToolContext,
-        whenResolved: (String, SkillOverlay) async -> CorrectiveOutcome<Success>
-    ) async -> CorrectiveOutcome<Success> {
-        await withResolvedOverlay(id: id, context: context) { overlay in
+        whenResolved: (String, SkillOverlay) async throws -> CorrectiveOutcome<Success>
+    ) async rethrows -> CorrectiveOutcome<Success> {
+        try await withResolvedOverlay(id: id, context: context) { overlay in
             guard let relativePath = overlay.relativePath(for: path) else {
                 return .corrective(ResourcePathRules.deniedMessage(path: path))
             }
-            return await whenResolved(relativePath, overlay)
+            return try await whenResolved(relativePath, overlay)
         }
     }
 

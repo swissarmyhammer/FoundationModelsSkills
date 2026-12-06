@@ -10,16 +10,6 @@ import Testing
 /// layer, and the read-only seed folder that serves a git marketplace when
 /// the cache holds none.
 struct MarketplaceLocalSourceTests {
-    /// How long a test waits for an expected `onReload` publication before it
-    /// treats the absence as a failure (mirrors
-    /// `MarketplaceStoreTests.expectedSignalTimeout`).
-    private static let expectedSignalTimeout: Duration = .seconds(10)
-
-    /// How long a test waits, after an expected publication arrived, to
-    /// confirm that no second publication follows it (mirrors
-    /// `MarketplaceStoreTests.noFurtherSignalWindow`).
-    private static let noFurtherSignalWindow: Duration = .seconds(1)
-
     /// The skill id that every fixture holds.
     private static let skillID = MarketplaceTestSupport.fixtureSkillID
 
@@ -82,13 +72,10 @@ struct MarketplaceLocalSourceTests {
         let subscription = ReloadTestSupport.tally(stream, into: tally)
         defer { subscription.cancel() }
 
-        try ReloadTestSupport.writeSkillFile(
-            id: Self.skillID, in: folder.appendingPathComponent("skills", isDirectory: true),
-            body: "local folder body v2")
+        let skills = folder.appendingPathComponent("skills", isDirectory: true)
+        try ReloadTestSupport.writeSkillFile(id: Self.skillID, in: skills, body: "local folder body v2")
 
-        await ReloadTestSupport.expectExactlyOneEvent(
-            countGetter: { await tally.count }, since: 0,
-            signalTimeout: Self.expectedSignalTimeout, settleWindow: Self.noFurtherSignalWindow)
+        try await ReloadTestSupport.expectExactlyOneEvent(tally, of: registry, in: skills)
         #expect(try await registry.call(id: Self.skillID).contains("local folder body v2"))
     }
 
@@ -114,16 +101,13 @@ struct MarketplaceLocalSourceTests {
         var stack = DotfolderStack(name: "skills", workingDirectory: localRoot, environment: [:])
         stack.layers = [DotfolderStack.Layer(source: .project, root: localRoot)]
         let registry = SkillsRegistry(marketplaces: provider, stack: stack, mode: .open, watch: true)
-        let stream = registry.onReload
-        let tally = ReloadTestSupport.EventTally()
-        let subscription = ReloadTestSupport.tally(stream, into: tally)
-        defer { subscription.cancel() }
 
-        try ReloadTestSupport.writeSkillFile(id: "beta", in: root, body: "added body")
+        try await ReloadTestSupport.waitForAControlWatcher(of: root) {
+            try ReloadTestSupport.writeSkillFile(id: "beta", in: root, body: "added body")
+        }
+        await registry.stopWatching()
 
-        let count = await ReloadTestSupport.poll(
-            { await tally.count }, until: { $0 > 0 }, timeout: Self.noFurtherSignalWindow)
-        #expect(count == 0)
+        #expect(registry.metadata().map(\.id) == [Self.skillID])
     }
 
     // MARK: - The read-only seed folder

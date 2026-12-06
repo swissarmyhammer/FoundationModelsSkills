@@ -167,8 +167,14 @@ struct MarketplaceEndToEndTests {
 
         let events = await fixture.store.update()
         #expect(events == [.updated(id: marketplaceAID, from: first, to: second)])
-        await ReloadTestSupport.expectExactlyOneEvent(fixture.reloads)
-        await ReloadTestSupport.expectExactlyOneEvent(fixture.searcherUpdates)
+        let tallies = [fixture.reloads, fixture.searcherUpdates]
+        for tally in tallies {
+            await ReloadTestSupport.expectEvent(tally)
+        }
+        try await ReloadTestSupport.settle(tallies, of: fixture.registry, in: fixture.cache.localRoot)
+        for tally in tallies {
+            #expect(await tally.count == 1)
+        }
 
         let useJSON = try await fixture.tool.call(
             arguments: GeneratedContent(properties: ["op": "use skill", "id": alphaID]))

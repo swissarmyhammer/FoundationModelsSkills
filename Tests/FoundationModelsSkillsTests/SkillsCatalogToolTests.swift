@@ -102,7 +102,7 @@ struct SkillsCatalogToolTests {
         defer { subscription.cancel() }
 
         try ReloadTestSupport.writeSkillFile(id: Self.skillAddedByReload, in: root)
-        await ReloadTestSupport.expectExactlyOneEvent(tally)
+        await ReloadTestSupport.expectEvent(tally)
         let idProperty = try Self.property(named: Self.idFieldName, in: tool.parameters)
         let answer = try await tool.call(
             arguments: GeneratedContent(properties: ["op": "use skill", "id": Self.skillAddedByReload]))

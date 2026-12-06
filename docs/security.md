@@ -17,18 +17,21 @@
   ` ```! ` block as text. A host in the App Sandbox gives `.sandboxed`.
   `SkillsToolContext` refuses `.open` in a sandboxed process with
   `ToolModeError.openModeInSandbox`.
-- **Every child process has a group, a timeout and an output limit.** This
+- **Every child process has a group that a cancel kills.** This
   applies to the open mode. Both paths start their process with the
   `ProcessRunner` of
   `FoundationModelsExtras`. Each command runs in a process group of its own,
   its pid stands in `ProcessRegistry.global` while it runs, and the whole
-  group dies with `SIGKILL` at the timeout. The read of the merged output
-  stops at a byte limit, thus a command that writes without end cannot grow
-  the memory of the host. For the `` !`shell` `` injection the host sets both
-  limits with `RenderPolicy.shellCommandTimeout` and
-  `RenderPolicy.shellOutputByteLimit`, and a command that passes either limit
-  writes an inert marker into the body instead of its output. For `run
-  script` the caller sets the timeout with the `timeout` parameter.
+  group dies with `SIGKILL` at a cancel or at the timeout. The command writes
+  its output to a temporary file that only the user can read, thus a command
+  that writes without end does not use the memory of the host. It uses the
+  disk until a cancel or a timeout. There is no default timeout and no default
+  output limit. For the `` !`shell` `` injection the host can set the two with
+  `RenderPolicy.shellCommandTimeout` and `RenderPolicy.shellOutputByteLimit`,
+  and a command that passes a limit writes an inert marker into the body
+  instead of its output. For `run script` the caller can set the `timeout`
+  parameter. A process that a command left in the background continues after
+  the command ends.
 - **Untrusted layers render untrusted.** Only the layer a host tags
   `.defaults` (shipped, consumer-controlled content) renders
   Stencil-trusted. Each user or project layer renders through the

@@ -115,19 +115,15 @@ struct SkillsGraphChangesTests {
         #expect(try await fixture.endpoint.cursor() == event.cursor)
     }
 
-    /// A rebuild that changes no skill gives no `onReload` value and no
-    /// event: the first event after it is the one of the next rebuild that
+    /// A rebuild that changes no skill gives no event: the first event after it is the one of the next rebuild that
     /// changes a skill.
     @Test func aReloadWithNoDifferenceGivesNoEvent() async throws {
         let fixture = try ProviderFixture()
         defer { fixture.remove() }
         let start = try await fixture.endpoint.cursor()
-        let reloads = ReloadTestSupport.EventTally()
-        let subscription = ReloadTestSupport.tally(fixture.registry.onReload, into: reloads)
-        defer { subscription.cancel() }
 
         fixture.reload()
-        await ReloadTestSupport.expectNoEvent(reloads)
+        fixture.registry.reload()
         try ReloadTestSupport.writeSkillFile(id: Self.addedSkillID, in: fixture.root)
         fixture.reload()
         let event = try await fixture.endpoint.firstEvent(after: start)

@@ -347,7 +347,7 @@ public struct SkillsRegistry: Sendable {
     ///     a body render starts no process. It has no default: each host
     ///     states its mode.
     ///   - policy: The render policy every render call this registry makes
-    ///     honors. Defaults to `RenderPolicy()`, the default limits.
+    ///     honors. Defaults to `RenderPolicy()`, no limit.
     ///   - watch: Whether to watch every root and rebuild the catalog on
     ///     change. Defaults to `false` -- a static catalog,
     ///     matching this initializer's prior behavior.
@@ -382,7 +382,7 @@ public struct SkillsRegistry: Sendable {
     ///     a body render starts no process. It has no default: each host
     ///     states its mode.
     ///   - policy: The render policy every render call this registry makes
-    ///     honors. Defaults to `RenderPolicy()`, the default limits.
+    ///     honors. Defaults to `RenderPolicy()`, no limit.
     ///   - watch: Whether to watch every layer root and rebuild the catalog
     ///     on change. Defaults to `false` -- a static catalog,
     ///     matching this initializer's prior behavior.
@@ -419,7 +419,7 @@ public struct SkillsRegistry: Sendable {
     ///     a body render starts no process. It has no default: each host
     ///     states its mode.
     ///   - policy: The render policy every render call this registry makes
-    ///     honors. Defaults to `RenderPolicy()`, the default limits.
+    ///     honors. Defaults to `RenderPolicy()`, no limit.
     ///   - watch: Whether to watch every layer root and rebuild the catalog
     ///     on change. Defaults to `false` -- a static catalog.
     ///   - templateContext: The session template context of the host: the
@@ -494,7 +494,7 @@ public struct SkillsRegistry: Sendable {
     ///     a body render starts no process. It has no default: each host
     ///     states its mode.
     ///   - policy: The render policy every render call this registry makes
-    ///     honors. Defaults to `RenderPolicy()`, the default limits.
+    ///     honors. Defaults to `RenderPolicy()`, no limit.
     ///   - watch: Whether to watch every local layer root, and the root of
     ///     each marketplace layer that a folder on this computer backs, and
     ///     rebuild the catalog on change.
@@ -1319,7 +1319,9 @@ public struct SkillsRegistry: Sendable {
     /// Includes a model-hidden-but-user-invocable entry (e.g. `deploy`,
     /// `disable-model-invocation: true`); excludes a `user-invocable:
     /// false` entry (e.g. `lint`) entirely. Each row's `description` is
-    /// rendered the same render pass 1+3 way `metadata()` renders its own.
+    /// rendered the same render pass 1+3 way `metadata()` renders its own,
+    /// and has its full length. The client that draws the menu knows its
+    /// width, thus it cuts the text when it must.
     ///
     /// - Returns: One `SkillListing` per user-invocable catalog entry,
     ///   sorted by id.
@@ -1329,43 +1331,17 @@ public struct SkillsRegistry: Sendable {
     }
 
     /// Builds one `commandListing()` row for `entry`, with its description
-    /// rendered and truncated for the menu.
+    /// rendered.
     ///
     /// - Parameter entry: The catalog entry to build a row for.
-    /// - Returns: The row, `description` rendered and menu-truncated when
-    ///   present, and `source` naming the marketplace the skill came from.
+    /// - Returns: The row, `description` rendered when present, and `source` naming the marketplace the skill came from.
     private func listing(for entry: CatalogEntry) -> SkillListing {
         var listing = SkillListing(id: entry.id, frontmatter: entry.frontmatter, body: entry.body)
         listing.source = entry.marketplace?.displayText
         if let description = entry.frontmatter.description {
-            listing.description = Self.truncatedForMenu(renderedMetadataText(text: description, entry: entry))
+            listing.description = renderedMetadataText(text: description, entry: entry)
         }
         return listing
-    }
-
-    /// The maximum `description` length `commandListing()` shows in the
-    /// user `/` menu (truncated for the menu").
-    /// `metadata()` renders the same description full-length -- this cap
-    /// applies only to the menu surface and to the shortened step of the
-    /// `skills` tool description (`SkillsToolDescription`).
-    private static let menuDescriptionMaxLength = 200
-
-    /// Truncates `text` to at most `menuDescriptionMaxLength` characters,
-    /// breaking on the last word boundary at or before the limit where one
-    /// exists and appending an ellipsis.
-    ///
-    /// The `/` menu and the shortened step of `SkillsToolDescription` both
-    /// use this one function, thus the two surfaces shorten a description in
-    /// the same way.
-    ///
-    /// - Parameter text: The rendered description to truncate.
-    /// - Returns: `text` unchanged when it already fits within the limit;
-    ///   otherwise the truncated, ellipsis-suffixed text.
-    internal static func truncatedForMenu(_ text: String) -> String {
-        guard text.count > menuDescriptionMaxLength else { return text }
-        let limit = text.index(text.startIndex, offsetBy: menuDescriptionMaxLength)
-        let breakIndex = text[..<limit].lastIndex(of: " ") ?? limit
-        return text[..<breakIndex].trimmingCharacters(in: .whitespaces) + "…"
     }
 
     // MARK: - preloadedBodies()

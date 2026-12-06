@@ -161,7 +161,7 @@ struct RenderPipelineTests {
             argumentSubstitution: RecordingPass(name: "argumentSubstitution", recorder: recorder),
             shellInjection: RecordingPass(name: "shellInjection", recorder: recorder),
             stencil: RecordingPass(name: "stencil", recorder: recorder))
-        let policy = RenderPolicy(shellOutputByteLimit: RenderPolicy.defaultShellOutputByteLimit + 1)
+        let policy = RenderPolicy(shellOutputByteLimit: 1)
 
         _ = try await pipeline.renderBody(request(policy: policy))
 
@@ -177,7 +177,7 @@ struct RenderPipelineTests {
             argumentSubstitution: RecordingPass(name: "argumentSubstitution", recorder: recorder),
             shellInjection: RecordingPass(name: "shellInjection", recorder: recorder),
             stencil: RecordingPass(name: "stencil", recorder: recorder))
-        let policy = RenderPolicy(shellOutputByteLimit: RenderPolicy.defaultShellOutputByteLimit + 1)
+        let policy = RenderPolicy(shellOutputByteLimit: 1)
 
         _ = try pipeline.renderMetadata(request(policy: policy))
 

@@ -183,10 +183,7 @@ struct UseSkillPlainTextTests {
     /// line break makes the one blank line between the body and the list.
     private static let bodySeparator = "\n"
 
-    /// The number of rows that the list gives at most.
-    private static let rowLimit = 100
-
-    /// The number of files of the skill that the row-limit test writes.
+    /// The number of files of the skill with many files.
     private static let manyFileCount = 102
 
     @Test func useSkillOfReleaseNotesGivesTheBodyThenTheFilesAndTheCalls() async throws {
@@ -261,7 +258,7 @@ struct UseSkillPlainTextTests {
         #expect(answer == renderedBody + Self.bodySeparator + Self.generatedReferenceFilesText)
     }
 
-    @Test func aSkillWithMoreFilesThanTheLimitListsTheLimitAndCountsTheRest() async throws {
+    @Test func aSkillWithManyFilesListsEachFile() async throws {
         let directories = try LayerFixtureSupport.makeLayerDirectories(count: 1)
         defer { LayerFixtureSupport.removeDirectories(directories) }
         try ResourceTestSupport.writeMinimalSkillFile(id: Self.generatedSkillID, in: directories[0])
@@ -275,10 +272,9 @@ struct UseSkillPlainTextTests {
         let answer = try await Self.useAnswer(id: Self.generatedSkillID, registry: registry)
 
         let renderedBody = try await registry.call(id: Self.generatedSkillID, arguments: [])
-        let rows = paths.prefix(Self.rowLimit).map { "- \($0) (reference)" }
+        let rows = paths.map { "- \($0) (reference)" }
         let expected =
             ["Files of this skill:"] + rows + [
-                #"2 more files are not listed. See them with {"op": "list resource", "id": "generated"}."#,
                 "",
                 #"To read a file, call the `skills` tool with {"op": "read resource", "id": "generated", "#
                     + #""path": "<path>"}. Give the path as it is in this list."#,

@@ -19,11 +19,12 @@ public enum SkillsTool {
     /// `search skill` or `list skills` answer.
     internal static let toolName = "skills"
 
-    /// The default `catalogCharacterLimit` of every `make` factory: the most
-    /// characters the catalog list of the tool description may have.
-    ///
-    /// 8,000 characters is the value Codex uses when it does not know the
-    /// size of the context window.
+    /// The limit that each `make` factory had before the limit was optional.
+    /// No code of this package reads it.
+    @available(
+        *, deprecated,
+        message: "The catalog list has no default limit. Give nil for the full list, or the limit of the host."
+    )
     public static let defaultCatalogCharacterLimit = 8_000
 
     /// Builds the fused `skills` tool over `context`.
@@ -59,9 +60,10 @@ public enum SkillsTool {
     ///   - context: The shared context every operation's `execute(in:)` runs
     ///     against.
     ///   - catalogCharacterLimit: The most characters the catalog list of
-    ///     the description may have. Defaults to
-    ///     `defaultCatalogCharacterLimit`. See `SkillsToolDescription` for
-    ///     the steps that make a large catalog fit.
+    ///     the description may have, from the host, which knows the context
+    ///     of its model. Defaults to `nil`: the list has no limit, and gives
+    ///     each skill with its full description. See `SkillsToolDescription`
+    ///     for the steps that make a large catalog fit a limit.
     /// - Returns: The fused `skills` tool, ready to register on a
     ///   `LanguageModelSession`. A command-line host drives
     ///   `SkillsCatalogTool.operationTool`.
@@ -72,7 +74,7 @@ public enum SkillsTool {
     ///   on any other schema-fusion failure, and an error of the GraphQL
     ///   schema builder from `SkillsGraph.init(registry:)`.
     public static func make(
-        context: SkillsToolContext, catalogCharacterLimit: Int = defaultCatalogCharacterLimit
+        context: SkillsToolContext, catalogCharacterLimit: Int? = nil
     ) throws -> SkillsCatalogTool {
         let catalog = context.registry.metadata().filter(context.visibilityPredicate)
         return try SkillsCatalogTool(

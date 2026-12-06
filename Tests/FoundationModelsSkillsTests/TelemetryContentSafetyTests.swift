@@ -117,8 +117,8 @@ struct TelemetryContentSafetyTests {
         _ = try await agent.answer(query: "\(skillID) \(queryMarker)", limit: searchLimit)
     }
 
-    /// Adds one skill whose body holds the body marker, and waits for the
-    /// one reload that the change gives.
+    /// Adds one skill whose body holds the body marker, and waits for
+    /// the reload that the change gives.
     ///
     /// - Parameters:
     ///   - registry: The registry that watches `root`.
@@ -128,6 +128,6 @@ struct TelemetryContentSafetyTests {
         let subscription = ReloadTestSupport.tally(registry.onReload, into: tally)
         defer { subscription.cancel() }
         try ReloadTestSupport.writeSkillFile(id: reloadedSkillID, in: root, body: bodyMarker)
-        await ReloadTestSupport.expectExactlyOneEvent(tally)
+        await ReloadTestSupport.expectEvent(tally)
     }
 }

@@ -177,7 +177,8 @@ struct SkillEnablementWriteTests {
 
         let text = try fixture.text(in: .user)
         #expect(text.contains("Says goodbye.") && text.contains("enabled: false"))
-        await ReloadTestSupport.expectExactlyOneEvent(tally)
+        try await ReloadTestSupport.expectExactlyOneEvent(
+            tally, of: fixture.registry, in: fixture.root(of: .user))
     }
 
     /// `disable skill` gives a change with the id in `changed`.
@@ -316,7 +317,7 @@ struct SkillEnablementWriteTests {
         ///
         /// - Parameter source: The source of the layer.
         /// - Returns: The root.
-        private func root(of source: DotfolderStack.Source) -> URL {
+        func root(of source: DotfolderStack.Source) -> URL {
             directories[sources.firstIndex(of: source) ?? sources.startIndex]
         }
     }

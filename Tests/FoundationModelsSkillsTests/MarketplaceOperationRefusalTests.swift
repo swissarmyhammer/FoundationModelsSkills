@@ -122,7 +122,7 @@ struct MarketplaceOperationRefusalTests {
             registry:embedder:followReloads:catalogCharacterLimit:visibilityPredicate:sandboxProbe:)
 
         let tool = try await factory(
-            Self.emptyRegistry(at: root), nil, true, SkillsTool.defaultCatalogCharacterLimit, { _ in true }, .live)
+            Self.emptyRegistry(at: root), nil, true, nil, { _ in true }, .live)
 
         #expect(tool.name == SkillsTool.toolName)
     }
@@ -136,7 +136,7 @@ struct MarketplaceOperationRefusalTests {
 
         let tool = try await factory(
             Self.emptyRegistry(at: root), ScriptedLanguageModel(""), nil, true,
-            SkillsTool.defaultCatalogCharacterLimit, { _ in true }, .live)
+            nil, { _ in true }, .live)
 
         #expect(tool.name == SkillsTool.toolName)
     }

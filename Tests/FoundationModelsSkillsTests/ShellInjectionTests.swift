@@ -321,7 +321,7 @@ struct ShellInjectionTests {
     private static let smallByteLimit = 64
 
     /// The count of bytes `longOutputCommand` writes: more than
-    /// `smallByteLimit`, thus the cap cuts the output.
+    /// `smallByteLimit`, thus the output passes the limit.
     private static let longOutputByteCount = 1000
 
     /// A command that writes `longOutputByteCount` bytes on one line.
@@ -372,10 +372,6 @@ struct ShellInjectionTests {
     /// into.
     private static let childPIDFileName = "child-pid.txt"
 
-    /// How long the group-kill case waits after the marker came back, so the
-    /// kernel can finish the reap of the group it killed.
-    private static let reapWindow: Duration = .milliseconds(200)
-
     /// A command that starts `endlessCommand` in the background, writes the
     /// process id of that grandchild to `childPIDFileName`, and then waits.
     ///
@@ -402,8 +398,7 @@ struct ShellInjectionTests {
         let pidText = try String(contentsOf: pidFile, encoding: .utf8)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let childPID = try #require(pid_t(pidText), "the command must write the process id of its grandchild")
-        try await Task.sleep(for: Self.reapWindow)
-        #expect(kill(childPID, 0) == -1, "the grandchild must die with the whole process group")
+        try await ProcessExitSignal.wait(for: childPID)
     }
 
     /// A slow command does not stop the render of the rest of the body: the
@@ -422,14 +417,22 @@ struct ShellInjectionTests {
         #expect(result == "slow \(ShellInjection.timedOutMarker) fast quick")
     }
 
-    /// The host gets the limits from `RenderPolicy`, and the default of each
-    /// one is the safe value this package sets.
-    @Test func theDefaultPolicyCarriesTheSafeShellLimits() {
+    /// With no limit of the host, the pass inlines the full output of a
+    /// command.
+    @Test func withTheDefaultPolicyALongOutputIsComplete() async throws {
+        let workingDirectory = try makeTempDirectory()
         let policy = RenderPolicy()
+        #expect(policy.shellCommandTimeout == nil)
+        #expect(policy.shellOutputByteLimit == nil)
+        let body = "!`printf '%0\(Self.hugeOutputByteCount)d' 0`"
 
-        #expect(policy.shellCommandTimeout == RenderPolicy.defaultShellCommandTimeout)
-        #expect(policy.shellOutputByteLimit == RenderPolicy.defaultShellOutputByteLimit)
+        let result = try await render(body, request: request(text: body, workingDirectory: workingDirectory))
+
+        #expect(result == String(repeating: "0", count: Self.hugeOutputByteCount))
     }
+
+    /// A count of bytes above the limit of 1 MiB that the pass had before.
+    private static let hugeOutputByteCount = 2_000_000
 
     // MARK: - git-context fixture: preload: true + a deterministic injection
 

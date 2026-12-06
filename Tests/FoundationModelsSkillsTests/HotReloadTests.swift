@@ -75,7 +75,7 @@ struct HotReloadTests {
             root: root, registry: registry, updates: updates, embedder: embedder)
         let preloadedAfterRemove = try await Self.stepThreeRemove(
             root: root, registry: registry, updates: updates, tool: tool)
-        try await Self.stepFourVisibilityFlip(root: root, updates: updates, tool: tool)
+        try await Self.stepFourVisibilityFlip(root: root, registry: registry, updates: updates, tool: tool)
         try await Self.stepFivePreloadAndListing(
             registry: registry, tool: tool, schemaBefore: schemaBefore, preloadedAfterAdd: preloadedAfterAdd,
             preloadedAfterEdit: preloadedAfterEdit, preloadedAfterRemove: preloadedAfterRemove)
@@ -113,7 +113,7 @@ struct HotReloadTests {
         defer { subscription.cancel() }
 
         try ReloadTestSupport.writeSkillFile(id: "bravo", in: root, descriptionSuffix: "v1")
-        await Self.expectExactlyOneUpdate(updates, since: 0)
+        try await ReloadTestSupport.expectExactlyOneEvent(updates, since: 0, of: registry, in: root)
 
         let postReloadMatches = try await agent.search(query: "anything", limit: 5)
         #expect(postReloadMatches.map(\.id) == ["bravo"])
@@ -182,7 +182,7 @@ struct HotReloadTests {
         let preloadedAfterAdd = await registry.preloadedBodies()
 
         await embedGate.open()
-        await Self.expectExactlyOneUpdate(updates, since: 0)
+        try await ReloadTestSupport.expectExactlyOneEvent(updates, since: 0, of: registry, in: root)
 
         let caughtUp = await Self.waitForDiagnostic(
             diagnostics, timeout: ReloadTestSupport.expectedSignalTimeout
@@ -223,7 +223,7 @@ struct HotReloadTests {
             id: "charlie", in: root, descriptionSuffix: "v1",
             extraFrontmatter: "preload: true\ndisable-model-invocation: true\n",
             body: "Preload payload v2 for charlie.")
-        await Self.expectExactlyOneUpdate(updates, since: baseline)
+        try await ReloadTestSupport.expectExactlyOneEvent(updates, since: baseline, of: registry, in: root)
         await Self.waitForEmbeddedTextCount(
             embedder, atLeast: countBeforeEdit + 1, timeout: ReloadTestSupport.expectedSignalTimeout)
         let countAfterRealEdit = embedder.embeddedTextCount
@@ -238,11 +238,9 @@ struct HotReloadTests {
 
         let secondBaseline = await updates.count
         try ReloadTestSupport.writeSkillFile(id: "bravo", in: root, descriptionSuffix: "v2")
-        await ReloadTestSupport.expectNoEvent(updates, since: secondBaseline)
+        try await ReloadTestSupport.expectNoEvent(updates, since: secondBaseline, of: registry, in: root)
         // No async catch-up follows a no-op touch, so there is nothing to
-        // poll for -- the noFurtherSignalWindow the no-update wait above
-        // already spent is long enough for a wrongly-triggered re-embed to
-        // have started.
+        // poll for: the wait above ends after the searcher got each update.
         #expect(embedder.embeddedTextCount == countAfterRealEdit, "a no-op touch (unchanged content) must not re-embed")
 
         return preloadedAfterEdit
@@ -271,7 +269,7 @@ struct HotReloadTests {
         let baseline = await updates.count
         try FileManager.default.removeItem(at: root.appendingPathComponent("alpha", isDirectory: true))
         try FileManager.default.removeItem(at: root.appendingPathComponent("charlie", isDirectory: true))
-        await Self.expectExactlyOneUpdate(updates, since: baseline)
+        try await ReloadTestSupport.expectExactlyOneEvent(updates, since: baseline, of: registry, in: root)
 
         let searchAnswer = try await tool.call(
             arguments: GeneratedContent(properties: ["op": "search skill", "query": "alpha"]))
@@ -304,15 +302,16 @@ struct HotReloadTests {
     ///
     /// - Parameters:
     ///   - root: The watched temp root.
+    ///   - registry: The registry under test.
     ///   - updates: Tallies every forwarded `update(items:)` call.
     ///   - tool: The fused `skills` tool to dispatch through.
     private static func stepFourVisibilityFlip(
-        root: URL, updates: ReloadTestSupport.EventTally, tool: SkillsCatalogTool
+        root: URL, registry: SkillsRegistry, updates: ReloadTestSupport.EventTally, tool: SkillsCatalogTool
     ) async throws {
         let baseline = await updates.count
         try ReloadTestSupport.writeSkillFile(
             id: "bravo", in: root, descriptionSuffix: "v2", extraFrontmatter: "disable-model-invocation: true\n")
-        await Self.expectExactlyOneUpdate(updates, since: baseline)
+        try await ReloadTestSupport.expectExactlyOneEvent(updates, since: baseline, of: registry, in: root)
 
         let searchAnswer = try await tool.call(
             arguments: GeneratedContent(properties: ["op": "search skill", "query": "bravo"]))
@@ -399,21 +398,6 @@ struct HotReloadTests {
         recordingInto recorder: ReloadTestSupport.EventTally
     ) -> Task<Void, Never> {
         ReloadTestSupport.forward(registry.onReload, to: agent, recordingInto: recorder)
-    }
-
-    /// Asserts that exactly one new `update(items:)` call lands on `recorder`
-    /// after `baseline`: the count reaches `baseline + 1` within
-    /// `ReloadTestSupport.expectedSignalTimeout`, and stays there through
-    /// `ReloadTestSupport.noFurtherSignalWindow`.
-    ///
-    /// - Parameters:
-    ///   - recorder: The recorder to assert against.
-    ///   - baseline: The call count observed before the action under test.
-    private static func expectExactlyOneUpdate(_ recorder: ReloadTestSupport.EventTally, since baseline: Int) async {
-        await ReloadTestSupport.expectExactlyOneEvent(
-            countGetter: { await recorder.count }, since: baseline,
-            signalTimeout: ReloadTestSupport.expectedSignalTimeout,
-            settleWindow: ReloadTestSupport.noFurtherSignalWindow)
     }
 
     // MARK: - Diagnostic polling

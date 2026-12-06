@@ -54,8 +54,8 @@ extension SkillsTool {
     ///     itself. Defaults to `true`. See `assemble(registry:mode:embedder:
     ///     selection:followReloads:catalogCharacterLimit:visibilityPredicate:sandboxProbe:)`.
     ///   - catalogCharacterLimit: The most characters the catalog list of
-    ///     the tool description may have. Defaults to
-    ///     `defaultCatalogCharacterLimit`. See `make(context:catalogCharacterLimit:)`.
+    ///     the tool description may have. Defaults to `nil`, no limit. See
+    ///     `make(context:catalogCharacterLimit:)`.
     ///   - visibilityPredicate: Which catalog entries this tool presents.
     ///     Defaults to `SkillMetadata.isModelVisible`, the model-facing
     ///     surface.
@@ -73,7 +73,7 @@ extension SkillsTool {
         model: any LanguageModel,
         embedder: (any PooledEmbedding)? = nil,
         followReloads: Bool = true,
-        catalogCharacterLimit: Int = defaultCatalogCharacterLimit,
+        catalogCharacterLimit: Int? = nil,
         visibilityPredicate: @escaping @Sendable (SkillMetadata) -> Bool = { $0.isModelVisible },
         sandboxProbe: SandboxProbe = .live
     ) async throws -> SkillsCatalogTool {
@@ -118,7 +118,7 @@ extension SkillsTool {
         model: any LanguageModel,
         embedder: (any PooledEmbedding)? = nil,
         followReloads: Bool = true,
-        catalogCharacterLimit: Int = defaultCatalogCharacterLimit,
+        catalogCharacterLimit: Int? = nil,
         visibilityPredicate: @escaping @Sendable (SkillMetadata) -> Bool = { $0.isModelVisible },
         sandboxProbe: SandboxProbe = .live,
         marketplaces _: MarketplaceRegistry?
@@ -153,8 +153,8 @@ extension SkillsTool {
     ///     itself. Defaults to `true`. See `assemble(registry:mode:embedder:
     ///     selection:followReloads:catalogCharacterLimit:visibilityPredicate:sandboxProbe:)`.
     ///   - catalogCharacterLimit: The most characters the catalog list of
-    ///     the tool description may have. Defaults to
-    ///     `defaultCatalogCharacterLimit`. See `make(context:catalogCharacterLimit:)`.
+    ///     the tool description may have. Defaults to `nil`, no limit. See
+    ///     `make(context:catalogCharacterLimit:)`.
     ///   - visibilityPredicate: Which catalog entries this tool presents.
     ///     Defaults to `SkillMetadata.isModelVisible`, the model-facing
     ///     surface.
@@ -171,7 +171,7 @@ extension SkillsTool {
         registry: SkillsRegistry,
         embedder: (any PooledEmbedding)? = nil,
         followReloads: Bool = true,
-        catalogCharacterLimit: Int = defaultCatalogCharacterLimit,
+        catalogCharacterLimit: Int? = nil,
         visibilityPredicate: @escaping @Sendable (SkillMetadata) -> Bool = { $0.isModelVisible },
         sandboxProbe: SandboxProbe = .live
     ) async throws -> SkillsCatalogTool {
@@ -214,7 +214,7 @@ extension SkillsTool {
         registry: SkillsRegistry,
         embedder: (any PooledEmbedding)? = nil,
         followReloads: Bool = true,
-        catalogCharacterLimit: Int = defaultCatalogCharacterLimit,
+        catalogCharacterLimit: Int? = nil,
         visibilityPredicate: @escaping @Sendable (SkillMetadata) -> Bool = { $0.isModelVisible },
         sandboxProbe: SandboxProbe = .live,
         marketplaces _: MarketplaceRegistry?
@@ -256,7 +256,7 @@ extension SkillsTool {
         embedder: (any PooledEmbedding)?,
         selection: SelectionConfig?,
         followReloads: Bool,
-        catalogCharacterLimit: Int,
+        catalogCharacterLimit: Int?,
         visibilityPredicate: @escaping @Sendable (SkillMetadata) -> Bool,
         sandboxProbe: SandboxProbe
     ) async throws -> SkillsCatalogTool {

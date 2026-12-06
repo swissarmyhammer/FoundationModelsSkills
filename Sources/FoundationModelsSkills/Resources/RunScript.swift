@@ -42,8 +42,8 @@ public struct RunScript: OperationDefinition {
     /// Positional arguments to pass to the script.
     public var arguments: [String]?
 
-    /// Seconds to allow before killing the script's process group; `nil`
-    /// defaults to `defaultTimeoutSeconds`.
+    /// Seconds to allow before killing the script's process group; `nil` for
+    /// no timeout.
     public var timeout: Int?
 
     /// Creates a `RunScript` operation by directly assigning its
@@ -55,7 +55,7 @@ public struct RunScript: OperationDefinition {
     ///     absolute path in a layer directory of the skill.
     ///   - arguments: Positional arguments to pass to the script.
     ///   - timeout: Seconds to allow before killing the script's process
-    ///     group; `nil` defaults to `defaultTimeoutSeconds`.
+    ///     group; `nil` for no timeout.
     public init(id: String, path: String, arguments: [String]? = nil, timeout: Int? = nil) {
         self.id = id
         self.path = path
@@ -86,7 +86,7 @@ public struct RunScript: OperationDefinition {
         ParamMeta(
             name: timeoutKey, type: .integer, required: false,
             description:
-                "Seconds to allow before killing the script's process group. Defaults to \(Self.defaultTimeoutSeconds)."
+                "Seconds to allow before killing the script's process group. With no value there is no timeout."
         ),
     ]
 
@@ -123,9 +123,6 @@ public struct RunScript: OperationDefinition {
             optional: [(Self.argumentsKey, arguments), (Self.timeoutKey, timeout)])
     }
 
-    /// The `timeout` used when the caller omits one.
-    public static let defaultTimeoutSeconds = 60
-
     /// Runs `path` of the combined view of `id`, or returns a corrective
     /// message.
     ///
@@ -152,15 +149,15 @@ public struct RunScript: OperationDefinition {
     ///   `.corrective(_:)` for the sandboxed mode, an unusable id, a
     ///   confinement/scripts-prefix violation, a gate refusal, or a missing
     ///   executable bit/shebang.
-    /// - Throws: Nothing; the signature carries `throws` to satisfy the
-    ///   `OperationDefinition` protocol requirement.
+    /// - Throws: `CancellationError` when a cancel of the call killed a script
+    ///   with no timeout, and the error of the token counter of the host.
     public func execute(in context: SkillsToolContext) async throws -> RunScriptOutput {
         if case .corrective(let message) = ScriptGate.evaluateMode(context.mode) {
             return .corrective(message)
         }
 
-        return await ResourceIDLookup.withResolvedPath(path, id: id, context: context) { relativePath, overlay in
-            await run(relativePath, in: overlay, context: context)
+        return try await ResourceIDLookup.withResolvedPath(path, id: id, context: context) { relativePath, overlay in
+            try await run(relativePath, in: overlay, context: context)
         }
     }
 
@@ -180,9 +177,10 @@ public struct RunScript: OperationDefinition {
     /// - Returns: `.success(_:)` carrying the process's outcome;
     ///   `.corrective(_:)` for a confinement/scripts-prefix violation, a gate
     ///   refusal, or a missing executable bit/shebang.
+    /// - Throws: Whatever `result(ofRunning:at:in:)` throws.
     private func run(
         _ relativePath: String, in overlay: SkillOverlay, context: SkillsToolContext
-    ) async -> RunScriptOutput {
+    ) async throws -> RunScriptOutput {
         guard relativePath.hasPrefix(scriptsDirectoryPrefix) else {
             return .corrective(Self.notUnderScriptsMessage(path: relativePath))
         }
@@ -203,7 +201,7 @@ public struct RunScript: OperationDefinition {
         }
 
         return .success(
-            await result(
+            try await result(
                 ofRunning: winning.url, at: relativePath, in: overlay.directories[winning.directoryIndex]))
     }
 
@@ -224,25 +222,11 @@ public struct RunScript: OperationDefinition {
         case failed
     }
 
-    /// The number of trailing output lines a run's `output` tail carries
-    /// (the Shelltool shape).
-    private static let tailLineCount = 32
-
-    /// The most bytes of merged output one run holds at a time.
-    ///
-    /// One mebibyte, which is far above the output of a script of a skill and
-    /// small enough that a script which writes without end costs a bounded
-    /// amount of memory. The runner drops the oldest bytes at this limit, thus
-    /// the tail of the output still reaches the caller.
-    private static let outputByteLimit = 1_048_576
-
     /// Runs `executableURL` directly, in its own process group, and shapes its
     /// outcome into a `RunScriptResult`.
     ///
-    /// The `ProcessRunner` of `FoundationModelsExtras` starts the process, thus
-    /// the pid stands in `ProcessRegistry.global` while the script runs, the
-    /// whole group dies with `SIGKILL` at the timeout, and the read of the
-    /// output stops at `outputByteLimit`.
+    /// `CapturedProcess` starts the script, thus the operation has the full
+    /// output. A script has no timeout, unless the caller gives one.
     ///
     /// A spawn that never reached exec gives `failedToSpawnResult(path:)`,
     /// which is the one shape that carries no duration, no output and no exit
@@ -256,28 +240,58 @@ public struct RunScript: OperationDefinition {
     ///   - workingDirectory: The child's working directory -- the layer
     ///     directory that gave the winning copy of the script.
     /// - Returns: The result of the run.
+    /// - Throws: `CancellationError` when a cancel killed a script with no
+    ///   timeout, the error of the read of the output, and the error of the
+    ///   token counter of the host.
     private func result(
         ofRunning executableURL: URL, at relativePath: String, in workingDirectory: URL
-    ) async -> RunScriptResult {
+    ) async throws -> RunScriptResult {
+        let process: CapturedProcess
         do {
-            let outcome = try await ProcessRunner.run(
-                executable: executableURL,
-                arguments: arguments ?? [],
-                workingDirectory: workingDirectory,
-                timeout: .seconds(timeout ?? Self.defaultTimeoutSeconds),
-                outputCap: ProcessRunner.OutputCap(
-                    lineCount: Self.tailLineCount, byteLimit: Self.outputByteLimit))
-
-            return RunScriptResult(
-                id: id, path: relativePath,
-                status: Self.status(of: outcome.termination).rawValue,
-                exitCode: Self.exitCode(of: outcome.termination),
-                durationMs: Self.milliseconds(of: outcome.duration),
-                lines: outcome.lineCount,
-                output: Self.numbered(tail: outcome.output, ofLineCount: outcome.lineCount))
-        } catch {
+            process = try await CapturedProcess.run(
+                executable: executableURL, arguments: arguments ?? [], workingDirectory: workingDirectory,
+                timeout: timeout.map { .seconds($0) })
+        } catch is ProcessRunner.Failure {
             return failedToSpawnResult(path: relativePath)
         }
+        var keepsOutputFile = false
+        defer { if !keepsOutputFile { process.deleteOutputFile() } }
+
+        let outputLines = Self.numberedLines(of: try process.outputText())
+        let full = RunScriptResult(
+            id: id, path: relativePath,
+            status: Self.status(of: process.outcome.termination).rawValue,
+            exitCode: Self.exitCode(of: process.outcome.termination),
+            durationMs: Self.milliseconds(of: process.outcome.duration),
+            lines: outputLines.count, output: outputLines)
+        let fitted = try await Self.fitted(
+            full, in: ToolContext.current?.modelTextBudget, outputFile: process.outputFile)
+        keepsOutputFile = fitted.isCut
+        return fitted.result
+    }
+
+    /// Makes `result` fit in the budget of the call.
+    ///
+    /// A second run of a script can have another effect, thus the model cannot
+    /// run it again to read the rest. Thus the mark of a cut names the file
+    /// that has the full output, and the file stays in the temporary folder.
+    ///
+    /// - Parameters:
+    ///   - result: The result with the full output.
+    ///   - budget: The budget of the call, or `nil` for no cut.
+    ///   - outputFile: The file with the full output.
+    /// - Returns: `result` when it fits, or the result with the start of the
+    ///   output and the mark of the cut; and whether there is a cut.
+    /// - Throws: The error of the token counter of the host.
+    private static func fitted(
+        _ result: RunScriptResult, in budget: ModelTextBudget?, outputFile: URL
+    ) async throws -> (result: RunScriptResult, isCut: Bool) {
+        let encodedBudget = budget?.counting { text in result.replacing(output: text.components(separatedBy: "\n")) }
+        let fitted = try await ModelText.fitted(result.output.joined(separator: "\n"), in: encodedBudget) { _ in
+            "The full output is in the file `\(outputFile.path)`."
+        }
+        guard fitted.isCut else { return (result, false) }
+        return (result.replacing(output: fitted.text.components(separatedBy: "\n")), true)
     }
 
     /// The result of a run the runner could not make: the spawn never reached
@@ -338,19 +352,20 @@ public struct RunScript: OperationDefinition {
             components.seconds * millisecondsPerSecond + components.attoseconds / attosecondsPerMillisecond)
     }
 
-    /// Formats `tail` as `"{n}: {text}"`, `n` the 1-based arrival order of
-    /// each line in the whole output.
+    /// Splits `text` into lines, each one formatted as `"{n}: {text}"`, with
+    /// `n` the 1-based arrival order of the line.
     ///
-    /// The runner keeps the LAST `tailLineCount` lines, thus the first kept
-    /// line stands at position `lineCount - tail.count + 1` of the output.
+    /// A line is a run of characters ended by a line feed. A line feed at the
+    /// end of the output does not add an empty last line.
     ///
-    /// - Parameters:
-    ///   - tail: The kept lines, in arrival order.
-    ///   - lineCount: The count of all the lines the process wrote.
-    /// - Returns: The formatted tail.
-    private static func numbered(tail: [String], ofLineCount lineCount: Int) -> [String] {
-        let firstNumber = lineCount - tail.count + 1
-        return tail.enumerated().map { offset, text in "\(firstNumber + offset): \(text)" }
+    /// - Parameter text: The full output.
+    /// - Returns: The formatted lines.
+    private static func numberedLines(of text: String) -> [String] {
+        var lines = text.components(separatedBy: "\n")
+        if lines.last?.isEmpty == true {
+            lines.removeLast()
+        }
+        return lines.enumerated().map { offset, line in "\(offset + 1): \(line)" }
     }
 
     // MARK: - "must be under scripts/" corrective

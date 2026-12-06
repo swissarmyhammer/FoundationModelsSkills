@@ -28,17 +28,14 @@ internal enum SkillFilesText {
     /// Gives the list of the files of the skill and the calls that read them,
     /// or `nil` when the skill has no file other than `SKILL.md`.
     ///
-    /// The list gives the first `ListResource.rowCap` rows. When the skill has
-    /// more files, a line gives their count and the `list resource` call that
-    /// shows them. The `run script` call follows the read call only when a row
-    /// of the skill is a script and the mode is `ToolMode.open`: in
-    /// `ToolMode.sandboxed` the tool has no `run script` operation. The check
-    /// reads each row, also a row after the row limit.
+    /// The list gives each row. The `run script` call follows the read call
+    /// only when a row of the skill is a script and the mode is
+    /// `ToolMode.open`: in `ToolMode.sandboxed` the tool has no `run script`
+    /// operation.
     ///
     /// - Parameters:
     ///   - id: The skill id, which each call names.
-    ///   - rows: Each row of `ListResource.listedRows(in:)`, in path order,
-    ///     with no row limit.
+    ///   - rows: Each row of `ListResource.listedRows(in:)`, in path order.
     ///   - mode: The mode of the tools of the host.
     /// - Returns: The list, a blank line, and the calls; or `nil` for no row.
     internal static func text(id: String, rows: [ResourceRow], mode: ToolMode) -> String? {
@@ -48,7 +45,7 @@ internal enum SkillFilesText {
         let hasScript = rows.contains { $0.kind == ListResource.scriptKind }
         let permitsRun = hasScript && mode == .open
         let callLines = [readInstruction(id: id)] + (permitsRun ? [runInstruction(id: id)] : [])
-        return list(id: id, rows: rows) + SkillCatalogText.partBreak
+        return list(rows: rows) + SkillCatalogText.partBreak
             + callLines.joined(separator: SkillCatalogText.lineBreak)
     }
 
@@ -72,19 +69,12 @@ internal enum SkillFilesText {
         return body + separator + filesText
     }
 
-    /// Gives the heading, one line for each of the first
-    /// `ListResource.rowCap` rows, and the count of the other rows when there
-    /// are more.
+    /// Gives the heading and one line for each row.
     ///
-    /// - Parameters:
-    ///   - id: The skill id, which the `list resource` call names.
-    ///   - rows: Each row of the skill, in path order.
+    /// - Parameter rows: Each row of the skill, in path order.
     /// - Returns: The lines of the list, joined with line breaks.
-    private static func list(id: String, rows: [ResourceRow]) -> String {
-        let listedRows = rows.prefix(ListResource.rowCap)
-        let unlistedCount = rows.count - listedRows.count
-        let moreLines = unlistedCount > 0 ? [moreFilesLine(id: id, count: unlistedCount)] : []
-        return ([heading] + listedRows.map(line(for:)) + moreLines).joined(separator: SkillCatalogText.lineBreak)
+    private static func list(rows: [ResourceRow]) -> String {
+        ([heading] + rows.map(line(for:))).joined(separator: SkillCatalogText.lineBreak)
     }
 
     /// Gives the line of one file: `- <path> (<kind>)`.
@@ -93,18 +83,6 @@ internal enum SkillFilesText {
     /// - Returns: The line.
     private static func line(for row: ResourceRow) -> String {
         "- \(row.path) (\(row.kind))"
-    }
-
-    /// Gives the line that counts the files after the row limit and names the
-    /// call that shows them.
-    ///
-    /// - Parameters:
-    ///   - id: The skill id, which the `list resource` call names.
-    ///   - count: The number of files that the list does not give.
-    /// - Returns: The line.
-    private static func moreFilesLine(id: String, count: Int) -> String {
-        let call = SkillCatalogText.call(op: ListResource.opString, id: id)
-        return "\(count) more files are not listed. See them with \(call)."
     }
 
     /// Gives the line that tells the model how to read a file of the skill.

@@ -7,14 +7,16 @@
 /// files and how to read one with a path relative to the skill. A list of the
 /// visible skills follows them, one skill on each line with its description.
 ///
-/// The list has a character limit. The limit counts the list alone, thus a
-/// longer rule takes no character from the room of the skill lines. The
-/// builder tries four steps in order and stops at the first one that fits the
-/// limit:
+/// The list has no character limit of its own: each skill shows with its full
+/// description. A host that knows the context of its model can give a limit.
+/// The limit counts the list alone, thus a longer rule takes no character from
+/// the room of the skill lines. With a limit, the builder tries four steps in
+/// order and stops at the first one that fits:
 ///
 /// 1. Each skill with its full description.
-/// 2. Each description shortened with `SkillsRegistry.truncatedForMenu`,
-///    the same truncation as the user `/` menu.
+/// 2. Each description shortened to one length, the longest one that makes the
+///    list fit the limit. A shortened description ends with an ellipsis and
+///    keeps a minimum of one full word.
 /// 3. The ids only, on one comma-separated line.
 /// 4. As many ids as fit, then a line with the count of the ids that are
 ///    not listed, and the tip to find them with `search skill`.
@@ -45,6 +47,9 @@ internal enum SkillsToolDescription {
     /// The text between two ids on the id line of steps 3 and 4.
     private static let idSeparator = ", "
 
+    /// The mark at the end of a shortened description.
+    private static let ellipsis = "…"
+
     /// The text between two lines of the description.
     private static let lineBreak = SkillCatalogText.lineBreak
 
@@ -53,11 +58,11 @@ internal enum SkillsToolDescription {
     /// - Parameters:
     ///   - catalog: The skills the tool shows, in the order the list gives
     ///     them. The caller filters it to the visible skills.
-    ///   - characterLimit: The most characters the list may have. The fixed
-    ///     sentences do not count against it.
+    ///   - characterLimit: The most characters the list may have, or `nil`
+    ///     for no limit. The fixed sentences do not count against it.
     /// - Returns: The fixed sentences and the list. For an empty `catalog`,
     ///   the first sentence and the no-skills line.
-    internal static func make(catalog: [SkillMetadata], characterLimit: Int) -> String {
+    internal static func make(catalog: [SkillMetadata], characterLimit: Int?) -> String {
         guard !catalog.isEmpty else {
             return purpose + lineBreak + noSkillsLine
         }
@@ -92,21 +97,91 @@ internal enum SkillsToolDescription {
         catalog.map { CatalogEntry(name: $0.id, description: SkillCatalogText.oneLine($0.description)) }
     }
 
-    /// Gives the list of the first step that fits `characterLimit`.
+    /// Gives the list of the first step that fits `characterLimit`, or the
+    /// full list when there is no limit.
     ///
     /// - Parameters:
     ///   - catalog: The skills the list gives. It is not empty.
-    ///   - characterLimit: The most characters the list may have.
+    ///   - characterLimit: The most characters the list may have, or `nil`
+    ///     for no limit.
     /// - Returns: The list.
-    private static func list(for catalog: [SkillMetadata], characterLimit: Int) -> String {
+    private static func list(for catalog: [SkillMetadata], characterLimit: Int?) -> String {
         let listed = entries(for: catalog)
-        let ids = listed.map(\.name)
         let fullList = describedList(listed)
-        let shortenedList = describedList(
-            listed.map { CatalogEntry(name: $0.name, description: SkillsRegistry.truncatedForMenu($0.description)) })
+        guard let characterLimit, fullList.count > characterLimit else {
+            return fullList
+        }
+        if let shortenedList = shortenedList(listed, characterLimit: characterLimit) {
+            return shortenedList
+        }
+        let ids = listed.map(\.name)
         let idLine = ids.joined(separator: idSeparator)
-        let fitting = [fullList, shortenedList, idLine].first { $0.count <= characterLimit }
-        return fitting ?? partialIDList(ids, characterLimit: characterLimit)
+        return idLine.count <= characterLimit ? idLine : partialIDList(ids, characterLimit: characterLimit)
+    }
+
+    /// Gives the list with each description shortened to one length: the
+    /// longest length that makes the list fit `characterLimit`.
+    ///
+    /// A longer length never gives a shorter list, thus a binary search finds
+    /// the length.
+    ///
+    /// - Parameters:
+    ///   - entries: The ids and the descriptions. The list with the full
+    ///     descriptions does not fit.
+    ///   - characterLimit: The most characters the list may have.
+    /// - Returns: The list, or `nil` when no length gives a list that fits.
+    private static func shortenedList(_ entries: [CatalogEntry], characterLimit: Int) -> String? {
+        var best: String?
+        var low = 1
+        var high = entries.map(\.description.count).max() ?? 0
+        while low <= high {
+            let length = low + (high - low) / 2
+            if let shortened = shortened(entries, to: length) {
+                let candidate = describedList(shortened)
+                guard candidate.count <= characterLimit else {
+                    high = length - 1
+                    continue
+                }
+                best = candidate
+            }
+            low = length + 1
+        }
+        return best
+    }
+
+    /// Gives the entries with each description shortened to `length`.
+    ///
+    /// - Parameters:
+    ///   - entries: The ids and the descriptions.
+    ///   - length: The most characters of a description, without the
+    ///     ellipsis.
+    /// - Returns: The entries, or `nil` when the first word of a description
+    ///   is longer than `length`.
+    private static func shortened(_ entries: [CatalogEntry], to length: Int) -> [CatalogEntry]? {
+        var result: [CatalogEntry] = []
+        for entry in entries {
+            guard let description = shortened(entry.description, to: length) else { return nil }
+            result.append(CatalogEntry(name: entry.name, description: description))
+        }
+        return result
+    }
+
+    /// Shortens `text` to `length` characters and an ellipsis, at the end of
+    /// a word.
+    ///
+    /// - Parameters:
+    ///   - text: The description, on one line.
+    ///   - length: The most characters of the text, without the ellipsis.
+    /// - Returns: `text` when it fits, the shortened text, or `nil` when the
+    ///   first word is longer than `length`. A text with no space, for
+    ///   example in a script that does not use one, is cut at `length`.
+    private static func shortened(_ text: String, to length: Int) -> String? {
+        guard text.count > length else { return text }
+        guard let firstSpace = text.firstIndex(of: " ") else { return String(text.prefix(length)) + ellipsis }
+        let end = text.index(text.startIndex, offsetBy: length)
+        guard firstSpace <= end else { return nil }
+        let wordEnd = text[...end].lastIndex(of: " ") ?? firstSpace
+        return String(text[..<wordEnd]) + ellipsis
     }
 
     /// Gives one line for each entry: `- <id>: <description>`, or `- <id>`

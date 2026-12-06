@@ -243,7 +243,8 @@ struct SkillWriterTests {
 
         _ = try fixture.writer.add(name: Self.skillName, skillMarkdown: Self.markdown())
 
-        await ReloadTestSupport.expectExactlyOneEvent(tally)
+        try await ReloadTestSupport.expectExactlyOneEvent(
+            tally, of: fixture.registry, in: fixture.root(of: .user))
     }
 
     // MARK: - edit
@@ -462,7 +463,8 @@ struct SkillWriterTests {
         _ = try fixture.writer.edit(
             name: Self.skillName, path: Self.skillFileName, content: Self.markdown(descriptionSuffix: "after"))
 
-        await ReloadTestSupport.expectExactlyOneEvent(tally)
+        try await ReloadTestSupport.expectExactlyOneEvent(
+            tally, of: fixture.registry, in: fixture.root(of: .user))
     }
 
     // MARK: - remove
@@ -582,7 +584,8 @@ struct SkillWriterTests {
 
         _ = try fixture.writer.remove(name: Self.skillName)
 
-        await ReloadTestSupport.expectExactlyOneEvent(tally)
+        try await ReloadTestSupport.expectExactlyOneEvent(
+            tally, of: fixture.registry, in: fixture.root(of: .user))
     }
 
     // MARK: - The defaults layer is never written

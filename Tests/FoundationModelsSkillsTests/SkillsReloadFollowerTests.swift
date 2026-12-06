@@ -26,20 +26,6 @@ struct SkillsReloadFollowerTests {
     /// case (mirrors `HotReloadTests.expectedSignalTimeout`).
     private static let reloadTimeout: Duration = .seconds(10)
 
-    /// How long the release case waits after it drops its last reference to
-    /// a follower, thus the cancelled forwarding task has time to stop
-    /// before the case reads the counter.
-    private static let cancellationWindow: Duration = .milliseconds(300)
-
-    /// How long the release case then watches the counter. A forwarding task
-    /// that still runs makes many more forwards inside this window, because
-    /// `publicationInterval` is much shorter than it.
-    private static let settleWindow: Duration = .milliseconds(500)
-
-    /// How long the counted fixture stream waits before it gives the
-    /// follower its next publication.
-    private static let publicationInterval: Duration = .milliseconds(10)
-
     /// The skill every case writes into its temporary root before it builds
     /// a tool, thus no case ever assembles over an empty catalog.
     private static let seededSkillID = "alpha"
@@ -119,36 +105,39 @@ struct SkillsReloadFollowerTests {
 
     /// Shows that no forwarding task outlives its follower.
     ///
-    /// The fixture stream counts every publication the forwarding task pulls
-    /// from it, thus the counter measures the task's own liveness. The case
-    /// drops its last reference and then watches the counter: a stopped task
-    /// pulls nothing more, and the count holds still.
+    /// The end of the forwarding task ends the reload stream, and the stream
+    /// tells it with `onTermination`. The case drops its last reference and
+    /// waits for that signal.
     ///
     /// A forwarding task that captured `self` would keep its follower alive
-    /// for ever, `deinit` would never run, and the count would keep rising.
-    /// The time limit is the second net: it fails this case rather than
-    /// hanging the suite if a wait ever stops terminating.
+    /// for ever, `deinit` would never run, and the signal would never come.
+    /// The time limit then fails this case.
     @Test(.timeLimit(.minutes(1)))
     func releasingTheLastReferenceStopsTheForwardingTask() async throws {
-        let counter = ForwardCounter()
         let agent = SkillSearchAgent(searcher: MetadataSearcher<SkillMetadata>(items: [], mode: .retrieval))
+        let (reloads, publish) = AsyncStream.makeStream(of: [SkillMetadata].self)
+        let (termination, terminate) = AsyncStream.makeStream(of: Never.self)
+        publish.onTermination = { _ in terminate.finish() }
 
         do {
-            let follower = SkillsReloadFollower(
-                reloads: Self.makeCountedStream(counter: counter), agent: agent)
-            let forwarded = await ReloadTestSupport.poll(
-                { await counter.count }, until: { $0 > 0 }, timeout: Self.reloadTimeout)
-            #expect(forwarded > 0, "the forwarding task must forward while its follower lives")
+            let follower = SkillsReloadFollower(reloads: reloads, agent: agent)
+            publish.yield([
+                SkillMetadata(id: Self.reloadedSkillID, description: "Does bravo.", isModelVisible: true)
+            ])
+            let matches = await ReloadTestSupport.poll(
+                { (try? await agent.search(query: Self.reloadedSkillID, limit: 1)) ?? [] },
+                until: { !$0.isEmpty }, timeout: Self.reloadTimeout)
+            #expect(
+                matches.map(\.id) == [Self.reloadedSkillID],
+                "the forwarding task must forward while its follower lives")
             withExtendedLifetime(follower) {}
         }
 
-        try await Task.sleep(for: Self.cancellationWindow)
-        let afterCancellation = await counter.count
-        try await Task.sleep(for: Self.settleWindow)
-
-        #expect(
-            await counter.count == afterCancellation,
-            "a released follower must make no further forward")
+        for await _ in termination {}
+        guard case .terminated = publish.yield([]) else {
+            Issue.record("a released follower must take no further reload")
+            return
+        }
     }
 
     // MARK: - Assembly
@@ -227,33 +216,5 @@ struct SkillsReloadFollowerTests {
     /// - Returns: `true` when a skill line of `answer` has the id `id`.
     private static func lists(_ id: String, in answer: String) -> Bool {
         SkillLineReader.ids(in: answer).contains(id)
-    }
-
-    // MARK: - Counted fixture stream
-
-    /// Counts every publication a follower's forwarding task pulls.
-    private actor ForwardCounter {
-        private(set) var count = 0
-
-        /// Records one more pulled publication.
-        func record() {
-            count += 1
-        }
-    }
-
-    /// Builds a reload stream that counts each publication it hands out and
-    /// then waits `publicationInterval` before the next one.
-    ///
-    /// Each publication is an empty catalog, because the release case asserts
-    /// on the count alone and never on what the agent holds.
-    ///
-    /// - Parameter counter: The counter each publication is recorded into.
-    /// - Returns: The counted stream.
-    private static func makeCountedStream(counter: ForwardCounter) -> AsyncStream<[SkillMetadata]> {
-        AsyncStream<[SkillMetadata]>(unfolding: {
-            await counter.record()
-            try? await Task.sleep(for: Self.publicationInterval)
-            return []
-        })
     }
 }

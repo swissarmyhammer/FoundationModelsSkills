@@ -12,58 +12,34 @@ import FoundationModelsExtras
 /// starts no process and the `skills` tool has no `run script` operation.
 public struct RenderPolicy: Sendable, Equatable {
     /// How long one `` !`command` ``/fenced shell command can run before
-    /// `ShellInjection` kills its whole process group.
+    /// `ShellInjection` kills its whole process group, or `nil` for no
+    /// timeout.
     ///
     /// A command that passes this limit writes no output into the body: the
     /// pass writes an inert marker in its place and renders the rest of the
     /// body. Immutable: a `RenderPolicy` is a construction-time invariant,
     /// never mutated after `SkillsRegistry` captures it.
-    public let shellCommandTimeout: Duration
+    public let shellCommandTimeout: Duration?
 
-    /// The most bytes of merged output `ShellInjection` holds for one
-    /// command.
+    /// The most bytes of merged output that `ShellInjection` puts into the
+    /// body for one command, or `nil` for no limit.
     ///
-    /// The read of the output stops at this limit, thus a command that
-    /// writes without end cannot grow the memory of the host. A command that
-    /// passes the limit writes no output into the body: the pass writes an
-    /// inert marker in its place. Immutable for the same reason as
-    /// `shellCommandTimeout`.
-    public let shellOutputByteLimit: Int
-
-    /// The seconds that `defaultShellCommandTimeout` is made of.
-    ///
-    /// The `Duration` below carries the value; this constant names the number
-    /// that builds it, thus the file holds no unnamed literal.
-    private static let defaultShellCommandTimeoutSeconds = 30
-
-    /// The `shellCommandTimeout` a host that states none gets.
-    ///
-    /// Long enough for the `git`, `date` and `ls` calls a skill body usually
-    /// makes, and short enough that a command which hangs does not hold the
-    /// render of a turn.
-    public static let defaultShellCommandTimeout: Duration =
-        .seconds(defaultShellCommandTimeoutSeconds)
-
-    /// The `shellOutputByteLimit` a host that states none gets.
-    ///
-    /// One mebibyte: far above the output of a command a skill body usually
-    /// makes, and small enough that a command which writes without end costs
-    /// a bounded amount of memory.
-    public static let defaultShellOutputByteLimit = 1_048_576
+    /// A command that passes the limit writes no output into the body: the
+    /// pass writes an inert marker in its place. Immutable for the same reason
+    /// as `shellCommandTimeout`.
+    public let shellOutputByteLimit: Int?
 
     /// Creates a `RenderPolicy`.
     ///
-    /// Both limits default to the safe values above, which a host overrides
-    /// to widen or to narrow them.
+    /// This package does not know how long a correct command runs, or how
+    /// much it writes. Thus a limit applies only when the host gives one.
     ///
     /// - Parameters:
     ///   - shellCommandTimeout: How long one shell command of pass 2 can run.
-    ///   - shellOutputByteLimit: The most bytes of output pass 2 holds for one
-    ///     command.
-    public init(
-        shellCommandTimeout: Duration = RenderPolicy.defaultShellCommandTimeout,
-        shellOutputByteLimit: Int = RenderPolicy.defaultShellOutputByteLimit
-    ) {
+    ///     The default is no timeout.
+    ///   - shellOutputByteLimit: The most bytes of output of one command. The
+    ///     default is no limit.
+    public init(shellCommandTimeout: Duration? = nil, shellOutputByteLimit: Int? = nil) {
         self.shellCommandTimeout = shellCommandTimeout
         self.shellOutputByteLimit = shellOutputByteLimit
     }

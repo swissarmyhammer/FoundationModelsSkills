@@ -23,6 +23,11 @@ import Testing
 /// splits the current `SKILL.md` of an `update` to write a new description or
 /// body, thus it is exempt from the `FrontmatterDocument.split` rule too.
 ///
+/// The output of a process is not a load either. `CapturedProcess` reads and
+/// deletes the temporary file that a script or a shell command wrote, and no
+/// layer holds that file, thus it is exempt from the `FileManager` rule and
+/// from the `Data(contentsOf` rule.
+///
 /// This suite is the one guard of that whole boundary. It gives
 /// `SwiftSourceScan` a test of a line, and that reader walks every Swift file
 /// under `Sources/FoundationModelsSkills/`. The walk reads the full text of
@@ -63,6 +68,10 @@ struct LoadingBoundaryTests {
     /// `DotfolderStack`, to change only the description, the body or
     /// the `enabled` key.
     private static let skillWriterFile = "\(sourcesPath)/Registry/SkillWriter.swift"
+
+    /// The run of a process, which reads and deletes the temporary file with
+    /// the output. That file is in no layer, thus no stack can read it.
+    private static let capturedProcessFile = "\(sourcesPath)/Resources/CapturedProcess.swift"
 
     /// The re-export file, whose comment tells a host which names of Extras
     /// one `import FoundationModelsSkills` gives it.
@@ -128,7 +137,7 @@ struct LoadingBoundaryTests {
         Rule(
             name: "FileManager",
             reason: "the stack of Extras opens each directory and each file of a skill",
-            exemptFiles: [skillWriterFile]),
+            exemptFiles: [skillWriterFile, capturedProcessFile]),
         fileHandleRule,
         Rule(
             name: "String(contentsOf",
@@ -137,7 +146,7 @@ struct LoadingBoundaryTests {
         Rule(
             name: "Data(contentsOf",
             reason: "the overlay asks the stack for a byte range, thus it loads no whole file",
-            exemptFiles: []),
+            exemptFiles: [capturedProcessFile]),
         Rule(
             name: "resourceValues",
             reason: "the stack of Extras reads the size and the execute bit of a file",
