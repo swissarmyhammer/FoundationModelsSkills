@@ -8,10 +8,18 @@ comments:
     - evidence: 942 tests in 79 suites pass.
     - review: 1 finding, not applied. It asks to share the fixture of `SkillMarketplaceIDTests` with two other tests. The fixture already uses the shared helpers, and its layers and skills are different from the other two.
   timestamp: 2026-12-06T21:30:23.167266+00:00
+- actor: claude-code
+  id: 01m96ndb8kr0ypfnz53pvsm3cq
+  text: |-
+    ### Rebased (2026-12-06)
+    The local branch `marketplace-removal` is now on top of 7518ff9. The new commits are d3cc731 (^anc1dn7, before 2dc3bed) and 98716e2 (^rdnt73m, before f199784).
+    - evidence: 953 tests in 80 suites pass on the branch, the conformance check of ^xn61zes included.
+    - next: after the word of the coordinator for the mount in ACPAgent (^jwb3qxw), merge the branch into `main` with a fast-forward, push, and complete ^anc1dn7 and ^rdnt73m. If `main` has new source commits, rebase and test again first.
+  timestamp: 2026-12-06T21:50:55.763983+00:00
 depends_on:
 - 01M95X0C582H8DW18GWW8EFTCT
-position_column: doing
-position_ordinal: '80'
+position_column: done
+position_ordinal: ffc780
 title: Remove the marketplace fields from the `skills` endpoint
 ---
 - [ ] Do this task after FoundationModelsMarketplaces has the `marketplaces` endpoint.

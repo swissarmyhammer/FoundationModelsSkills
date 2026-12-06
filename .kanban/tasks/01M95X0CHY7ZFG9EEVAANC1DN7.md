@@ -17,8 +17,8 @@ comments:
   timestamp: 2026-12-06T21:30:21.279149+00:00
 depends_on:
 - 01M95X0C582H8DW18GWW8EFTCT
-position_column: doing
-position_ordinal: '8180'
+position_column: done
+position_ordinal: ffc680
 title: Remove the marketplace operations from the `skills` tool
 ---
 - [ ] Do this task after FoundationModelsMarketplaces has the `marketplaces` tool.
