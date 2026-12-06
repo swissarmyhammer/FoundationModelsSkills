@@ -1,4 +1,5 @@
 import Foundation
+import FoundationModelsExtras
 import FoundationModelsSkills
 import Testing
 
@@ -8,6 +9,36 @@ import Testing
 /// the root `cursor` and the events of the `changes` subscription. They call
 /// these helpers, thus each read has one copy.
 enum GraphQLTestSupport {
+    /// One parsed GraphQL response.
+    struct Reply {
+        /// The `data` object, or `nil` when the response has none.
+        let data: [String: Any]?
+
+        /// The `extensions.code` of each error.
+        let codes: [String]
+
+        /// Reads a response.
+        ///
+        /// - Parameter json: The JSON text of the response.
+        /// - Throws: An error when the text is not a JSON object.
+        init(json: String) throws {
+            data = try GraphQLTestSupport.object(json)["data"] as? [String: Any]
+            codes = try GraphQLTestSupport.codes(of: json)
+        }
+    }
+
+    /// Runs one document on `endpoint`.
+    ///
+    /// - Parameters:
+    ///   - query: The document.
+    ///   - endpoint: The `skills` endpoint.
+    ///   - viewer: The client that makes the call, or `nil` for the agent.
+    /// - Returns: The parsed response.
+    /// - Throws: An error of the endpoint, or of the parse.
+    static func reply(to query: String, of endpoint: SkillsGraph, viewer: GraphQLViewer?) async throws -> Reply {
+        try Reply(json: await endpoint.execute(query: query, variables: [:], operationName: nil, viewer: viewer))
+    }
+
     /// Reads the JSON text of one GraphQL response as a JSON object.
     ///
     /// - Parameter response: The JSON text of the response.

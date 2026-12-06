@@ -81,6 +81,28 @@ whole session:
 | `show marketplace` | `id` (req) | Gives each field of one marketplace, one line each. |
 | `reset marketplace` | — | Makes the list the default list of the host again. The answer is one plain-text sentence that names the id of each marketplace of the new list. `reset marketplaces` is the same operation. |
 
+### The other names of an operation
+
+The tool and the `skills` GraphQL endpoint read one alias table of the noun
+`skill` (`NounAliasTable.skill`), thus the two accept the same names. The names
+come from the catalog contract of `FoundationModelsExtras`.
+
+| name | other names in the tool | other names in the endpoint |
+|---|---|---|
+| `search skill` | `find`, `discover` | — |
+| `list skill`, `skills` | `all` | `listSkills`, `allSkills` |
+| `use skill` | `call`, `invoke`, `get` | — |
+| `skill(id:)` | — | `getSkill`, `showSkill` |
+| `add skill`, `addSkill` | `create`, `new` | `createSkill` |
+| `edit skill`, `updateSkill` | `update`, `change` | `editSkill` |
+| `remove skill`, `removeSkill` | `delete`, `rm`, `del` | `deleteSkill` |
+| `changes(after:)` | — | `skillChanges`, `skillsChanges`; `since` for `after` |
+
+The parameters have the same other names on the two sides: `name`,
+`skillName`, `skillId` and `skillID` for `id`; `source` and `target` for
+`layer`; `text` for `content`; and `document` and `file` for `path`. Each
+operation accepts `skill` and `skills`.
+
 ## The combined view of a skill
 
 The three resource operations read the combined view of the skill, and never

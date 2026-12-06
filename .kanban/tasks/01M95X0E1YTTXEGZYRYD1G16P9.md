@@ -1,6 +1,14 @@
 ---
-position_column: todo
-position_ordinal: '8480'
+comments:
+- actor: claude-code
+  id: 01m96495rzj87h186b1axf4593
+  text: |-
+    ### review — clean
+    - evidence: `swift test`: 938 tests in 77 suites pass. `review working`: 0 findings.
+    - next: none
+  timestamp: 2026-12-06T16:51:33.279511+00:00
+position_column: done
+position_ordinal: ffbe80
 title: The alias table of the noun `skill`
 ---
 - [ ] Do this task after FoundationModelsExtras has the alias table type and the standard table.

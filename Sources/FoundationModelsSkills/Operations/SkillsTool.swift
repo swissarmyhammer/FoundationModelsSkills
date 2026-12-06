@@ -9,7 +9,7 @@ import Operations
 ///
 /// The forgiving op/parameter resolution and the return-don't-throw retry
 /// cap are inherited from the upstream `Operations` runtime. This type
-/// supplies the operation set, the verb aliases, and the catalog of the
+/// supplies the operation set, the alias tables, and the catalog of the
 /// tool description. The `id` field of the schema is a plain string.
 public enum SkillsTool {
     /// The fused tool's model- and CLI-facing name.
@@ -125,78 +125,27 @@ public enum SkillsTool {
     /// operations that take an `id`. `defaultOp` settles that tie on
     /// `use skill`.
     ///
-    /// - Returns: A resolver layering `verbAliasOverrides` onto the upstream
-    ///   defaults, with `nounAliases`, and with `use skill` as the op of an
+    /// The names and the aliases come from `NounAliasTable.skill`, the table
+    /// that `SkillsGraph` reads too. The words as given win over an alias,
+    /// and a noun matches in the singular and in the plural. Thus `read
+    /// resource` and `show marketplace` need no entry of their own, although
+    /// the resolver has a default alias for `read` and `show`.
+    ///
+    /// - Returns: A resolver over the table of the noun `skill`, with
+    ///   `verbAliases` and `nounAliases`, and with `use skill` as the op of an
     ///   op-less payload that fits several operations.
     private static func makeResolver() -> OperationResolver {
-        OperationResolver(verbAliases: verbAliasOverrides, nounAliases: nounAliases, defaultOp: UseSkill.opString)
+        OperationResolver(
+            nouns: [.skill], verbAliases: verbAliases, nounAliases: nounAliases, defaultOp: UseSkill.opString)
     }
 
-    /// The noun aliases of this tool: `file` → `resource`, since each
-    /// resource of a skill is a file, thus `read file` is `read resource` and
-    /// `list file` is `list resource`. No other noun here is a file. Also
-    /// `marketplaces` → `marketplace`, thus `reset marketplaces` and `list
-    /// marketplaces` reach the operations of the list.
-    private static let nounAliases: [String: String] = [
-        "file": ReadResource.noun,
-        "marketplaces": ResetMarketplace.noun,
-    ]
+    /// The noun aliases of the other nouns of this tool: `file` →
+    /// `resource`, since each resource of a skill is a file, thus `read file`
+    /// is `read resource` and `list file` is `list resource`. No other noun
+    /// here is a file.
+    private static let nounAliases: [String: String] = ["file": ReadResource.noun]
 
-    /// The verb aliases this tool's operation set needs, layered onto
-    /// `OperationResolver.defaultVerbAliases`: `find`/
-    /// `discover` → `search`, `call`/`invoke`/`get` → `use`, `update` →
-    /// `edit`, plus a `"read"` self-mapping override (below) `ReadResource`
-    /// needs to be reachable at all, and the `remove` overrides (below) that
-    /// `RemoveSkill` needs.
-    ///
-    /// Derived from the operations' own `verb` statics so this table cannot
-    /// drift from them (matches the sibling `FileTool`'s
-    /// `fileVerbSelfAliases` convention).
-    ///
-    /// `OperationResolver.matchOpString` applies a verb alias
-    /// unconditionally once one exists for a query's verb token -- it never
-    /// falls back to trying the literal, unaliased verb against a
-    /// same-spelled real operation. Thus `run` is not a `use` synonym: a
-    /// `"run": UseSkill.verb` entry would rewrite a literal `"run script"`
-    /// query to `"use script"` (which does not exist) before it reaches
-    /// `RunScript`. `"run skill"` does not resolve (pinned by
-    /// `SkillOperationsTests`' `resolverDoesNotAcceptRunSkillNowThatRunIsClaimedByRunScript`
-    /// case), while `call`/`invoke`/`get` remain as non-colliding `use`
-    /// synonyms.
-    ///
-    /// The same unconditional-rewrite behavior is why `"read":
-    /// ReadResource.verb` is here: `OperationResolver.defaultVerbAliases`
-    /// already maps `"read"` → `"get"` (a CRUD-verb convenience for tools
-    /// with no `"read"` operation of their own). Without this self-mapping
-    /// override, `ReadResource`'s own literal `"read resource"` query would
-    /// be rewritten to `"get resource"` before matching and never reach it,
-    /// since nothing here is registered under verb `"get"` for the
-    /// `"resource"` noun. Pinned by `ResourceOpsTests`.
-    ///
-    /// The same rule holds for `RemoveSkill`. The defaults map `remove`,
-    /// `rm` and `del` to `delete`, and no operation here has the verb
-    /// `delete`. Thus `"remove"` maps to itself, and `delete`, `rm` and `del`
-    /// map to `remove`. The default `create`/`new` → `add` aliases reach
-    /// `AddSkill` with no override. No default maps `edit` or `update`, thus
-    /// `update` → `edit` is safe: no operation has the verb `update`. Pinned
-    /// by `SkillOperationsTests`.
-    ///
-    /// The same rule holds for `ShowMarketplace`. The defaults map `show` to
-    /// `get`, and this table maps `get` to `use`. Thus `"show"` maps to
-    /// itself, so that `"show marketplace"` reaches `ShowMarketplace`.
-    /// Pinned by `MarketplaceOperationsTests`.
-    private static let verbAliasOverrides: [String: String] = [
-        "find": SearchSkill.verb,
-        "discover": SearchSkill.verb,
-        "call": UseSkill.verb,
-        "invoke": UseSkill.verb,
-        "get": UseSkill.verb,
-        "read": ReadResource.verb,
-        "update": EditSkill.verb,
-        "remove": RemoveSkill.verb,
-        "delete": RemoveSkill.verb,
-        "rm": RemoveSkill.verb,
-        "del": RemoveSkill.verb,
-        "show": ShowMarketplace.verb,
-    ]
+    /// The verb aliases that win over `NounAliasTable.skill`: `get` → `use`.
+    /// The table gives `get` to `show`, and this tool has no `show skill`.
+    private static let verbAliases: [String: String] = ["get": UseSkill.verb]
 }

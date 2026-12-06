@@ -493,26 +493,15 @@ struct SkillOperationsTests {
         #expect(json == (try await Self.renderedCommitBody()))
     }
 
-    @Test func resolverAcceptsTheReversedSingularSpellingSkillList() async throws {
-        // The `OperationResolver` of Extras accepts the reversed order and
-        // the `_`/`-` separators.
+    /// The resolver of Extras accepts the reversed order, with the noun in
+    /// either number (D251).
+    @Test(arguments: ["skill list", "skills list"])
+    func resolverAcceptsTheReversedSpellingInEitherNumber(op: String) async throws {
         let tool = try Self.makeFixtureTool()
-        let arguments = GeneratedContent(properties: ["op": "skill list"])
 
-        let json = try await tool.call(arguments: arguments)
+        let answer = try await tool.call(arguments: GeneratedContent(properties: ["op": op]))
 
-        #expect(SkillLineReader.ids(in: json).contains("commit"))
-    }
-
-    @Test func resolverAcceptsThePluralReversedSpellingSkillsList() async throws {
-        // The plural spelling resolves too: the resolver of Extras reads the
-        // noun in either number (D251).
-        let tool = try Self.makeFixtureTool()
-        let arguments = GeneratedContent(properties: ["op": "skills list"])
-
-        let json = try await tool.call(arguments: arguments)
-
-        #expect(SkillLineReader.ids(in: json).contains("commit"))
+        #expect(SkillLineReader.ids(in: answer).contains("commit"))
     }
 
     // MARK: - Resolver: verb aliases
@@ -550,7 +539,7 @@ struct SkillOperationsTests {
     @Test func resolverDoesNotAcceptRunSkillNowThatRunIsClaimedByRunScript() async throws {
         // `RunScript` claims the `"run"` verb outright (`run script`),
         // so the `"run"` -> `use` alias was dropped from
-        // `SkillsTool.verbAliasOverrides` (see that table's doc comment):
+        // the alias table (see `NounAliasTable.skill`):
         // keeping it would have rewritten a literal `"run script"` query to
         // `"use script"`, which doesn't exist, before it ever reached
         // `RunScript`. `"run skill"` therefore no longer resolves to `use

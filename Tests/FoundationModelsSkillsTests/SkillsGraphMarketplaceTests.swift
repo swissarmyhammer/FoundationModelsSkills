@@ -424,24 +424,6 @@ struct SkillsGraphMarketplaceTests {
 
     // MARK: - Fixtures
 
-    /// One parsed GraphQL response.
-    private struct Reply {
-        /// The `data` object, or `nil` when the response has none.
-        let data: [String: Any]?
-
-        /// The `extensions.code` of each error.
-        let codes: [String]
-
-        /// Reads a response.
-        ///
-        /// - Parameter json: The JSON text of the response.
-        /// - Throws: An error when the text is not a JSON object.
-        init(json: String) throws {
-            data = try GraphQLTestSupport.object(json)["data"] as? [String: Any]
-            codes = try GraphQLTestSupport.codes(of: json)
-        }
-    }
-
     /// An empty skill layer, a marketplace registry with ``acmeID`` (or no
     /// marketplace registry), and the endpoint over the two. The default
     /// list of the storage, which a reset restores, has only ``toolsURL``.
@@ -503,8 +485,8 @@ struct SkillsGraphMarketplaceTests {
         ///     the agent, which has no viewer.
         /// - Returns: The parsed response.
         /// - Throws: An error of the endpoint, or of the parse.
-        func run(_ query: String, viewer: GraphQLViewer? = nil) async throws -> Reply {
-            try Reply(json: await graph.execute(query: query, variables: [:], operationName: nil, viewer: viewer))
+        func run(_ query: String, viewer: GraphQLViewer? = nil) async throws -> GraphQLTestSupport.Reply {
+            try await GraphQLTestSupport.reply(to: query, of: graph, viewer: viewer)
         }
 
         /// The id of each marketplace of the registry, in order.

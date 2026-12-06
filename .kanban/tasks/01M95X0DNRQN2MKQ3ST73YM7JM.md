@@ -1,6 +1,21 @@
 ---
-position_column: doing
-position_ordinal: '80'
+comments:
+- actor: claude-code
+  id: 01m963cddnb5h3bdye2qgjty3b
+  text: |-
+    ### review — findings
+    - evidence: `review working` gave 4 findings. Two are not correct: `viewer` was already in the signatures of `execute` and `subscribe` (as `viewer _:`), thus no caller breaks. Two are about copied test code in `SkillOperationsTests` and `SkillsGraphMarketplaceTests`.
+    - next: the corrections of the two test findings are written in the worktree of ^d1g16p9. They are not built or tested, because the coordinator paused each build. The code of this task is commit 0f5c6bf (local, 931 tests pass).
+  timestamp: 2026-12-06T16:35:50.837851+00:00
+- actor: claude-code
+  id: 01m964949c6qa6n5w8bgevbc2b
+  text: |-
+    ### review — clean
+    - evidence: the code is commit 0f5c6bf. Two of the four review findings were not correct. The other two (copied test code) are corrected in the commit of ^d1g16p9. 938 tests pass.
+    - next: none
+  timestamp: 2026-12-06T16:51:31.756840+00:00
+position_column: done
+position_ordinal: ffbd80
 title: The skill mutations refuse an external client
 ---
 This task does not wait for another package. It closes a gap in the access control.

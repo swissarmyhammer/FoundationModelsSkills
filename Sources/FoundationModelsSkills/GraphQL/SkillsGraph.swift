@@ -20,7 +20,8 @@ import Marketplace
 ///   the skills (rule 9): one `SkillChange` for each reload of the registry
 ///   that adds, changes or removes a skill, the skills that are off included.
 ///   A cursor that the change log cannot resume after gives
-///   `RESYNC_REQUIRED`. `skillChanges` is an alias of `changes`.
+///   `RESYNC_REQUIRED`. `skillChanges` and `skillsChanges` are aliases of
+///   `changes`, and `since` is an alias of `after`.
 ///
 /// - `Mutation.addSkill`, `Mutation.updateSkill` and `Mutation.removeSkill`
 ///   add, edit and delete a skill in the user layer or the project layer
@@ -44,24 +45,9 @@ public final class SkillsGraph: GraphQLEndpoint {
     public static let endpointName = "skills"
 
     /// The other names that a call can write for the names of the schema:
-    /// `listSkills` and `getSkill` for the root fields, `skillChanges` for
-    /// the subscription, and `name` for the `id` argument of `skill`, because
-    /// the id of a skill is its name.
-    static let rules = GraphQLNameRules(
-        aliases: GraphQLAliasTable(
-            byType: [
-                "Query": [
-                    "skills": ["listSkills"],
-                    "skill": ["getSkill"],
-                ],
-                "Subscription": [
-                    "changes": ["skillChanges"]
-                ],
-            ],
-            byField: [
-                "Query.skill": ["id": ["name"]]
-            ])
-    )
+    /// the aliases of `NounAliasTable.skill`, the table that the resolver of
+    /// the `skills` tool reads too.
+    static let rules = GraphQLNameRules(nouns: [.skill])
 
     /// The name of the endpoint.
     public let name = endpointName
