@@ -58,7 +58,8 @@ struct SkillsGraphTests {
     /// subscription `skillChanges` to `changes`, and obeys each rule of
     /// EXTRAS-9 with no exception: rule 9 too, the `changes` subscription
     /// and the root `cursor`. The endpoint gives the codes of
-    /// `SkillsGraphError` and `SkillsGraphMarketplaceError` for rule 8.
+    /// `SkillsGraphError` and `SkillsGraphMarketplaceError`, and
+    /// `EXTERNAL_CLIENT_READ_ONLY` of the toolkit, for rule 8.
     @Test func theEndpointConforms() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
@@ -67,7 +68,8 @@ struct SkillsGraphTests {
         let subscriptionProbe = try await fixture.changesProbe()
 
         let problems = await GraphQLEndpointConformance.problems(
-            of: fixture.graph, scope: .sessionFolder, probes: [queryProbe, subscriptionProbe], codes: SkillsGraphError.codes + SkillsGraphMarketplaceError.codes,
+            of: fixture.graph, scope: .sessionFolder, probes: [queryProbe, subscriptionProbe],
+            codes: SkillsGraphError.codes + SkillsGraphError.toolkitCodes + SkillsGraphMarketplaceError.codes,
             exceptions: [])
 
         #expect(problems.isEmpty)

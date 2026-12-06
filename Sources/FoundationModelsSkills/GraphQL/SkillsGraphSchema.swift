@@ -115,6 +115,22 @@ struct SkillsGraphChangesArguments: Codable, Sendable {
 struct SkillsGraphContext: GraphQLRunContext {
     /// The warnings of the call.
     let warnings = ResponseWarnings()
+
+    /// The client that makes the call, or `nil` for the agent.
+    let viewer: GraphQLViewer?
+
+    /// Refuses a mutation of an external client.
+    ///
+    /// Each mutation calls this first, before it reads its input. A device
+    /// of the user and the agent, which has no viewer, can make a change.
+    ///
+    /// - Throws: `EXTERNAL_CLIENT_READ_ONLY` of the toolkit when the viewer
+    ///   has the trust `external`.
+    func refuseExternalClient() throws {
+        if viewer?.trust == .external {
+            throw GraphQLToolkitError.externalClientReadOnly
+        }
+    }
 }
 
 /// The root resolver of the `skills` endpoint over one registry and the
@@ -350,44 +366,48 @@ struct SkillsGraphAPI: API {
                 }
                 .description(
                     "Makes a new skill: its folder and its SKILL.md. Gives the skill that wins for the id, "
-                        + "or SKILL_EXISTS or INVALID_SKILL.")
+                        + "or SKILL_EXISTS or INVALID_SKILL. An external client gets EXTERNAL_CLIENT_READ_ONLY.")
                 Field("updateSkill", at: SkillsGraphResolver.updateSkill) {
                     Argument("input", at: \.input).description("The skill and its changes.")
                 }
                 .description(
                     "Writes a new description or body into the SKILL.md of a skill. Gives the skill that wins for "
-                        + "the id, or NOT_FOUND, SKILL_READ_ONLY or INVALID_SKILL.")
+                        + "the id, or NOT_FOUND, SKILL_READ_ONLY or INVALID_SKILL. An external client gets "
+                        + "EXTERNAL_CLIENT_READ_ONLY.")
                 Field("removeSkill", at: SkillsGraphResolver.removeSkill) {
                     Argument("input", at: \.input).description("The skill to delete.")
                 }
                 .description(
                     "Deletes a skill and all its files from one layer. A copy in another layer stays. "
-                        + "Gives NOT_FOUND or SKILL_READ_ONLY for a skill that cannot be deleted.")
+                        + "Gives NOT_FOUND or SKILL_READ_ONLY for a skill that cannot be deleted. "
+                        + "An external client gets EXTERNAL_CLIENT_READ_ONLY.")
                 Field("addMarketplace", at: SkillsGraphResolver.addMarketplace) {
                     Argument("input", at: \.input).description("The new marketplace.")
                 }
                 .description(
                     "Adds a skill marketplace to the end of the list. Gives the new marketplace, or "
-                        + "DUPLICATE_MARKETPLACE, INVALID_MARKETPLACE or MARKETPLACES_UNAVAILABLE.")
+                        + "DUPLICATE_MARKETPLACE, INVALID_MARKETPLACE or MARKETPLACES_UNAVAILABLE. "
+                        + "An external client gets EXTERNAL_CLIENT_READ_ONLY.")
                 Field("updateMarketplace", at: SkillsGraphResolver.updateMarketplace) {
                     Argument("input", at: \.input).description("The marketplace and its changes.")
                 }
                 .description(
                     "Changes the source of one marketplace, in its place in the list. Gives the changed marketplace, "
-                        + "or NOT_FOUND, DUPLICATE_MARKETPLACE, INVALID_MARKETPLACE or MARKETPLACES_UNAVAILABLE.")
+                        + "or NOT_FOUND, DUPLICATE_MARKETPLACE, INVALID_MARKETPLACE or MARKETPLACES_UNAVAILABLE. "
+                        + "An external client gets EXTERNAL_CLIENT_READ_ONLY.")
                 Field("removeMarketplace", at: SkillsGraphResolver.removeMarketplace) {
                     Argument("input", at: \.input).description("The marketplace to remove.")
                 }
                 .description(
                     "Removes one marketplace from the list. Gives the removed marketplace, or NOT_FOUND or "
-                        + "MARKETPLACES_UNAVAILABLE.")
+                        + "MARKETPLACES_UNAVAILABLE. An external client gets EXTERNAL_CLIENT_READ_ONLY.")
                 Field("resetMarketplaces", at: SkillsGraphResolver.resetMarketplaces) {
                     Argument("input", at: \.input).description("The reset. It needs no field.")
                 }
                 .description(
                     "Makes the list the default list of the host again. Gives the new list, or INVALID_MARKETPLACE "
                         + "or MARKETPLACES_UNAVAILABLE. Each id that the reset removes, adds or changes gives a "
-                        + "marketplaceChanges event.")
+                        + "marketplaceChanges event. An external client gets EXTERNAL_CLIENT_READ_ONLY.")
             }
             .addSubscription {
                 SubscriptionField(

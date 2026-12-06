@@ -326,11 +326,13 @@ extension SkillsGraphResolver {
     ///
     /// - Parameter arguments: The new marketplace.
     /// - Returns: The new marketplace.
-    /// - Throws: `DUPLICATE_MARKETPLACE`, `INVALID_MARKETPLACE`,
-    ///   `MARKETPLACES_UNAVAILABLE`, or an error of the storage.
+    /// - Throws: `EXTERNAL_CLIENT_READ_ONLY`, `DUPLICATE_MARKETPLACE`,
+    ///   `INVALID_MARKETPLACE`, `MARKETPLACES_UNAVAILABLE`, or an error of
+    ///   the storage.
     func addMarketplace(
-        context _: SkillsGraphContext, arguments: SkillsGraphInputArguments<AddMarketplaceInput>
+        context: SkillsGraphContext, arguments: SkillsGraphInputArguments<AddMarketplaceInput>
     ) async throws -> SkillsGraphMarketplace? {
+        try context.refuseExternalClient()
         let marketplaces = try requireMarketplaces()
         return try await Self.coding {
             marketplace(of: try await marketplaces.add(arguments.input.fields.newSource()))
@@ -341,11 +343,13 @@ extension SkillsGraphResolver {
     ///
     /// - Parameter arguments: The marketplace and its changes.
     /// - Returns: The changed marketplace.
-    /// - Throws: `NOT_FOUND`, `DUPLICATE_MARKETPLACE`, `INVALID_MARKETPLACE`,
+    /// - Throws: `EXTERNAL_CLIENT_READ_ONLY`, `NOT_FOUND`,
+    ///   `DUPLICATE_MARKETPLACE`, `INVALID_MARKETPLACE`,
     ///   `MARKETPLACES_UNAVAILABLE`, or an error of the storage.
     func updateMarketplace(
-        context _: SkillsGraphContext, arguments: SkillsGraphInputArguments<UpdateMarketplaceInput>
+        context: SkillsGraphContext, arguments: SkillsGraphInputArguments<UpdateMarketplaceInput>
     ) async throws -> SkillsGraphMarketplace? {
+        try context.refuseExternalClient()
         let marketplaces = try requireMarketplaces()
         let input = arguments.input
         return try await Self.coding {
@@ -357,11 +361,12 @@ extension SkillsGraphResolver {
     ///
     /// - Parameter arguments: The marketplace to remove.
     /// - Returns: The removed marketplace.
-    /// - Throws: `NOT_FOUND`, `MARKETPLACES_UNAVAILABLE`, or an error of the
-    ///   storage.
+    /// - Throws: `EXTERNAL_CLIENT_READ_ONLY`, `NOT_FOUND`,
+    ///   `MARKETPLACES_UNAVAILABLE`, or an error of the storage.
     func removeMarketplace(
-        context _: SkillsGraphContext, arguments: SkillsGraphInputArguments<RemoveMarketplaceInput>
+        context: SkillsGraphContext, arguments: SkillsGraphInputArguments<RemoveMarketplaceInput>
     ) async throws -> SkillsGraphMarketplace? {
+        try context.refuseExternalClient()
         let marketplaces = try requireMarketplaces()
         return try await Self.coding {
             marketplace(of: try await marketplaces.remove(id: arguments.input.id.text))
@@ -375,11 +380,12 @@ extension SkillsGraphResolver {
     /// changes.
     ///
     /// - Returns: Each marketplace of the new list, in order.
-    /// - Throws: `INVALID_MARKETPLACE`, `MARKETPLACES_UNAVAILABLE`, or an
-    ///   error of the storage.
+    /// - Throws: `EXTERNAL_CLIENT_READ_ONLY`, `INVALID_MARKETPLACE`,
+    ///   `MARKETPLACES_UNAVAILABLE`, or an error of the storage.
     func resetMarketplaces(
-        context _: SkillsGraphContext, arguments _: SkillsGraphInputArguments<ResetMarketplacesInput>
+        context: SkillsGraphContext, arguments _: SkillsGraphInputArguments<ResetMarketplacesInput>
     ) async throws -> [SkillsGraphMarketplace] {
+        try context.refuseExternalClient()
         let marketplaces = try requireMarketplaces()
         return try await Self.coding { try await marketplaces.reset().map(marketplace(of:)) }
     }

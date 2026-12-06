@@ -494,11 +494,8 @@ struct SkillOperationsTests {
     }
 
     @Test func resolverAcceptsTheReversedSingularSpellingSkillList() async throws {
-        // The real upstream `OperationResolver` tolerates reversed order and
-        // `_`/`-` separators, but never noun pluralization (verified by
-        // reading `OperationResolver.matchOpString`: it substitutes only the
-        // verb-position token via `verbAliases`, and compares the noun
-        // token literally). So the singular reversed spelling resolves...
+        // The `OperationResolver` of Extras accepts the reversed order and
+        // the `_`/`-` separators.
         let tool = try Self.makeFixtureTool()
         let arguments = GeneratedContent(properties: ["op": "skill list"])
 
@@ -507,20 +504,15 @@ struct SkillOperationsTests {
         #expect(SkillLineReader.ids(in: json).contains("commit"))
     }
 
-    @Test func resolverDoesNotAcceptThePluralReversedSpellingSkillsList() async throws {
-        // ...but the plural spelling `skills list` does not: there is no
-        // noun-normalization lever in the shipped resolver to fold `skills`
-        // (plural) onto our declared singular noun `skill`. This is the
-        // RESOLVED contract: the upstream resolver does no
-        // singularization. Pinned here so a future resolver change that
-        // adds plural tolerance is noticed (this test would then need
-        // updating to expect success).
+    @Test func resolverAcceptsThePluralReversedSpellingSkillsList() async throws {
+        // The plural spelling resolves too: the resolver of Extras reads the
+        // noun in either number (D251).
         let tool = try Self.makeFixtureTool()
         let arguments = GeneratedContent(properties: ["op": "skills list"])
 
         let json = try await tool.call(arguments: arguments)
 
-        #expect(json.contains("Unknown operation"))
+        #expect(SkillLineReader.ids(in: json).contains("commit"))
     }
 
     // MARK: - Resolver: verb aliases

@@ -8,7 +8,7 @@ import Testing
 /// The skill mutations of the `skills` GraphQL endpoint (D190): `addSkill`,
 /// `updateSkill` and `removeSkill`, their errors, the `body` and
 /// `rawDescription` fields that an editor reads, and the change event of each
-/// mutation.
+/// mutation. Each mutation refuses an external client (D251).
 ///
 /// Each test uses ``Fixture``: a registry with a defaults layer, a user layer
 /// and a project layer. The defaults layer holds ``readOnlySkillID`` and the
@@ -48,6 +48,20 @@ struct SkillsGraphMutationTests {
 
     /// The selection of a `Skill` in each mutation.
     private static let skillSelection = "{ id rawDescription body source }"
+
+    /// A client that is not a device of the user.
+    private static let externalClient = GraphQLViewer(clientId: "external-client", trust: .external)
+
+    /// A device of the user.
+    private static let userDevice = GraphQLViewer(clientId: "user-device", trust: .userDevice)
+
+    /// The `updateSkill` document that writes ``newBody`` into the user
+    /// skill.
+    private static let updateDocument =
+        "mutation { updateSkill(input: { id: \"\(userSkillID)\", body: \"\(newBody)\" }) { id } }"
+
+    /// The `removeSkill` document of the user skill.
+    private static let removeDocument = "mutation { removeSkill(input: { id: \"\(userSkillID)\" }) { id } }"
 
     // MARK: - addSkill
 
@@ -261,6 +275,124 @@ struct SkillsGraphMutationTests {
         #expect(reply.codes == ["NOT_FOUND"])
     }
 
+    // MARK: - The external client
+
+    /// An external client cannot add a skill: `addSkill` gives
+    /// `EXTERNAL_CLIENT_READ_ONLY`.
+    @Test func addSkillRefusesAnExternalClient() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+
+        let reply = try await fixture.run(Self.addDocument(id: Self.newSkillID), viewer: Self.externalClient)
+
+        #expect(reply.codes == ["EXTERNAL_CLIENT_READ_ONLY"])
+    }
+
+    /// `addSkill` of an external client writes no file.
+    @Test func addSkillOfAnExternalClientWritesNoFile() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+
+        _ = try await fixture.run(Self.addDocument(id: Self.newSkillID), viewer: Self.externalClient)
+
+        #expect(!fixture.skillFileExists(Self.newSkillID, in: .user))
+    }
+
+    /// An external client cannot change a skill: `updateSkill` gives
+    /// `EXTERNAL_CLIENT_READ_ONLY`.
+    @Test func updateSkillRefusesAnExternalClient() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+
+        let reply = try await fixture.run(Self.updateDocument, viewer: Self.externalClient)
+
+        #expect(reply.codes == ["EXTERNAL_CLIENT_READ_ONLY"])
+    }
+
+    /// `updateSkill` of an external client does not change the file.
+    @Test func updateSkillOfAnExternalClientKeepsTheFile() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+
+        _ = try await fixture.run(Self.updateDocument, viewer: Self.externalClient)
+
+        #expect(try !fixture.skillFileText(Self.userSkillID, in: .user).contains(Self.newBody))
+    }
+
+    /// An external client cannot remove a skill: `removeSkill` gives
+    /// `EXTERNAL_CLIENT_READ_ONLY`.
+    @Test func removeSkillRefusesAnExternalClient() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+
+        let reply = try await fixture.run(Self.removeDocument, viewer: Self.externalClient)
+
+        #expect(reply.codes == ["EXTERNAL_CLIENT_READ_ONLY"])
+    }
+
+    /// `removeSkill` of an external client keeps the skill.
+    @Test func removeSkillOfAnExternalClientKeepsTheSkill() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+
+        _ = try await fixture.run(Self.removeDocument, viewer: Self.externalClient)
+
+        #expect(fixture.skillFileExists(Self.userSkillID, in: .user))
+    }
+
+    /// An external client gets the refusal before the endpoint reads the
+    /// input: a missing skill gives `EXTERNAL_CLIENT_READ_ONLY`, not
+    /// `NOT_FOUND`.
+    @Test func theRefusalComesBeforeTheReadOfTheInput() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+
+        let reply = try await fixture.run(
+            "mutation { removeSkill(input: { id: \"\(Self.missingSkillID)\" }) { id } }", viewer: Self.externalClient)
+
+        #expect(reply.codes == ["EXTERNAL_CLIENT_READ_ONLY"])
+    }
+
+    /// An external client can read the skills.
+    @Test func anExternalClientCanReadTheSkills() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+
+        let reply = try await fixture.run("{ skill(id: \"\(Self.userSkillID)\") { id } }", viewer: Self.externalClient)
+
+        #expect(reply.codes.isEmpty && reply.data?["skill"] != nil)
+    }
+
+    /// A device of the user can add a skill.
+    @Test func aUserDeviceCanAddASkill() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+
+        _ = try await fixture.run(Self.addDocument(id: Self.newSkillID), viewer: Self.userDevice)
+
+        #expect(fixture.skillFileExists(Self.newSkillID, in: .user))
+    }
+
+    /// A device of the user can change a skill.
+    @Test func aUserDeviceCanChangeASkill() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+
+        _ = try await fixture.run(Self.updateDocument, viewer: Self.userDevice)
+
+        #expect(try fixture.skillFileText(Self.userSkillID, in: .user).contains(Self.newBody))
+    }
+
+    /// A device of the user can remove a skill.
+    @Test func aUserDeviceCanRemoveASkill() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+
+        _ = try await fixture.run(Self.removeDocument, viewer: Self.userDevice)
+
+        #expect(!fixture.skillFileExists(Self.userSkillID, in: .user))
+    }
+
     // MARK: - Query fields and change events
 
     /// `skill(id:)` gives the body of the `SKILL.md`, not rendered.
@@ -350,13 +482,16 @@ struct SkillsGraphMutationTests {
             graph = try SkillsGraph(registry: registry)
         }
 
-        /// Runs one document with no viewer.
+        /// Runs one document.
         ///
-        /// - Parameter query: The document.
+        /// - Parameters:
+        ///   - query: The document.
+        ///   - viewer: The client that makes the call. The default is `nil`:
+        ///     the agent, which has no viewer.
         /// - Returns: The parsed response.
         /// - Throws: An error of the endpoint, or of the parse.
-        func run(_ query: String) async throws -> Reply {
-            try Reply(json: await graph.execute(query: query, variables: [:], operationName: nil, viewer: nil))
+        func run(_ query: String, viewer: GraphQLViewer? = nil) async throws -> Reply {
+            try Reply(json: await graph.execute(query: query, variables: [:], operationName: nil, viewer: viewer))
         }
 
         /// Whether the layer of `source` holds the skill file of `id`.

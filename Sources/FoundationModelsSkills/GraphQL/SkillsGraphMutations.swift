@@ -113,8 +113,13 @@ enum SkillsGraphError: CodedError, Equatable {
     /// `INVALID_SKILL`: the writer refused the skill. The message tells why.
     case invalidSkill(message: String)
 
-    /// Each code of this type, for rule 8 of EXTRAS-9.
+    /// Each code of this type, for rule 8 of EXTRAS-9. The endpoint gives
+    /// also ``toolkitCodes``.
     static let codes = ["SKILL_EXISTS", "SKILL_READ_ONLY", "INVALID_SKILL"]
+
+    /// The code of the toolkit that each mutation of the endpoint gives to
+    /// an external client: `EXTERNAL_CLIENT_READ_ONLY`.
+    static let toolkitCodes = [GraphQLToolkitError.externalClientReadOnly.code]
 
     /// The code of the error.
     var code: String {
@@ -152,12 +157,14 @@ extension SkillsGraphResolver {
     /// - Parameter arguments: The new skill.
     /// - Returns: The skill that the registry gives for the id after the
     ///   write. A copy of a layer with a higher precedence wins.
-    /// - Throws: ``SkillsGraphError/skillExists(id:layer:)`` when the layer
+    /// - Throws: `EXTERNAL_CLIENT_READ_ONLY` for an external client,
+    ///   ``SkillsGraphError/skillExists(id:layer:)`` when the layer
     ///   holds the id, ``SkillsGraphError/invalidSkill(message:)`` when the
     ///   writer refuses the skill, or an error of the file system.
     func addSkill(
-        context _: SkillsGraphContext, arguments: SkillsGraphInputArguments<AddSkillInput>
+        context: SkillsGraphContext, arguments: SkillsGraphInputArguments<AddSkillInput>
     ) async throws -> SkillsGraphSkill? {
+        try context.refuseExternalClient()
         let input = arguments.input
         let id = input.id.text
         let layer = input.layer?.writeLayer ?? .default
@@ -175,13 +182,15 @@ extension SkillsGraphResolver {
     /// - Parameter arguments: The skill and the changes.
     /// - Returns: The skill that the registry gives for the id after the
     ///   write.
-    /// - Throws: `NOT_FOUND` when no layer, or not the given layer, holds
+    /// - Throws: `EXTERNAL_CLIENT_READ_ONLY` for an external client,
+    ///   `NOT_FOUND` when no layer, or not the given layer, holds
     ///   the id, ``SkillsGraphError/skillReadOnly(id:)`` when only read-only
     ///   layers hold it, ``SkillsGraphError/invalidSkill(message:)`` when the
     ///   writer refuses the new file, or an error of the file system.
     func updateSkill(
-        context _: SkillsGraphContext, arguments: SkillsGraphInputArguments<UpdateSkillInput>
+        context: SkillsGraphContext, arguments: SkillsGraphInputArguments<UpdateSkillInput>
     ) async throws -> SkillsGraphSkill? {
+        try context.refuseExternalClient()
         let input = arguments.input
         let id = input.id.text
         let layer = try writableLayer(holding: id, requested: input.layer)
@@ -199,12 +208,14 @@ extension SkillsGraphResolver {
     ///
     /// - Parameter arguments: The skill and the layer.
     /// - Returns: The id, the layer, and the copy of the skill that stays.
-    /// - Throws: `NOT_FOUND` when no layer, or not the given layer, holds
+    /// - Throws: `EXTERNAL_CLIENT_READ_ONLY` for an external client,
+    ///   `NOT_FOUND` when no layer, or not the given layer, holds
     ///   the id, ``SkillsGraphError/skillReadOnly(id:)`` when only read-only
     ///   layers hold it, or an error of the file system.
     func removeSkill(
-        context _: SkillsGraphContext, arguments: SkillsGraphInputArguments<RemoveSkillInput>
+        context: SkillsGraphContext, arguments: SkillsGraphInputArguments<RemoveSkillInput>
     ) async throws -> RemoveSkillPayload? {
+        try context.refuseExternalClient()
         let input = arguments.input
         let id = input.id.text
         let layer = try writableLayer(holding: id, requested: input.layer)

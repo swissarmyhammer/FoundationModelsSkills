@@ -30,6 +30,9 @@ import Marketplace
 ///   errors are `NOT_FOUND` of the toolkit and the codes of
 ///   `SkillsGraphError`: `SKILL_EXISTS`, `SKILL_READ_ONLY` and
 ///   `INVALID_SKILL`.
+/// - Each mutation, a marketplace mutation included, refuses a viewer with
+///   the trust `external` with `EXTERNAL_CLIENT_READ_ONLY` of the toolkit
+///   (D251). A device of the user and the agent can make a change.
 ///
 /// The endpoint is a class because its identity is part of its contract:
 /// one endpoint serves one registry, with one change log. `SkillsTool.make(context:)`
@@ -138,15 +141,16 @@ public final class SkillsGraph: GraphQLEndpoint {
     ///   - operationName: The operation of the document to run, or `nil`.
     ///   - viewer: The client that makes the call, or `nil` for the agent.
     ///     Each client sees the same skills: the host checks the folder of
-    ///     the call before it reaches the endpoint of that folder.
+    ///     the call before it reaches the endpoint of that folder. Each
+    ///     mutation refuses a client with the trust `external`.
     /// - Returns: The GraphQL response as JSON text.
     /// - Throws: A fault that is not a GraphQL error.
     public func execute(
-        query: String, variables: [String: Map], operationName: String?, viewer _: GraphQLViewer?
+        query: String, variables: [String: Map], operationName: String?, viewer: GraphQLViewer?
     ) async throws -> String {
         try await api.respond(
             to: query, variables: variables, operationName: operationName, rules: Self.rules,
-            formattedWith: .sortedKeys, context: SkillsGraphContext())
+            formattedWith: .sortedKeys, context: SkillsGraphContext(viewer: viewer))
     }
 
     /// Starts one GraphQL subscription.
@@ -163,10 +167,10 @@ public final class SkillsGraph: GraphQLEndpoint {
     /// - Returns: The GraphQL response of each event as JSON text.
     /// - Throws: A fault that is not a GraphQL error.
     public func subscribe(
-        query: String, variables: [String: Map], operationName: String?, viewer _: GraphQLViewer?
+        query: String, variables: [String: Map], operationName: String?, viewer: GraphQLViewer?
     ) async throws -> AsyncThrowingStream<String, Error> {
         try await api.subscribe(
             to: query, variables: variables, operationName: operationName, rules: Self.rules,
-            formattedWith: .sortedKeys, context: SkillsGraphContext())
+            formattedWith: .sortedKeys, context: SkillsGraphContext(viewer: viewer))
     }
 }

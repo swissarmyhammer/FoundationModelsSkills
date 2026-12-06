@@ -228,6 +228,24 @@ struct SkillsGraphMarketplaceTests {
         #expect(reply.codes == ["MARKETPLACES_UNAVAILABLE"])
     }
 
+    /// Each marketplace mutation refuses an external client with
+    /// `EXTERNAL_CLIENT_READ_ONLY` (D251), also with no marketplace registry.
+    @Test(arguments: [
+        "addMarketplace(input: { url: \"https://example.com/acme/tools.git\" }) { id }",
+        "updateMarketplace(input: { id: \"acme\", ref: \"v2\" }) { id }",
+        "removeMarketplace(input: { id: \"acme\" }) { id }",
+        "resetMarketplaces(input: {}) { id }",
+    ])
+    func eachMarketplaceMutationRefusesAnExternalClient(field: String) async throws {
+        let fixture = try Fixture(withMarketplaces: false)
+        defer { fixture.remove() }
+
+        let reply = try await fixture.run(
+            "mutation { \(field) }", viewer: GraphQLViewer(clientId: "external-client", trust: .external))
+
+        #expect(reply.codes == ["EXTERNAL_CLIENT_READ_ONLY"])
+    }
+
     // MARK: - updateMarketplace
 
     /// `updateMarketplace` changes the field that the input gives.
@@ -477,13 +495,16 @@ struct SkillsGraphMarketplaceTests {
             graph = try SkillsGraph(registry: registry, marketplaces: marketplaces)
         }
 
-        /// Runs one document with no viewer.
+        /// Runs one document.
         ///
-        /// - Parameter query: The document.
+        /// - Parameters:
+        ///   - query: The document.
+        ///   - viewer: The client that makes the call. The default is `nil`:
+        ///     the agent, which has no viewer.
         /// - Returns: The parsed response.
         /// - Throws: An error of the endpoint, or of the parse.
-        func run(_ query: String) async throws -> Reply {
-            try Reply(json: await graph.execute(query: query, variables: [:], operationName: nil, viewer: nil))
+        func run(_ query: String, viewer: GraphQLViewer? = nil) async throws -> Reply {
+            try Reply(json: await graph.execute(query: query, variables: [:], operationName: nil, viewer: viewer))
         }
 
         /// The id of each marketplace of the registry, in order.

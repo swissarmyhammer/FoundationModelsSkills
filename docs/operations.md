@@ -150,6 +150,9 @@ The `agents` tool uses the same words, with `.agents` in place of `.skills`.
   `SkillWriter` with `addSkill`, `updateSkill` and `removeSkill`. Each one
   takes the fields of a skill, not the full file: `description` and `body`.
   `updateSkill` keeps each other key of the frontmatter.
+- Each mutation of the endpoint refuses a client with the trust `external`
+  with `EXTERNAL_CLIENT_READ_ONLY`, the marketplace mutations included. A
+  device of the user and the agent can make a change.
 - No gate stands in front of a write. The host shows each write on the tool
   call card of the session.
 

@@ -314,7 +314,7 @@ type Query {
 
 type Mutation {
   """
-  Makes a new skill: its folder and its SKILL.md. Gives the skill that wins for the id, or SKILL_EXISTS or INVALID_SKILL.
+  Makes a new skill: its folder and its SKILL.md. Gives the skill that wins for the id, or SKILL_EXISTS or INVALID_SKILL. An external client gets EXTERNAL_CLIENT_READ_ONLY.
   """
   addSkill(
     """The new skill."""
@@ -322,7 +322,7 @@ type Mutation {
   ): Skill
 
   """
-  Writes a new description or body into the SKILL.md of a skill. Gives the skill that wins for the id, or NOT_FOUND, SKILL_READ_ONLY or INVALID_SKILL.
+  Writes a new description or body into the SKILL.md of a skill. Gives the skill that wins for the id, or NOT_FOUND, SKILL_READ_ONLY or INVALID_SKILL. An external client gets EXTERNAL_CLIENT_READ_ONLY.
   """
   updateSkill(
     """The skill and its changes."""
@@ -330,7 +330,7 @@ type Mutation {
   ): Skill
 
   """
-  Deletes a skill and all its files from one layer. A copy in another layer stays. Gives NOT_FOUND or SKILL_READ_ONLY for a skill that cannot be deleted.
+  Deletes a skill and all its files from one layer. A copy in another layer stays. Gives NOT_FOUND or SKILL_READ_ONLY for a skill that cannot be deleted. An external client gets EXTERNAL_CLIENT_READ_ONLY.
   """
   removeSkill(
     """The skill to delete."""
@@ -338,7 +338,7 @@ type Mutation {
   ): RemoveSkillPayload
 
   """
-  Adds a skill marketplace to the end of the list. Gives the new marketplace, or DUPLICATE_MARKETPLACE, INVALID_MARKETPLACE or MARKETPLACES_UNAVAILABLE.
+  Adds a skill marketplace to the end of the list. Gives the new marketplace, or DUPLICATE_MARKETPLACE, INVALID_MARKETPLACE or MARKETPLACES_UNAVAILABLE. An external client gets EXTERNAL_CLIENT_READ_ONLY.
   """
   addMarketplace(
     """The new marketplace."""
@@ -346,7 +346,7 @@ type Mutation {
   ): Marketplace
 
   """
-  Changes the source of one marketplace, in its place in the list. Gives the changed marketplace, or NOT_FOUND, DUPLICATE_MARKETPLACE, INVALID_MARKETPLACE or MARKETPLACES_UNAVAILABLE.
+  Changes the source of one marketplace, in its place in the list. Gives the changed marketplace, or NOT_FOUND, DUPLICATE_MARKETPLACE, INVALID_MARKETPLACE or MARKETPLACES_UNAVAILABLE. An external client gets EXTERNAL_CLIENT_READ_ONLY.
   """
   updateMarketplace(
     """The marketplace and its changes."""
@@ -354,7 +354,7 @@ type Mutation {
   ): Marketplace
 
   """
-  Removes one marketplace from the list. Gives the removed marketplace, or NOT_FOUND or MARKETPLACES_UNAVAILABLE.
+  Removes one marketplace from the list. Gives the removed marketplace, or NOT_FOUND or MARKETPLACES_UNAVAILABLE. An external client gets EXTERNAL_CLIENT_READ_ONLY.
   """
   removeMarketplace(
     """The marketplace to remove."""
@@ -362,7 +362,7 @@ type Mutation {
   ): Marketplace
 
   """
-  Makes the list the default list of the host again. Gives the new list, or INVALID_MARKETPLACE or MARKETPLACES_UNAVAILABLE. Each id that the reset removes, adds or changes gives a marketplaceChanges event.
+  Makes the list the default list of the host again. Gives the new list, or INVALID_MARKETPLACE or MARKETPLACES_UNAVAILABLE. Each id that the reset removes, adds or changes gives a marketplaceChanges event. An external client gets EXTERNAL_CLIENT_READ_ONLY.
   """
   resetMarketplaces(
     """The reset. It needs no field."""
