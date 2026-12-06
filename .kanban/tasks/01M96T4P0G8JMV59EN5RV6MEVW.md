@@ -13,8 +13,18 @@ comments:
 
     Open: the decision, the name of the value, and who does the parts of Extras and Router.
   timestamp: 2026-12-06T23:14:00.915422+00:00
-position_column: todo
-position_ordinal: '8180'
+- actor: claude-code
+  id: 01m96v1gsyejv8kcp6q4dgef6x
+  text: |-
+    ### implement — changed
+    - The output files go to `ToolContext.toolOutputFolder`, and the host removes that folder. With no folder of the host, the tool context owns a temporary folder, and its release deletes the folder. After a crash that folder stays; `docs/security.md` says so.
+    - `ToolOutputFile.newPath` of Extras makes the folder (0700), and `ProcessRunner` makes the file (0600).
+    - A run with no cut, a run that cannot start and a cancel leave no file.
+    - evidence: `swift test`, 960 tests passed with Extras 842c5b4. Commits 3c26912, f11fda4 and the commit of this comment.
+    - review: not done yet.
+  timestamp: 2026-12-06T23:29:19.678683+00:00
+position_column: done
+position_ordinal: ffc980
 title: The host owns the folder of the full output of `run script`
 ---
 ## Context

@@ -485,7 +485,7 @@ struct RunScriptTests {
         await #expect(throws: ProcessRunner.Failure.self) {
             try await CapturedProcess.run(
                 executable: missing, arguments: [], workingDirectory: FileManager.default.temporaryDirectory,
-                timeout: nil, folder: folder)
+                timeout: nil, folder: folder, label: "missing")
         }
 
         #expect(try FileManager.default.contentsOfDirectory(atPath: folder.url.path).isEmpty)

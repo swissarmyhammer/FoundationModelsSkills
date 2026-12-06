@@ -245,7 +245,8 @@ public struct ShellInjection: ShellRenderPass {
     private static func run(command: String, workingDirectory: URL, policy: RenderPolicy) async throws -> String {
         let process = try await CapturedProcess.run(
             executable: shellURL, arguments: [shellCommandOption, command], workingDirectory: workingDirectory,
-            timeout: policy.shellCommandTimeout, folder: .current(otherwise: ProcessOutputFolder()))
+            timeout: policy.shellCommandTimeout, folder: .current(otherwise: ProcessOutputFolder()),
+            label: "shell-command")
         defer { process.deleteOutputFile() }
 
         guard process.outcome.termination != .timedOut else { return timedOutMarker }

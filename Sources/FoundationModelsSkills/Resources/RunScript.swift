@@ -253,7 +253,7 @@ public struct RunScript: OperationDefinition {
         do {
             process = try await CapturedProcess.run(
                 executable: executableURL, arguments: arguments ?? [], workingDirectory: workingDirectory,
-                timeout: timeout.map { .seconds($0) }, folder: outputFolder)
+                timeout: timeout.map { .seconds($0) }, folder: outputFolder, label: "run-script")
         } catch is ProcessRunner.Failure {
             return failedToSpawnResult(path: relativePath)
         }

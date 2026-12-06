@@ -9,18 +9,15 @@ import FoundationModelsExtras
 /// with each file in it. After a crash, or an exit with no release, that
 /// folder stays, and no later run deletes it.
 ///
-/// The output of a script can have secrets, thus only the user can open a
-/// folder that this type makes. The folder is on the disk from the first run.
+/// `ToolOutputFile` of `FoundationModelsExtras` makes the folder at the first
+/// run. The output of a script can have secrets, thus only the user can open
+/// that folder.
 internal final class ProcessOutputFolder: Sendable {
     /// The folder.
     internal let url: URL
 
     /// Whether the release of this object deletes the folder.
     private let isTemporary: Bool
-
-    /// The mode of the folder: only the user can read it, write it and search
-    /// it.
-    private static let permissions = 0o700
 
     /// Creates a temporary folder, which the release of this object deletes.
     internal init() {
@@ -45,17 +42,6 @@ internal final class ProcessOutputFolder: Sendable {
         otherwise fallback: @autoclosure () -> ProcessOutputFolder
     ) -> ProcessOutputFolder {
         ToolContext.current?.toolOutputFolder.map(ProcessOutputFolder.init(ofHost:)) ?? fallback()
-    }
-
-    /// Makes the folder when it does not exist, and gives the path of a new
-    /// file in it.
-    ///
-    /// - Returns: The path. No file is there.
-    /// - Throws: The error of the creation of the folder.
-    internal func makeFileURL() throws -> URL {
-        try FileManager.default.createDirectory(
-            at: url, withIntermediateDirectories: true, attributes: [.posixPermissions: Self.permissions])
-        return url.appendingPathComponent("skill-output-\(UUID().uuidString).txt")
     }
 
     /// Deletes a temporary folder with each file in it.
@@ -97,16 +83,17 @@ internal struct CapturedProcess {
     ///   - workingDirectory: The working directory of the process.
     ///   - timeout: How long the process can run, or `nil` for no timeout.
     ///   - folder: The folder of the output file.
+    ///   - label: The start of the name of the output file, for a person.
     /// - Returns: The ended process.
     /// - Throws: `ProcessRunner.Failure` when the run itself failed, and
     ///   `CancellationError` when a cancel killed a run with no timeout.
-    ///   Also the error of the creation of the folder. No file stays after an
+    ///   Also the `POSIXError` of the creation of the folder. No file stays after an
     ///   error.
     internal static func run(
         executable: URL, arguments: [String], workingDirectory: URL, timeout: Duration?,
-        folder: ProcessOutputFolder
+        folder: ProcessOutputFolder, label: String
     ) async throws -> CapturedProcess {
-        let outputFile = try folder.makeFileURL()
+        let outputFile = try ToolOutputFile.newPath(in: folder.url, named: label)
         do {
             let outcome = try await ProcessRunner.run(
                 executable: executable, arguments: arguments, workingDirectory: workingDirectory, timeout: timeout,
