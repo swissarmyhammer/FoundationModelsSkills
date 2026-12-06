@@ -1,6 +1,6 @@
 # Operations
 
-The `skills` tool is one fused tool with twelve operations. The schema is a
+The `skills` tool is one fused tool with several operations. The schema is a
 flat union: an `op` discriminator plus every field as an optional. The `id`
 field is a plain string. An invalid input does not throw. The tool returns a
 corrective message that tells the model how to correct the call.
@@ -68,7 +68,7 @@ whole session:
 | `search skill` | `query` (req), `limit?` | Finds the skills for the kind of work that the model will do next. Search by the kind of work, not by the topic of the task. The answer is plain text: one line for each match from `SkillSearchAgent` over the model-visible catalog, in rank order, and the instruction that names the exact `use skill` call. See [The `search skill` and `list skill` answers](#the-search-skill-and-list-skill-answers). |
 | `list skill` | `filter?` | Lists each skill with its description: the model-visible catalog (with an optional filter), in catalog order, with no ranking. The answer is the same plain lines and the same instruction as `search skill`. |
 | `use skill` | `id` (req), `arguments?` | Loads the instructions of a skill for the model to follow: renders the pipeline with `arguments`. The answer is the rendered body as plain text. When the skill has files other than `SKILL.md`, the list of the files and the calls that read them follow the body. An unknown or hidden `id` returns a corrective sentence that names the closest usable ids and the `search skill` call. See [The `use skill` answer](#the-use-skill-answer). |
-| `show skill` | `id` (req) | Gives the fields of one skill as plain text, one line each: `id`, `name`, `description`, `path`, `layer` and `enabled`. The body follows after an empty line. The body is the text of the `SKILL.md`, not rendered, thus no shell command runs. It also shows a skill that is off, and a skill that the model surface hides. An unknown `id` returns the same corrective as `use skill`. `get skill` is the same operation. |
+| `show skill` | `id` (req) | Gives the fields of one skill as plain text, one line each: `id`, `name`, `description`, `path`, `layer` (the name and the root folder), `enabled` and `diagnostics`. The body follows after an empty line. The body is the text of the `SKILL.md`, not rendered, thus no shell command runs. It also shows a skill that is off, and a skill that the model surface hides. An unknown `id` returns the same corrective as `use skill`. `get skill` is the same operation. |
 | `list resource` | `id` (req) | Lists each file of the combined view of the skill except `SKILL.md`. The list stops at 100 rows. |
 | `read resource` | `id` (req), `path` (req), `start?`, `end?` | Returns the winning copy of a file verbatim, in a line window: 500 lines maximum and 1,000,000 content bytes maximum for each call. The tool never renders the file. It streams the file in 64 KiB parts and never loads the full file. `totalLines` is exact. See [development.md](development.md) for the exact byte-budget rules. `path` is relative to the skill directory. The tool also accepts an absolute path in a layer directory of the skill, and the result gives the relative path; each other absolute path is refused. A file that is not UTF-8 text is binary, and a binary file gives its absolute path and its size, not its content: the result has `binary: true`, `absolutePath` (the winning copy) and `byteSize`, and `start`, `end` and `totalLines` are `0`. Give that absolute path to a different tool, or to `read resource` again. A text read gives `binary: false`. |
 | `run script` | `id` (req), `path` (req, in `scripts/`), `arguments?`, `timeout?` | Runs the winning copy of the file directly, in the layer directory that gave the winning copy. The file must have the executable bit and a shebang. Three gates apply: the tool mode, the skill's `allowed-tools: Script(<glob>)` grant, and the host trust posture. The process runs in its own process group. A timeout sends `SIGKILL`. The tool also accepts an absolute path in a layer directory of the skill, and the result gives the relative path; each other absolute path is refused. The tool mode gate applies before the path check. The tool has this operation only in the `.open` tool mode. |
@@ -77,6 +77,7 @@ whole session:
 | `remove skill` | `id` (req), `layer?` | Deletes the folder of the skill, with all its files, from one writable layer. A copy in another layer stays. The answer is one plain-text sentence that names the skill, the layer and the path of the folder. |
 | `enable skill` | `id` (req) | Turns a skill on: writes `enabled: true` into its `SKILL.md`, in the writable layer of the highest precedence that holds the skill. The answer is one plain-text sentence that names the skill, the layer and the path of the file. |
 | `disable skill` | `id` (req) | Turns a skill off: writes `enabled: false`, with the same rules as `enable skill`. The files stay, and no model surface shows the skill. |
+| `list diagnostics` | — | Lists each finding of the load of the skills, one line each: the severity, the code, the id of the skill, the path of its `SKILL.md`, and the message. A skill that does not load is in the list too. See [The diagnostics](#the-diagnostics). |
 | `add marketplace` | `url` (req), `ref?`, `sha?`, `path?`, `alias?`, `skills?`, `autoUpdate?` | Adds a skill marketplace to the end of the list. The answer is one plain-text sentence that names the id and the URL. See [Change the marketplace list](#change-the-marketplace-list). |
 | `edit marketplace` | `id` (req), `url?`, `ref?`, `sha?`, `path?`, `alias?`, `skills?`, `allSkills?`, `autoUpdate?` | Changes the fields that the call gives, and keeps the marketplace in its place in the list. An empty text clears `ref`, `sha`, `path` or `alias`. `allSkills: true` takes all the skills again. `update marketplace` is the same operation. |
 | `remove marketplace` | `id` (req) | Removes one marketplace from the list. |
@@ -100,6 +101,7 @@ come from the catalog contract of `FoundationModelsExtras`.
 | `edit skill`, `updateSkill` | `update`, `change` | `editSkill` |
 | `remove skill`, `removeSkill` | `delete`, `rm`, `del` | `deleteSkill` |
 | `enable skill`, `disable skill`; `enabled` in `updateSkill` | — | — |
+| `list diagnostics`, `diagnostics` | `all` | `listDiagnostics` |
 | `changes(after:)` | — | `skillChanges`, `skillsChanges`; `since` for `after` |
 
 The parameters have the same other names on the two sides: `name`,
@@ -196,6 +198,40 @@ Optional. Where to write: user (the user folder, for all projects) or project (t
   device of the user and the agent can make a change.
 - No gate stands in front of a write. The host shows each write on the tool
   call card of the session.
+
+## The diagnostics
+
+`list diagnostics`, the `diagnostics` query of the `skills` GraphQL endpoint and
+`registry.diagnostics` give each finding of the load of the skills. The
+`diagnostics` field of a `Skill` gives the findings of that one skill. The
+endpoint uses the shared `Diagnostic` type of `FoundationModelsExtras`.
+
+The severity is `ERROR`, `WARNING` or `ADVISORY`. In Swift, `ERROR` is
+`SkillDiagnostic.Severity.skip`. The path is the path of the winning
+`SKILL.md`.
+
+| code | severity | finding |
+|---|---|---|
+| `FAILED_READ` | `ERROR` | The `SKILL.md` cannot be read as UTF-8 text. |
+| `DECODE_FAILURE` | `ERROR` | The frontmatter does not decode. |
+| `INVALID_ENABLED` | `ERROR` | The `enabled` value is not a bool. The skill is off. |
+| `MISMATCHED_NAME` | `WARNING` | The `name` is not usable, or it is not the folder name. |
+| `MISSING_DESCRIPTION` | `WARNING` | There is no `description`. The model cannot see the skill. |
+| `LONG_DESCRIPTION` | `WARNING` | The `description` is longer than 1024 characters. |
+| `LONG_COMPATIBILITY` | `WARNING` | The `compatibility` is longer than 500 characters. |
+| `RETIRED_PARTIAL` | `WARNING` | `partial: true` is retired. The skill is hidden. |
+| `EMPTY_COMPATIBILITY` | `ADVISORY` | The `compatibility` is empty. |
+| `HIDDEN_COPY` | `ADVISORY` | A lower layer holds the same id. |
+| `LONG_BODY` | `ADVISORY` | The body has more than 500 lines. |
+| `UNKNOWN_KEY` | `ADVISORY` | The frontmatter has a key that is not known. |
+| `DECODE_NOTE` | `ADVISORY` | A note of the decode, for example a value with the wrong type. |
+| `MISMATCHED_ARGUMENTS` | `ADVISORY` | The sources of the arguments do not agree. |
+
+- A skill that does not load, or that is hidden, has no `Skill` object. Thus
+  only the `diagnostics` query and `list diagnostics` give its findings.
+- A skill that is off gives no finding, except `INVALID_ENABLED`.
+- A change of the diagnostics of a skill is a change of the skill: `changes`
+  gives its id in `changed`.
 
 ## Change the marketplace list
 

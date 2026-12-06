@@ -93,8 +93,18 @@ public struct ShowSkill: OperationDefinition {
             "name: \(record.id)",
             "description: \(record.description)",
             "path: \(content.path)",
-            "layer: \(SkillWriter.layerName(of: record.layer))",
+            "layer: \(SkillWriter.layerName(of: record.layer)) (\(content.layerRoot))",
             "enabled: \(record.isEnabled)",
-        ]
+        ] + diagnosticLines(of: content)
+    }
+
+    /// The lines of the `diagnostics` field: one line when the skill has no
+    /// finding, or else a head line and the lines of `list diagnostics`.
+    ///
+    /// - Parameter content: The skill.
+    /// - Returns: The lines.
+    private static func diagnosticLines(of content: SkillContent) -> [String] {
+        content.diagnostics.isEmpty
+            ? ["diagnostics: none"] : ["diagnostics:"] + content.diagnostics.map(\.plainTextLine)
     }
 }

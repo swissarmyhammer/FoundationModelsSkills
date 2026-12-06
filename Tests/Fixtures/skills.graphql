@@ -6,6 +6,36 @@ scalar DateTime
 """Any JSON value. The keys of each object are in sorted order."""
 scalar JSON
 
+"""How serious a diagnostic is."""
+enum DiagnosticSeverity {
+  """The item does not load."""
+  ERROR
+
+  """The item loads, with a problem to fix."""
+  WARNING
+
+  """The item loads; the finding is advice."""
+  ADVISORY
+}
+
+"""One finding of the load of the catalog."""
+type Diagnostic {
+  """The code of the finding in UPPER_SNAKE, for example DECODE."""
+  code: String!
+
+  """How serious the finding is."""
+  severity: DiagnosticSeverity!
+
+  """The id of the item of the finding, or null when it names no item."""
+  id: ID
+
+  """The path of the file of the finding."""
+  path: String!
+
+  """The text of the finding, for a person."""
+  message: String!
+}
+
 """
 The kind of a layer of the dotfolder stack. A mutation can write only USER and PROJECT.
 """
@@ -82,6 +112,9 @@ type Skill {
   The absolute path of the SKILL.md that gives the skill, in the layer that wins. A client shows the file, for example with Reveal in Finder.
   """
   path: String!
+
+  """The findings of the load of the skill."""
+  diagnostics: [Diagnostic!]!
 }
 
 """What removeSkill deleted."""
@@ -297,6 +330,9 @@ input ResetMarketplacesInput {
 }
 
 type Query {
+  """Each finding of the load of the catalog."""
+  diagnostics: [Diagnostic!]!
+
   """The cursor of the newest change of the skills, for changes(after:)."""
   cursor: String!
 

@@ -120,7 +120,7 @@ tests run it as a subprocess.
 Each `SkillsRegistry` and each `SkillsToolContext` takes a `mode:` of type
 `ToolMode` (from FoundationModelsExtras), with no default:
 
-- `.open`: the tool has all twelve operations, and a body runs its
+- `.open`: the tool has all the operations, and a body runs its
   `` !`command` `` and ` ```! ` shell injection.
 - `.sandboxed`: no operation starts a process. The tool has no `run script`
   operation, and a body keeps each shell injection as text.
@@ -157,7 +157,7 @@ SkillsTool.make(registry: registry, model: SystemLanguageModel.default)
 
 ## Documentation
 
-- [`docs/operations.md`](docs/operations.md) — the twelve operations, verb
+- [`docs/operations.md`](docs/operations.md) — the operations, verb
   aliases, and the visibility table.
 - [`docs/marketplaces.md`](docs/marketplaces.md) — remote skill marketplaces
   (implemented in FoundationModelsExtras): the sources, the layer order, the

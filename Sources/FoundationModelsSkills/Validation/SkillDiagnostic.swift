@@ -62,6 +62,8 @@ public struct SkillDiagnostic: Sendable, Equatable {
         }
     }
 
+    /// What this diagnostic is about.
+    public var code: Code
     /// How serious this diagnostic is.
     public var severity: Severity
     /// The canonical id (directory name) of the skill this diagnostic is
@@ -72,7 +74,34 @@ public struct SkillDiagnostic: Sendable, Equatable {
     /// Human-readable diagnostic text.
     public var message: String
 
+    /// The absolute path of the `SKILL.md` this diagnostic is about: the
+    /// winning copy, in the layer of `provenance`.
+    public var path: String {
+        SkillDiscovery.skillFileURL(in: provenance.root.appendingPathComponent(skillID, isDirectory: true)).path
+    }
+
     /// Creates a `SkillDiagnostic` by directly assigning every field.
+    ///
+    /// - Parameters:
+    ///   - code: What this diagnostic is about.
+    ///   - severity: How serious this diagnostic is.
+    ///   - skillID: The canonical id (directory name) of the skill this
+    ///     diagnostic is about.
+    ///   - provenance: Where the skill was loaded from.
+    ///   - message: Human-readable diagnostic text.
+    public init(code: Code, severity: Severity, skillID: String, provenance: Provenance, message: String) {
+        self.code = code
+        self.severity = severity
+        self.skillID = skillID
+        self.provenance = provenance
+        self.message = message
+    }
+
+    /// Creates a `SkillDiagnostic` that names no code.
+    ///
+    /// The code is ``Code/decodeNote``: a finding that only its message
+    /// describes. This package always gives a code. This initializer stays
+    /// for a host that makes a diagnostic with no code.
     ///
     /// - Parameters:
     ///   - severity: How serious this diagnostic is.
@@ -81,10 +110,8 @@ public struct SkillDiagnostic: Sendable, Equatable {
     ///   - provenance: Where the skill was loaded from.
     ///   - message: Human-readable diagnostic text.
     public init(severity: Severity, skillID: String, provenance: Provenance, message: String) {
-        self.severity = severity
-        self.skillID = skillID
-        self.provenance = provenance
-        self.message = message
+        self.init(
+            code: .decodeNote, severity: severity, skillID: skillID, provenance: provenance, message: message)
     }
 }
 

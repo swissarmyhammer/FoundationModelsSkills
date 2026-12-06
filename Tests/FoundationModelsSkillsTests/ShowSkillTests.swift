@@ -130,8 +130,9 @@ struct ShowSkillTests {
             name: \(id)
             description: \(ShowSkillTests.skillDescription)
             path: \(registry.skillContents()[id]?.path ?? "")
-            layer: user
+            layer: user (\(registry.skillContents()[id]?.layerRoot ?? ""))
             enabled: \(isEnabled)
+            diagnostics: none
 
             \(ShowSkillTests.body)
             """

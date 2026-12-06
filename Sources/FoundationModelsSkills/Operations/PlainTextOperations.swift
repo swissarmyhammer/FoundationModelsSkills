@@ -8,10 +8,11 @@ import Operations
 ///
 /// The `Operations` runtime encodes the output of each operation as JSON.
 /// The output of `search skill`, `list skill`, `use skill`, `show skill`,
-/// `add skill`, `edit skill`, `remove skill`, `enable skill`, and
-/// `disable skill` is one string: the lines of the skills with the load
-/// instruction, the rendered body, the fields of a skill, the sentence of a write, or
-/// a corrective sentence. Thus its JSON is a quoted string with
+/// `add skill`, `edit skill`, `remove skill`, `enable skill`, `disable skill`,
+/// and `list diagnostics` is one string: the lines of the skills with the
+/// load instruction, the rendered body, the fields of a skill, the sentence
+/// of a write, the lines of the diagnostics, or a corrective sentence. Thus
+/// its JSON is a quoted string with
 /// escapes. The model must read the text as text, thus `SkillsCatalogTool`
 /// gives it the decoded text.
 ///
@@ -45,6 +46,7 @@ internal struct PlainTextOperations: Sendable {
         RemoveSkill.opString,
         EnableSkill.opString,
         DisableSkill.opString,
+        ListDiagnostics.opString,
         AddMarketplace.opString,
         EditMarketplace.opString,
         RemoveMarketplace.opString,

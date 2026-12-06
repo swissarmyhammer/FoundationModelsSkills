@@ -135,7 +135,7 @@ public enum SkillValidator {
         switch outcome {
         case .skipped(let reason):
             let diagnostic = SkillDiagnostic(
-                severity: .skip, skillID: discovered.id, provenance: provenance,
+                code: .decodeFailure, severity: .skip, skillID: discovered.id, provenance: provenance,
                 message: "SKILL.md frontmatter did not decode: \(reason)")
             return Result(skill: nil, diagnostics: [diagnostic])
         case .decoded(let decodedSkill):
@@ -313,7 +313,7 @@ public enum SkillValidator {
         let violations = nameChecks.filter { $0.violates(name, context.id) }.map(\.description)
         guard !violations.isEmpty else { return nil }
         return SkillDiagnostic(
-            severity: .warning, skillID: context.id, provenance: context.provenance,
+            code: .mismatchedName, severity: .warning, skillID: context.id, provenance: context.provenance,
             message: "frontmatter name '\(name)' \(violations.joined(separator: "; ")); "
                 + "loaded under directory id '\(context.id)' anyway.")
     }
@@ -331,6 +331,7 @@ public enum SkillValidator {
     /// name and limit.
     ///
     /// - Parameters:
+    ///   - code: The code of the diagnostic.
     ///   - fieldName: The frontmatter field's name, for the message.
     ///   - value: The field's current value; `nil` or empty is a different
     ///     rule's concern and is skipped here.
@@ -339,11 +340,11 @@ public enum SkillValidator {
     /// - Returns: A `.warning` diagnostic when `value` exceeds `limit`, else
     ///   `nil`.
     private static func overLimitDiagnostic(
-        fieldName: String, value: String?, limit: Int, context: RuleContext
+        code: SkillDiagnostic.Code, fieldName: String, value: String?, limit: Int, context: RuleContext
     ) -> SkillDiagnostic? {
         guard let value, !value.isEmpty, value.count > limit else { return nil }
         return SkillDiagnostic(
-            severity: .warning, skillID: context.id, provenance: context.provenance,
+            code: code, severity: .warning, skillID: context.id, provenance: context.provenance,
             message: "\(fieldName) is \(value.count) characters, exceeding the spec's \(limit)-character "
                 + "limit; kept as data.")
     }
@@ -355,7 +356,7 @@ public enum SkillValidator {
     /// - Returns: A diagnostic when over the limit, else `nil`.
     private static func descriptionOverLimitDiagnostic(_ context: RuleContext) -> SkillDiagnostic? {
         overLimitDiagnostic(
-            fieldName: "description", value: context.frontmatter.description,
+            code: .longDescription, fieldName: "description", value: context.frontmatter.description,
             limit: descriptionCharacterLimit, context: context)
     }
 
@@ -366,7 +367,7 @@ public enum SkillValidator {
     /// - Returns: A diagnostic when over the limit, else `nil`.
     private static func compatibilityOverLimitDiagnostic(_ context: RuleContext) -> SkillDiagnostic? {
         overLimitDiagnostic(
-            fieldName: "compatibility", value: context.frontmatter.compatibility,
+            code: .longCompatibility, fieldName: "compatibility", value: context.frontmatter.compatibility,
             limit: compatibilityCharacterLimit, context: context)
     }
 
@@ -383,7 +384,7 @@ public enum SkillValidator {
     private static func emptyCompatibilityDiagnostic(_ context: RuleContext) -> SkillDiagnostic? {
         guard context.frontmatter.compatibility == "" else { return nil }
         return SkillDiagnostic(
-            severity: .advisory, skillID: context.id, provenance: context.provenance,
+            code: .emptyCompatibility, severity: .advisory, skillID: context.id, provenance: context.provenance,
             message: "compatibility is present but empty; kept as data.")
     }
 
@@ -409,7 +410,7 @@ public enum SkillValidator {
             return nil
         }
         return SkillDiagnostic(
-            severity: .warning, skillID: context.id, provenance: context.provenance,
+            code: .missingDescription, severity: .warning, skillID: context.id, provenance: context.provenance,
             message: "description is missing or empty; excluded from the model-facing surface, "
                 + "kept user-invocable.")
     }
@@ -428,7 +429,7 @@ public enum SkillValidator {
     private static func partialFlagDiagnostic(_ context: RuleContext) -> SkillDiagnostic? {
         guard context.frontmatter.partial == true else { return nil }
         return SkillDiagnostic(
-            severity: .warning, skillID: context.id, provenance: context.provenance,
+            code: .retiredPartial, severity: .warning, skillID: context.id, provenance: context.provenance,
             message: "'partial: true' is retired; hidden from every surface.")
     }
 
@@ -451,7 +452,7 @@ public enum SkillValidator {
         let count = context.lowerPrecedenceDirectories.count
         guard count > 0 else { return nil }
         return SkillDiagnostic(
-            severity: .advisory, skillID: context.id, provenance: context.provenance,
+            code: .hiddenCopy, severity: .advisory, skillID: context.id, provenance: context.provenance,
             message: "\(count) lower-precedence layer director\(count == 1 ? "y" : "ies") "
                 + "also hold\(count == 1 ? "s" : "") this id; the highest layer that holds a file gives it."
                 + shadowedMarketplaceSentences(context))
@@ -515,7 +516,7 @@ public enum SkillValidator {
         let count = lineCount(of: context.body)
         guard count > recommendedMaximumBodyLineCount else { return nil }
         return SkillDiagnostic(
-            severity: .advisory, skillID: context.id, provenance: context.provenance,
+            code: .longBody, severity: .advisory, skillID: context.id, provenance: context.provenance,
             message: "SKILL.md body is \(count) lines, exceeding the spec's recommended "
                 + "\(recommendedMaximumBodyLineCount)-line limit.")
     }
@@ -532,7 +533,7 @@ public enum SkillValidator {
     private static func unknownTopLevelKeysDiagnostic(_ context: RuleContext) -> SkillDiagnostic? {
         guard !context.frontmatter.unknownTopLevelKeys.isEmpty else { return nil }
         return SkillDiagnostic(
-            severity: .advisory, skillID: context.id, provenance: context.provenance,
+            code: .unknownKey, severity: .advisory, skillID: context.id, provenance: context.provenance,
             message: "unrecognized top-level frontmatter key(s): "
                 + "\(context.frontmatter.unknownTopLevelKeys.joined(separator: ", ")).")
     }
@@ -552,7 +553,8 @@ public enum SkillValidator {
     private static func decoderNoteDiagnostics(_ context: RuleContext) -> [SkillDiagnostic] {
         context.notes.map { note in
             SkillDiagnostic(
-                severity: .advisory, skillID: context.id, provenance: context.provenance, message: note)
+                code: .decodeNote, severity: .advisory, skillID: context.id, provenance: context.provenance,
+                message: note)
         }
     }
 }

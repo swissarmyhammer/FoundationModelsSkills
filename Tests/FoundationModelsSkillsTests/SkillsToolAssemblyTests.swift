@@ -314,6 +314,7 @@ struct SkillsToolAssemblyTests {
     private static let expectedOperationNames = [
         "search skill", "list skill", "use skill", "show skill", "list resource", "read resource", "run script",
         "add skill", "edit skill", "remove skill", "enable skill", "disable skill",
+        "list diagnostics",
     ]
 
     /// The parameter names of each operation of the fused tool, keyed by the
@@ -331,6 +332,7 @@ struct SkillsToolAssemblyTests {
         "remove skill": ["id", "layer"],
         "enable skill": ["id"],
         "disable skill": ["id"],
+        "list diagnostics": [],
     ]
 
     @Test func theMarketplaceSourceTextLeavesTheOperationNamesAndParametersAlone() async throws {

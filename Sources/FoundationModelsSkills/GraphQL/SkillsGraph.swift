@@ -16,6 +16,9 @@ import Marketplace
 ///   skills that are on.
 /// - `Query.skill(id:)` gives one skill, or `null` when no skill has the id.
 ///   The id is the name of the skill, thus `skill(name:)` is an alias.
+/// - `Query.diagnostics` gives each finding of the load of the skills, and
+///   `Skill.diagnostics` gives the findings of one skill (D251). A skill that
+///   does not load is only in `Query.diagnostics`.
 /// - `Query.cursor` and `Subscription.changes(after:)` give the changes of
 ///   the skills (rule 9): one `SkillChange` for each reload of the registry
 ///   that adds, changes or removes a skill, the skills that are off included.

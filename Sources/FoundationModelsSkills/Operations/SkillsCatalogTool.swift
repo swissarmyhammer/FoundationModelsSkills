@@ -2,7 +2,7 @@ import FoundationModels
 import FoundationModelsExtras
 import Operations
 
-/// The fused `skills` tool that `SkillsTool.make` gives a host: the twelve
+/// The fused `skills` tool that `SkillsTool.make` gives a host: the
 /// skill operations, with the visible catalog in the description.
 ///
 /// A model reads the name, the description, and the schema of a tool before
@@ -27,10 +27,11 @@ import Operations
 /// and keeps the retry cap.
 ///
 /// The answers of `search skill`, `list skill`, `use skill`, `show skill`,
-/// `add skill`, `edit skill`, `remove skill`, `enable skill`, and
-/// `disable skill` are plain text: the lines of the skills with the load
-/// instruction, the rendered body of the skill, the fields of a skill, the sentence of
-/// a write, or a corrective sentence. The runtime encodes each one as a
+/// `add skill`, `edit skill`, `remove skill`, `enable skill`, `disable skill`,
+/// and `list diagnostics` are plain text: the lines of the skills with the
+/// load instruction, the rendered body of the skill, the fields of a skill,
+/// the sentence of a write, the lines of the diagnostics, or a corrective
+/// sentence. The runtime encodes each one as a
 /// JSON string, and this tool gives the decoded text (`PlainTextOperations`).
 /// The answer of each resource operation is JSON, as the runtime gives it.
 public struct SkillsCatalogTool: Tool {

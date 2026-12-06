@@ -63,7 +63,7 @@ struct SkillsGraphLayer: Codable, Sendable {
 }
 
 /// The `Skill` object: one skill on disk.
-struct SkillsGraphSkill: Codable, Sendable {
+struct SkillsGraphSkill: Sendable {
     /// The id of the skill: its directory name.
     let id: ToolkitID
 
@@ -98,6 +98,9 @@ struct SkillsGraphSkill: Codable, Sendable {
     /// The absolute path of the `SKILL.md` that gives the skill.
     let path: String
 
+    /// The findings of the load of the skill.
+    let diagnostics: [CatalogDiagnostic]
+
     /// Makes the object of the content of one skill of the registry.
     ///
     /// - Parameter content: The record, the frontmatter and the body of the
@@ -116,6 +119,7 @@ struct SkillsGraphSkill: Codable, Sendable {
         rawDescription = content.frontmatter.description ?? ""
         body = content.body
         path = content.path
+        diagnostics = content.diagnostics
     }
 }
 
@@ -209,6 +213,15 @@ struct SkillsGraphResolver: Sendable {
     func skill(context _: SkillsGraphContext, arguments: SkillsGraphSkillArguments) -> SkillsGraphSkill? {
         registry.skillContents()[arguments.id.text].map(SkillsGraphSkill.init)
     }
+
+    /// Resolves `Query.diagnostics`.
+    ///
+    /// - Returns: Each finding of the load of the skills, sorted by the id of
+    ///   the skill. A skill that does not load has no `Skill`, thus only this
+    ///   query gives its finding.
+    func diagnostics(context _: SkillsGraphContext, arguments _: NoArguments) async -> [CatalogDiagnostic] {
+        registry.diagnostics.map(\.catalogDiagnostic)
+    }
 }
 
 // MARK: - The API
@@ -230,6 +243,7 @@ struct SkillsGraphAPI: API {
         schema = try SchemaBuilder(SkillsGraphResolver.self, SkillsGraphContext.self)
             .addToolkitScalars()
             .addToolkitIDScalar()
+            .addDiagnostics(at: SkillsGraphResolver.diagnostics)
             .add {
                 Enum(SkillsGraphLayerName.self, as: "SkillLayerName") {
                     Value(.marketplace).description("A cached remote skill marketplace. It is read-only.")
@@ -264,6 +278,7 @@ struct SkillsGraphAPI: API {
                         .description(
                             "The absolute path of the SKILL.md that gives the skill, in the layer that wins. "
                                 + "A client shows the file, for example with Reveal in Finder.")
+                    Field("diagnostics", at: \.diagnostics).description("The findings of the load of the skill.")
                 }
                 .description("One skill on disk, also one that is off.")
                 Type(RemoveSkillPayload.self) {

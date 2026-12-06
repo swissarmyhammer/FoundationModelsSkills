@@ -982,7 +982,8 @@ public struct SkillsRegistry: Sendable {
         return ParameterInference.infer(frontmatter: validated.frontmatter, body: validated.body).diagnostics
             .map { message in
                 SkillDiagnostic(
-                    severity: .advisory, skillID: validated.id, provenance: provenance, message: message)
+                    code: .mismatchedArguments, severity: .advisory, skillID: validated.id, provenance: provenance,
+                    message: message)
             }
     }
 
@@ -1053,12 +1054,14 @@ public struct SkillsRegistry: Sendable {
         guard let document else {
             diagnostics.append(
                 Self.skipDiagnostic(
-                    discovered: discovered, marketplaces: marketplaces, message: Self.unreadableSkillFileMessage))
+                    code: .failedRead, discovered: discovered, marketplaces: marketplaces,
+                    message: Self.unreadableSkillFileMessage))
             return nil
         }
         if case .invalid(let message) = document.enablement {
             diagnostics.append(
-                Self.skipDiagnostic(discovered: discovered, marketplaces: marketplaces, message: message))
+                Self.skipDiagnostic(
+                    code: .invalidEnabled, discovered: discovered, marketplaces: marketplaces, message: message))
         }
         let result = SkillValidator.validate(
             discovered: discovered,
@@ -1077,6 +1080,7 @@ public struct SkillsRegistry: Sendable {
     /// A `.skip` diagnostic for a discovered skill that does not load.
     ///
     /// - Parameters:
+    ///   - code: The code of the diagnostic.
     ///   - discovered: The skill's discovery record, for the id and the
     ///     provenance.
     ///   - marketplaces: Which marketplace each layer came from, so the
@@ -1084,10 +1088,11 @@ public struct SkillsRegistry: Sendable {
     ///   - message: The text of the diagnostic.
     /// - Returns: The diagnostic.
     private static func skipDiagnostic(
-        discovered: DiscoveredSkill, marketplaces: MarketplaceProvenanceIndex, message: String
+        code: SkillDiagnostic.Code, discovered: DiscoveredSkill, marketplaces: MarketplaceProvenanceIndex,
+        message: String
     ) -> SkillDiagnostic {
         SkillDiagnostic(
-            severity: .skip, skillID: discovered.id,
+            code: code, severity: .skip, skillID: discovered.id,
             provenance: SkillDiagnostic.Provenance(
                 discovered: discovered, marketplace: marketplaces.provenance(atLayerIndex: discovered.rootIndex)),
             message: message)
@@ -1302,7 +1307,7 @@ public struct SkillsRegistry: Sendable {
 
     /// The content of every skill that loads, keyed by id: the record of
     /// `records()`, the skills that are off included, with the frontmatter
-    /// and the body of its `SKILL.md`.
+    /// and the body of its `SKILL.md`, and its diagnostics.
     ///
     /// All values come from one catalog generation. The `changes`
     /// subscription of the `skills` endpoint compares two of these snapshots.
@@ -1310,8 +1315,14 @@ public struct SkillsRegistry: Sendable {
     /// - Returns: One `SkillContent` per skill, keyed by its id.
     internal func skillContents() -> [String: SkillContent] {
         let generation = catalogBox.snapshot
-        let enabled = generation.catalog.values.map { entry in content(of: entry, isEnabled: true) }
-        let disabled = generation.disabled.values.map { entry in content(of: entry, isEnabled: false) }
+        let diagnostics = Dictionary(grouping: generation.diagnostics, by: \.skillID)
+            .mapValues { findings in findings.map(\.catalogDiagnostic) }
+        let enabled = generation.catalog.values.map { entry in
+            content(of: entry, isEnabled: true, diagnostics: diagnostics[entry.id] ?? [])
+        }
+        let disabled = generation.disabled.values.map { entry in
+            content(of: entry, isEnabled: false, diagnostics: diagnostics[entry.id] ?? [])
+        }
         return Dictionary(uniqueKeysWithValues: (enabled + disabled).map { content in (content.record.id, content) })
     }
 
@@ -1320,12 +1331,16 @@ public struct SkillsRegistry: Sendable {
     /// - Parameters:
     ///   - entry: The catalog entry to build a value for.
     ///   - isEnabled: Whether the skill is on.
+    ///   - diagnostics: The diagnostics of the skill in the generation of
+    ///     `entry`.
     /// - Returns: The value.
-    private func content(of entry: CatalogEntry, isEnabled: Bool) -> SkillContent {
+    private func content(
+        of entry: CatalogEntry, isEnabled: Bool, diagnostics: [CatalogDiagnostic]
+    ) -> SkillContent {
         SkillContent(
             record: record(for: entry, isEnabled: isEnabled), frontmatter: entry.frontmatter, body: entry.body,
             path: SkillDiscovery.skillFileURL(in: entry.skillDirectory).path,
-            layerRoot: entry.winningLayer.root.path)
+            layerRoot: entry.winningLayer.root.path, diagnostics: diagnostics)
     }
 
     /// Builds one `records()` row for `entry`.

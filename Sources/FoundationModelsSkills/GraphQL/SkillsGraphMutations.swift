@@ -60,7 +60,7 @@ struct RemoveSkillInput: Codable, Sendable {
 }
 
 /// The `RemoveSkillPayload` object: what `removeSkill` deleted.
-struct RemoveSkillPayload: Codable, Sendable {
+struct RemoveSkillPayload: Sendable {
     /// The id of the deleted skill.
     let id: ToolkitID
 
