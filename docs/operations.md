@@ -214,8 +214,7 @@ Optional. Where to write: user (the user folder, for all projects) or project (t
   clients. A mutation that names `MARKETPLACE` or `DEFAULTS` gives
   `SKILL_READ_ONLY`.
 - Each mutation of the endpoint refuses a client with the trust `external`
-  with `EXTERNAL_CLIENT_READ_ONLY`, the marketplace mutations included. A
-  device of the user and the agent can make a change.
+  with `EXTERNAL_CLIENT_READ_ONLY`. A device of the user and the agent can make a change.
 - No gate stands in front of a write. The host shows each write on the tool
   call card of the session.
 
@@ -263,12 +262,12 @@ that names a marketplace runs nothing, and its answer names that tool:
 The `skills` tool has no operation `add marketplace`. Call the `marketplaces` tool to read or change a marketplace.
 ```
 
-The `skills` GraphQL endpoint still has the marketplace fields for a client:
-`addMarketplace`, `updateMarketplace`, `removeMarketplace` and
-`resetMarketplaces`, with the queries `marketplaces` and `marketplace(id:)` and
-the subscription `marketplaceChanges(after:)`. They read and change the
-`MarketplaceRegistry` that the host gives in the `marketplaces:` argument of
-`SkillsTool.make(registry:)` or of `SkillsToolContext`.
+The `skills` GraphQL endpoint has no marketplace query, mutation or
+subscription from its version `2`. The `marketplaces` endpoint of
+`FoundationModelsMarketplaces` has them. `Skill.marketplaceId` is the id of the
+marketplace that gives a skill, and it is null for a local skill. `show skill`
+gives the same id in a `marketplaceId` line. `Skill.marketplace` stays: it gives
+the id with the short commit.
 
 ## The `use skill` answer
 

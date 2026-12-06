@@ -105,8 +105,15 @@ public struct ShowSkill: OperationDefinition {
             "description: \(record.description)",
             "path: \(content.path)",
             "layer: \(SkillWriter.layerName(of: record.layer)) (\(content.layerRoot))",
-            "enabled: \(record.isEnabled)",
-        ] + diagnosticLines(of: content)
+        ] + marketplaceLines(of: record) + ["enabled: \(record.isEnabled)"] + diagnosticLines(of: content)
+    }
+
+    /// The line of the `marketplaceId` field.
+    ///
+    /// - Parameter record: The record of the skill.
+    /// - Returns: One line, or no line for a local skill.
+    private static func marketplaceLines(of record: SkillRecord) -> [String] {
+        record.marketplaceID.map { ["marketplaceId: \($0)"] } ?? []
     }
 
     /// The lines of the `diagnostics` field: one line when the skill has no

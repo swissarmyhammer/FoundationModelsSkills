@@ -28,6 +28,10 @@ public struct SkillRecord: Sendable, Equatable {
     /// `swissarmyhammer-skills@1a2b3c4`, or `nil` for a local skill.
     public var marketplace: String?
 
+    /// The id of the marketplace this skill came from, for example
+    /// `swissarmyhammer-skills`, or `nil` for a local skill.
+    public var marketplaceID: String?
+
     /// Whether the skill is on: `false` when its `enabled` key turns it off,
     /// or when that key holds a value that is not a bool.
     public var isEnabled: Bool

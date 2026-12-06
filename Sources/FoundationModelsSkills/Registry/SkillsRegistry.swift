@@ -605,11 +605,6 @@ public struct SkillsRegistry: Sendable {
         /// `LayerSource.marketplaceUpdates` instead.
         let watchedRoots: [URL]
 
-        /// The location of the `MARKETPLACE.md` of each marketplace layer,
-        /// keyed by the id of the marketplace. The file can be absent. When
-        /// two layers have the same id, the last one wins.
-        let marketplaceDocuments: [String: URL]
-
         /// Creates a plan of local layers only, which names no marketplace.
         ///
         /// - Parameter localLayers: The layers, lowest precedence first.
@@ -617,7 +612,6 @@ public struct SkillsRegistry: Sendable {
             layers = localLayers
             marketplaces = MarketplaceProvenanceIndex()
             watchedRoots = localLayers.map(\.root)
-            marketplaceDocuments = [:]
         }
 
         /// Creates a plan of marketplace layers in front of local layers.
@@ -635,9 +629,6 @@ public struct SkillsRegistry: Sendable {
             marketplaces = MarketplaceProvenanceIndex(byLayerIndex: named + unnamed)
             watchedRoots =
                 marketplaceLayers.filter(\.isWatchable).map(\.layer.root) + localLayers.map(\.root)
-            marketplaceDocuments = Dictionary(
-                marketplaceLayers.map { ($0.provenance.id, $0.marketplaceDocument) },
-                uniquingKeysWith: { _, last in last })
         }
 
         /// The layer directories that give the files of `discovered`,
@@ -885,10 +876,6 @@ public struct SkillsRegistry: Sendable {
 
         /// Every diagnostic the build raised.
         let diagnostics: [SkillDiagnostic]
-
-        /// The location of the `MARKETPLACE.md` of each marketplace of the
-        /// plan, keyed by the id of the marketplace.
-        let marketplaceDocuments: [String: URL]
     }
 
     /// Builds one catalog generation in one
@@ -956,9 +943,7 @@ public struct SkillsRegistry: Sendable {
             catalog[discovered.id] = entry
         }
 
-        return CatalogGeneration(
-            catalog: catalog, disabled: disabled, diagnostics: diagnostics,
-            marketplaceDocuments: plan.marketplaceDocuments)
+        return CatalogGeneration(catalog: catalog, disabled: disabled, diagnostics: diagnostics)
     }
 
     /// Runs `ParameterInference` over `validated` and converts every
@@ -1213,36 +1198,6 @@ public struct SkillsRegistry: Sendable {
         parameter.placeholder ?? "[\(parameter.name)]"
     }
 
-    // MARK: - marketplaceDocument(id:)
-
-    /// Gives the location of the `MARKETPLACE.md` of one marketplace of the
-    /// current catalog generation.
-    ///
-    /// The location comes from `MarketplaceLayer.marketplaceDocument`: the
-    /// snapshot root of a git marketplace, or the folder of a local
-    /// marketplace (with its `path` subfolder). It is not always the layer
-    /// root.
-    ///
-    /// - Parameter id: The id of the marketplace: its alias, or else its
-    ///   repository name.
-    /// - Returns: The location, or `nil` when no marketplace layer of the
-    ///   current generation has the id. A registry with no marketplace
-    ///   provider always gives `nil`. The file at the location can be
-    ///   absent.
-    public func marketplaceDocument(id: String) -> URL? {
-        catalogBox.snapshot.marketplaceDocuments[id]
-    }
-
-    /// Gives the description of one marketplace from its `MARKETPLACE.md`.
-    ///
-    /// - Parameter id: The id of the marketplace.
-    /// - Returns: The `description` of the front matter of the file. It is
-    ///   an empty text when no marketplace layer has the id, when the file
-    ///   is not there, or when its front matter has no `description`.
-    func marketplaceDescription(id: String) -> String {
-        marketplaceDocument(id: id).map(MarketplaceDocument.description(at:)) ?? ""
-    }
-
     // MARK: - metadata()
 
     /// Every catalog entry's rendered metadata, regardless of surface.
@@ -1352,7 +1307,8 @@ public struct SkillsRegistry: Sendable {
     private func record(for entry: CatalogEntry, isEnabled: Bool) -> SkillRecord {
         SkillRecord(
             id: entry.id, description: renderedDescription(entry: entry), parameters: parameterSummaries(entry: entry),
-            layer: entry.winningLayer.source, marketplace: entry.marketplace?.displayText, isEnabled: isEnabled)
+            layer: entry.winningLayer.source, marketplace: entry.marketplace?.displayText,
+            marketplaceID: entry.marketplace?.id, isEnabled: isEnabled)
     }
 
     // MARK: - commandListing()

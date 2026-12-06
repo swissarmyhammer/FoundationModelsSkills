@@ -52,7 +52,7 @@ extension SkillsTool {
     ///     cosine signal out.
     ///   - followReloads: Whether the tool follows `registry.onReload`
     ///     itself. Defaults to `true`. See `assemble(registry:mode:embedder:
-    ///     selection:followReloads:catalogCharacterLimit:visibilityPredicate:sandboxProbe:marketplaces:)`.
+    ///     selection:followReloads:catalogCharacterLimit:visibilityPredicate:sandboxProbe:)`.
     ///   - catalogCharacterLimit: The most characters the catalog list of
     ///     the tool description may have. Defaults to
     ///     `defaultCatalogCharacterLimit`. See `make(context:catalogCharacterLimit:)`.
@@ -62,11 +62,6 @@ extension SkillsTool {
     ///   - sandboxProbe: The probe that tells if the process is sandboxed.
     ///     Defaults to `SandboxProbe.live`, which reads the current process.
     ///     A host or a test gives its own probe here.
-    ///   - marketplaces: The marketplace list that the host keeps, or `nil`
-    ///     for none: the `skills` endpoint then has an empty list. See
-    ///     `SkillsToolContext.marketplaces`. It has no default, thus the
-    ///     overload with no `marketplaces:` keeps its full name, which a
-    ///     host can keep as a function reference.
     /// - Returns: The fused `skills` tool, ready to register on a
     ///   `LanguageModelSession`.
     /// - Throws: `ToolModeError.openModeInSandbox` when the mode of
@@ -80,8 +75,7 @@ extension SkillsTool {
         followReloads: Bool = true,
         catalogCharacterLimit: Int = defaultCatalogCharacterLimit,
         visibilityPredicate: @escaping @Sendable (SkillMetadata) -> Bool = { $0.isModelVisible },
-        sandboxProbe: SandboxProbe = .live,
-        marketplaces: MarketplaceRegistry?
+        sandboxProbe: SandboxProbe = .live
     ) async throws -> SkillsCatalogTool {
         try await assemble(
             registry: registry,
@@ -91,16 +85,14 @@ extension SkillsTool {
             followReloads: followReloads,
             catalogCharacterLimit: catalogCharacterLimit,
             visibilityPredicate: visibilityPredicate,
-            sandboxProbe: sandboxProbe,
-            marketplaces: marketplaces)
+            sandboxProbe: sandboxProbe)
     }
 
     /// Builds the fused `skills` tool over `registry`, with a selection tier
-    /// over `model`, and with no marketplace list.
+    /// over `model`. It does not read `marketplaces`.
     ///
-    /// It is `make(registry:model:embedder:followReloads:catalogCharacterLimit:
-    /// visibilityPredicate:sandboxProbe:marketplaces:)` with `marketplaces:
-    /// nil`. It keeps this full name, thus a host that keeps a reference to it
+    /// The `skills` tool and its endpoint have no marketplace list (D249). The
+    /// overload stays, thus a host that keeps a reference to this full name
     /// still compiles.
     ///
     /// - Parameters:
@@ -114,8 +106,13 @@ extension SkillsTool {
     ///     the tool description may have.
     ///   - visibilityPredicate: Which catalog entries this tool presents.
     ///   - sandboxProbe: The probe that tells if the process is sandboxed.
+    ///   - marketplaces: Not read.
     /// - Returns: The fused `skills` tool.
-    /// - Throws: Whatever the overload with `marketplaces:` throws.
+    /// - Throws: Whatever the overload with no `marketplaces:` throws.
+    @available(
+        *, deprecated,
+        message: "Omit `marketplaces`. Use the `marketplaces` tool and endpoint of FoundationModelsMarketplaces."
+    )
     public static func make(
         registry: SkillsRegistry,
         model: any LanguageModel,
@@ -123,12 +120,13 @@ extension SkillsTool {
         followReloads: Bool = true,
         catalogCharacterLimit: Int = defaultCatalogCharacterLimit,
         visibilityPredicate: @escaping @Sendable (SkillMetadata) -> Bool = { $0.isModelVisible },
-        sandboxProbe: SandboxProbe = .live
+        sandboxProbe: SandboxProbe = .live,
+        marketplaces _: MarketplaceRegistry?
     ) async throws -> SkillsCatalogTool {
         try await make(
             registry: registry, model: model, embedder: embedder, followReloads: followReloads,
             catalogCharacterLimit: catalogCharacterLimit, visibilityPredicate: visibilityPredicate,
-            sandboxProbe: sandboxProbe, marketplaces: nil)
+            sandboxProbe: sandboxProbe)
     }
 
     /// Builds the fused `skills` tool over `registry` with no model at all:
@@ -153,7 +151,7 @@ extension SkillsTool {
     ///     leaves the cosine signal out.
     ///   - followReloads: Whether the tool follows `registry.onReload`
     ///     itself. Defaults to `true`. See `assemble(registry:mode:embedder:
-    ///     selection:followReloads:catalogCharacterLimit:visibilityPredicate:sandboxProbe:marketplaces:)`.
+    ///     selection:followReloads:catalogCharacterLimit:visibilityPredicate:sandboxProbe:)`.
     ///   - catalogCharacterLimit: The most characters the catalog list of
     ///     the tool description may have. Defaults to
     ///     `defaultCatalogCharacterLimit`. See `make(context:catalogCharacterLimit:)`.
@@ -163,11 +161,6 @@ extension SkillsTool {
     ///   - sandboxProbe: The probe that tells if the process is sandboxed.
     ///     Defaults to `SandboxProbe.live`, which reads the current process.
     ///     A host or a test gives its own probe here.
-    ///   - marketplaces: The marketplace list that the host keeps, or `nil`
-    ///     for none: the `skills` endpoint then has an empty list. See
-    ///     `SkillsToolContext.marketplaces`. It has no default, thus the
-    ///     overload with no `marketplaces:` keeps its full name, which a
-    ///     host can keep as a function reference.
     /// - Returns: The fused `skills` tool, ready to drive from a host with
     ///   no model.
     /// - Throws: `ToolModeError.openModeInSandbox` when the mode of
@@ -180,8 +173,7 @@ extension SkillsTool {
         followReloads: Bool = true,
         catalogCharacterLimit: Int = defaultCatalogCharacterLimit,
         visibilityPredicate: @escaping @Sendable (SkillMetadata) -> Bool = { $0.isModelVisible },
-        sandboxProbe: SandboxProbe = .live,
-        marketplaces: MarketplaceRegistry?
+        sandboxProbe: SandboxProbe = .live
     ) async throws -> SkillsCatalogTool {
         try await assemble(
             registry: registry,
@@ -191,16 +183,14 @@ extension SkillsTool {
             followReloads: followReloads,
             catalogCharacterLimit: catalogCharacterLimit,
             visibilityPredicate: visibilityPredicate,
-            sandboxProbe: sandboxProbe,
-            marketplaces: marketplaces)
+            sandboxProbe: sandboxProbe)
     }
 
-    /// Builds the fused `skills` tool over `registry` with no model and with
-    /// no marketplace list.
+    /// Builds the fused `skills` tool over `registry` with no model. It does
+    /// not read `marketplaces`.
     ///
-    /// It is `make(registry:embedder:followReloads:catalogCharacterLimit:
-    /// visibilityPredicate:sandboxProbe:marketplaces:)` with `marketplaces:
-    /// nil`. It keeps this full name, thus a host that keeps a reference to it
+    /// The `skills` tool and its endpoint have no marketplace list (D249). The
+    /// overload stays, thus a host that keeps a reference to this full name
     /// still compiles.
     ///
     /// - Parameters:
@@ -213,20 +203,26 @@ extension SkillsTool {
     ///     the tool description may have.
     ///   - visibilityPredicate: Which catalog entries this tool presents.
     ///   - sandboxProbe: The probe that tells if the process is sandboxed.
+    ///   - marketplaces: Not read.
     /// - Returns: The fused `skills` tool.
-    /// - Throws: Whatever the overload with `marketplaces:` throws.
+    /// - Throws: Whatever the overload with no `marketplaces:` throws.
+    @available(
+        *, deprecated,
+        message: "Omit `marketplaces`. Use the `marketplaces` tool and endpoint of FoundationModelsMarketplaces."
+    )
     public static func make(
         registry: SkillsRegistry,
         embedder: (any PooledEmbedding)? = nil,
         followReloads: Bool = true,
         catalogCharacterLimit: Int = defaultCatalogCharacterLimit,
         visibilityPredicate: @escaping @Sendable (SkillMetadata) -> Bool = { $0.isModelVisible },
-        sandboxProbe: SandboxProbe = .live
+        sandboxProbe: SandboxProbe = .live,
+        marketplaces _: MarketplaceRegistry?
     ) async throws -> SkillsCatalogTool {
         try await make(
             registry: registry, embedder: embedder, followReloads: followReloads,
             catalogCharacterLimit: catalogCharacterLimit, visibilityPredicate: visibilityPredicate,
-            sandboxProbe: sandboxProbe, marketplaces: nil)
+            sandboxProbe: sandboxProbe)
     }
 
     /// The assembly steps both factories above share.
@@ -249,7 +245,6 @@ extension SkillsTool {
     ///   - visibilityPredicate: Which catalog entries the assembled tool
     ///     presents.
     ///   - sandboxProbe: The probe that tells if the process is sandboxed.
-    ///   - marketplaces: The marketplace list that the host keeps, or `nil`.
     /// - Returns: The fused `skills` tool.
     /// - Throws: `ToolModeError.openModeInSandbox` when the mode of
     ///   `registry` is `ToolMode.open` and `sandboxProbe` tells that the
@@ -263,8 +258,7 @@ extension SkillsTool {
         followReloads: Bool,
         catalogCharacterLimit: Int,
         visibilityPredicate: @escaping @Sendable (SkillMetadata) -> Bool,
-        sandboxProbe: SandboxProbe,
-        marketplaces: MarketplaceRegistry?
+        sandboxProbe: SandboxProbe
     ) async throws -> SkillsCatalogTool {
         let context = try await makeContext(
             registry: registry,
@@ -273,13 +267,12 @@ extension SkillsTool {
             selection: selection,
             followReloads: followReloads,
             visibilityPredicate: visibilityPredicate,
-            sandboxProbe: sandboxProbe,
-            marketplaces: marketplaces)
+            sandboxProbe: sandboxProbe)
         return try make(context: context, catalogCharacterLimit: catalogCharacterLimit)
     }
 
     /// Builds the `SkillsToolContext` `assemble(registry:mode:embedder:
-    /// selection:followReloads:catalogCharacterLimit:visibilityPredicate:sandboxProbe:marketplaces:)`
+    /// selection:followReloads:catalogCharacterLimit:visibilityPredicate:sandboxProbe:)`
     /// hands to `SkillsTool.make(context:catalogCharacterLimit:)`.
     ///
     /// The searcher, the agent, and the context all get the same
@@ -323,9 +316,6 @@ extension SkillsTool {
     ///     presents.
     ///   - sandboxProbe: The probe that `SkillsToolContext.init` gives to
     ///     `ToolMode.validate(probe:)`.
-    ///   - marketplaces: The marketplace list that the host keeps. The
-    ///     context gives it to the tool and to its `skills` endpoint.
-    ///     Defaults to `nil`: no marketplace list.
     /// - Returns: The assembled context.
     /// - Throws: Whatever `SkillsToolContext.init` throws for the mode of
     ///   `registry` and `sandboxProbe`.
@@ -336,8 +326,7 @@ extension SkillsTool {
         selection: SelectionConfig?,
         followReloads: Bool,
         visibilityPredicate: @escaping @Sendable (SkillMetadata) -> Bool,
-        sandboxProbe: SandboxProbe,
-        marketplaces: MarketplaceRegistry? = nil
+        sandboxProbe: SandboxProbe
     ) async throws -> SkillsToolContext {
         let reloads = followReloads ? registry.onReload : nil
         let catalogReloads = registry.onReload
@@ -359,7 +348,6 @@ extension SkillsTool {
             sandboxProbe: sandboxProbe,
             visibilityPredicate: visibilityPredicate,
             reloadFollower: reloads.map { SkillsReloadFollower(reloads: $0, agent: agent) },
-            catalogNoticeFollower: noticeFollower,
-            marketplaces: marketplaces)
+            catalogNoticeFollower: noticeFollower)
     }
 }

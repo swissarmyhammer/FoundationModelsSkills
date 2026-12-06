@@ -15,7 +15,7 @@ struct SkillsCatalogToolEndpointTests {
     // MARK: - Constants
 
     /// The version of the schema of the `skills` endpoint.
-    private static let endpointVersion = "1"
+    private static let endpointVersion = "2"
 
     /// A fixture skill that the endpoint gives by its id.
     private static let fixtureSkillID = "lint"

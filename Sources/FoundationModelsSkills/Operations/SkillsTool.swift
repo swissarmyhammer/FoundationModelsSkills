@@ -80,7 +80,7 @@ public enum SkillsTool {
             description: SkillsToolDescription.make(catalog: catalog, characterLimit: catalogCharacterLimit),
             operations: operations(for: context.mode),
             resolver: makeResolver(), skillIDs: catalog.map(\.id),
-            skillsGraph: SkillsGraph(registry: context.registry, marketplaces: context.marketplaces))
+            skillsGraph: SkillsGraph(registry: context.registry))
     }
 
     /// The operations of the tool in `mode`, in schema order.

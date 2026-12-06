@@ -382,23 +382,11 @@ shadows a marketplace skill.
 
 ## Marketplace control
 
-A host that gives a `MarketplaceRegistry` of `FoundationModelsMarketplaces` in the
-`marketplaces:` argument of `SkillsTool.make(registry:)` or of
-`SkillsToolContext` lets the clients change the list, one marketplace at a time
-(D190). The model changes the list with the `marketplaces` tool of that package;
-see [`operations.md`](operations.md#change-the-marketplace-list). The `skills`
-GraphQL endpoint has `marketplaces`, `marketplace(id:)`, `addMarketplace`,
-`updateMarketplace`, `removeMarketplace`, `resetMarketplaces` and
-`marketplaceChanges(after:)`. A reset makes the list the default list of the
-host again: the storage of the host clears its value (`resetSources()`) and
-gives the list that then applies.
-Each `Marketplace` of the endpoint has a `description`: the description from
-the `MARKETPLACE.md` of the marketplace (see
-[Describe a marketplace](#describe-a-marketplace)), or an empty text when there
-is none. `SkillsRegistry.marketplaceDocument(id:)` gives the location where the
-endpoint reads that file.
-The registry saves the list through the storage of the host. It does not
-fetch: on each change the host makes a new `MarketplaceStore` from the list.
+The `marketplaces` tool and the `marketplaces` GraphQL endpoint of
+`FoundationModelsMarketplaces` change the list, one marketplace at a time (D190,
+D249). The `skills` tool and the `skills` endpoint have no marketplace list; see
+[`operations.md`](operations.md#change-the-marketplace-list). `marketplaceId` of
+a skill is the id of the marketplace that gives it.
 
 The host still checks, updates, and pins its marketplaces through the
 `MarketplaceStore`. This package has no marketplace command group.
@@ -442,10 +430,8 @@ description: Skills, agents and model profiles to plan, write, test, review and 
 
 The snapshot of a git marketplace puts the file at its root. For a local
 marketplace, the file stays in the folder (or in its `path` subfolder), not in
-the `skills` folder. This package parses the front matter
-as it parses a `SKILL.md`, and keeps `description`. The GraphQL `Marketplace`
-gives it in its `description` field. A marketplace with no file, or with no
-`description` in the file, gives an empty text.
+the `skills` folder. `FoundationModelsMarketplaces` reads the file, and its
+`marketplaces` endpoint gives the `description`.
 
 A release is a git tag, for example `v1.0.0`. To hold the marketplace at one
 release, a host gives that tag in the `ref` field or in a `#ref` suffix.

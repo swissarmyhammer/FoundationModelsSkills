@@ -49,7 +49,7 @@ struct SkillsGraphTests {
     private static let goldenFilePath = "Tests/Fixtures/skills.graphql"
 
     /// The selection of each field of a `Skill`.
-    private static let skillFields = "id name description parameters source marketplace enabled"
+    private static let skillFields = "id name description parameters source marketplace marketplaceId enabled"
 
     // MARK: - Rule 11
 
@@ -69,19 +69,19 @@ struct SkillsGraphTests {
 
         let problems = await GraphQLEndpointConformance.problems(
             of: fixture.graph, scope: .sessionFolder, probes: [queryProbe, subscriptionProbe],
-            codes: SkillsGraphError.codes + SkillsGraphError.toolkitCodes + SkillsGraphMarketplaceError.codes,
+            codes: SkillsGraphError.codes + SkillsGraphError.toolkitCodes,
             exceptions: [])
 
         #expect(problems.isEmpty)
     }
 
-    /// The endpoint is `skills`, version `1`, of the session folder scope.
+    /// The endpoint is `skills`, version `2`, of the session folder scope.
     @Test func theEndpointHasItsNameVersionAndScope() throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
 
         #expect(fixture.graph.name == "skills")
-        #expect(fixture.graph.version == "1")
+        #expect(fixture.graph.version == "2")
         #expect(fixture.graph.scope == .sessionFolder)
     }
 
@@ -105,19 +105,16 @@ struct SkillsGraphTests {
         #expect(GraphQLSchemaGolden.problems(of: fixture.graph.schema, against: goldenFile).isEmpty)
     }
 
-    /// The app edits skills and skill marketplaces in place (D190), thus the
-    /// schema has the three skill mutations and the three marketplace
-    /// mutations.
-    @Test func theSchemaHasTheSkillAndMarketplaceMutations() throws {
+    /// The app edits skills in place (D190), thus the schema has the three
+    /// skill mutations. The `marketplaces` endpoint has the marketplace
+    /// mutations (D249).
+    @Test func theSchemaHasOnlyTheSkillMutations() throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
 
         let mutation = try #require(try buildSchema(source: fixture.graph.schema).mutationType)
 
-        #expect(try mutation.fields().keys.sorted() == [
-            "addMarketplace", "addSkill", "removeMarketplace", "removeSkill", "resetMarketplaces", "updateMarketplace",
-            "updateSkill",
-        ])
+        #expect(try mutation.fields().keys.sorted() == ["addSkill", "removeSkill", "updateSkill"])
     }
 
     // MARK: - skills
@@ -136,6 +133,7 @@ struct SkillsGraphTests {
         #expect(skill["parameters"] as? [String] == [Self.parameterSummary])
         #expect(skill["source"] as? String == Self.projectSource)
         #expect(skill["marketplace"] is NSNull)
+        #expect(skill["marketplaceId"] is NSNull)
         #expect(skill["enabled"] as? Bool == true)
     }
 
