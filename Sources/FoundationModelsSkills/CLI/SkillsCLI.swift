@@ -18,6 +18,10 @@ public enum SkillsCLI {
 
     /// Builds an `OperationCLIDriver` over `registry`'s user-facing subset.
     ///
+    /// The command line has the operations of the model tool, with one
+    /// difference: `list skills` is `skill list`, in the group of the other
+    /// skill operations (`ListSkillCommand`).
+    ///
     /// Rebuilds a fresh, session-free `.retrieval`-mode `MetadataSearcher`
     /// from `registry`'s current catalog on every call, matching a one-shot
     /// CLI invocation's lifetime -- a long-lived host that wants hot-reload
@@ -30,8 +34,15 @@ public enum SkillsCLI {
     /// - Throws: Whatever `SkillsTool.make(context:catalogCharacterLimit:)`
     ///   or `OperationCLIDriver.init(tool:executableName:)` throws.
     public static func makeDriver(registry: SkillsRegistry) throws -> OperationCLIDriver {
-        let tool = try SkillsTool.make(context: try Self.makeContext(registry: registry))
-        return try OperationCLIDriver(tool: tool.operationTool, executableName: Self.executableName)
+        let context = try Self.makeContext(registry: registry)
+        let tool = try SkillsTool.make(context: context)
+        let commandTool = try OperationTool(
+            name: tool.name, description: tool.description, context: context,
+            operations: tool.operations.map { operation in
+                operation.opString == ListSkill.opString ? AnyOperation(ListSkillCommand.self) : operation
+            },
+            resolver: SkillsTool.makeResolver())
+        return try OperationCLIDriver(tool: commandTool, executableName: Self.executableName)
     }
 
     /// Builds the CLI-facing `SkillsToolContext`: `registry` unchanged, a

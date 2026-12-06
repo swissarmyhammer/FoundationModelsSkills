@@ -26,7 +26,7 @@ import Operations
 /// `Operations` runtime. It resolves the payload, dispatches the operation,
 /// and keeps the retry cap.
 ///
-/// The answers of `search skill`, `list skill`, `use skill`, `show skill`,
+/// The answers of `search skill`, `list skills`, `use skill`, `show skill`,
 /// `add skill`, `edit skill`, `remove skill`, `enable skill`, `disable skill`,
 /// and `list diagnostics` are plain text: the lines of the skills with the
 /// load instruction, the rendered body of the skill, the fields of a skill,

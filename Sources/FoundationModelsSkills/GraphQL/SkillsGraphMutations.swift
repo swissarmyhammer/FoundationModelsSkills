@@ -30,6 +30,9 @@ struct AddSkillInput: Codable, Sendable {
     /// `nil`.
     let content: String?
 
+    /// Whether the new skill is on, or `nil` for on.
+    let enabled: Bool?
+
     /// The layer to write, or `nil` for the user layer.
     let layer: SkillsGraphLayerName?
 }
@@ -105,7 +108,11 @@ enum SkillsGraphError: CodedError, Equatable {
 
     /// Each code of this type, for rule 8 of EXTRAS-9. The endpoint gives
     /// also ``toolkitCodes``.
-    static let codes = ["SKILL_EXISTS", "SKILL_READ_ONLY", "INVALID_SKILL"]
+    static let codes = catalogCodes.all
+
+    /// The codes of the catalog contract for the noun `skill`:
+    /// `SKILL_EXISTS`, `SKILL_READ_ONLY` and `INVALID_SKILL`.
+    private static let catalogCodes = NounAliasTable.skill.errorCodes
 
     /// The code of the toolkit that each mutation of the endpoint gives to
     /// an external client: `EXTERNAL_CLIENT_READ_ONLY`.
@@ -114,9 +121,9 @@ enum SkillsGraphError: CodedError, Equatable {
     /// The code of the error.
     var code: String {
         switch self {
-        case .skillExists: Self.codes[0]
-        case .skillReadOnly, .readOnlyLayer: Self.codes[1]
-        case .invalidSkill: Self.codes[2]
+        case .skillExists: Self.catalogCodes.exists
+        case .skillReadOnly, .readOnlyLayer: Self.catalogCodes.readOnly
+        case .invalidSkill: Self.catalogCodes.invalid
         }
     }
 
@@ -165,7 +172,8 @@ extension SkillsGraphResolver {
         if writer.holders(of: id).contains(layer.source) {
             throw SkillsGraphError.skillExists(id: id, layer: layer)
         }
-        let fields = SkillWriteFields(description: input.description, body: input.body, content: input.content)
+        let fields = SkillWriteFields(
+            description: input.description, body: input.body, enabled: input.enabled, content: input.content)
         try Self.check(try writer.add(name: id, fields: fields, layer: layer))
         return skill(id: id)
     }

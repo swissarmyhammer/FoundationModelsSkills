@@ -1,4 +1,5 @@
 import FoundationModels
+import FoundationModelsExtras
 import Operations
 
 /// Shows the fields of one skill, as `skill(id:)` of the `skills` endpoint
@@ -10,6 +11,9 @@ import Operations
 ///
 /// It reads `SkillsRegistry.skillContents()`, thus it also shows a skill that
 /// its `enabled` key turns off, and a skill that the model surface hides.
+///
+/// With no `id` it gives the answer of `list skills`, thus `show skills` is a
+/// valid call.
 public struct ShowSkill: OperationDefinition {
     /// The shared context this operation dispatches against.
     public typealias Context = SkillsToolContext
@@ -18,14 +22,14 @@ public struct ShowSkill: OperationDefinition {
     /// corrective message.
     public typealias Output = CorrectiveOutcome<String>
 
-    /// The id of the skill: the name of its folder.
-    public var id: String
+    /// The id of the skill: the name of its folder; `nil` gives the list.
+    public var id: String?
 
     /// Creates a `ShowSkill` operation by directly assigning its parameter,
     /// bypassing `GeneratedContent` decoding.
     ///
-    /// - Parameter id: The id of the skill.
-    public init(id: String) {
+    /// - Parameter id: The id of the skill, or `nil` for the list.
+    public init(id: String?) {
         self.id = id
     }
 
@@ -41,9 +45,11 @@ public struct ShowSkill: OperationDefinition {
         + "use `\(UseSkill.opString)`."
 
     /// This operation's parameter, as the resolver and schema fusion need
-    /// it: `id` (required).
+    /// it: `id` (optional).
     public static let parameterMetadata: [ParamMeta] = [
-        ParamMeta(name: idKey, type: .string, required: true, description: "The id of the skill to show.")
+        ParamMeta(
+            name: idKey, type: .string, required: false,
+            description: "The id of the skill to show. Leave it out for the list of the skills.")
     ]
 
     /// The `GeneratedContent` property name for `id`.
@@ -54,29 +60,34 @@ public struct ShowSkill: OperationDefinition {
     /// - Parameter content: The payload to decode, already resolved to this
     ///   operation's canonical parameter names.
     /// - Throws: Whatever `content.value(_:forProperty:)` throws for a
-    ///   missing or mistyped `id`.
+    ///   mistyped `id`.
     public init(_ content: GeneratedContent) throws {
-        id = try content.value(String.self, forProperty: Self.idKey)
+        id = try content.value(String?.self, forProperty: Self.idKey)
     }
 
     /// This operation's parameter re-encoded as `GeneratedContent`, e.g. for
     /// the CLI driver's round trip back to the model-facing payload shape.
     public var generatedContent: GeneratedContent {
-        GeneratedContent(properties: [Self.idKey: id])
+        GeneratedContentBuilder.make(required: [], optional: [(Self.idKey, id)])
     }
 
     /// Shows the skill, or returns a corrective message.
     ///
     /// - Parameter context: The shared context that gives the registry.
     /// - Returns: `.success(_:)` with one line for each field, an empty line,
-    ///   and the body; `.corrective(_:)` for an id that no skill has.
-    /// - Throws: Nothing; the signature carries `throws` to satisfy the
-    ///   `OperationDefinition` protocol requirement.
+    ///   and the body, or with the list when the call has no id;
+    ///   `.corrective(_:)` with the code `NOT_FOUND` for an id that no skill
+    ///   has.
+    /// - Throws: Whatever `ListSkill.execute(in:)` throws.
     public func execute(in context: SkillsToolContext) async throws -> CorrectiveOutcome<String> {
+        guard let id else {
+            return .success(try await ListSkill().execute(in: context))
+        }
         guard let content = context.registry.skillContents()[id] else {
-            return .corrective(
-                UnusableSkillIDText.message(
-                    id: id, catalog: context.registry.metadata(), visibilityPredicate: context.visibilityPredicate))
+            let code = GraphQLToolkitError.notFound(kind: skillOperationNoun, id: id).code
+            let message = UnusableSkillIDText.message(
+                id: id, catalog: context.registry.metadata(), visibilityPredicate: context.visibilityPredicate)
+            return .corrective("\(code): \(message)")
         }
         return .success(Self.fieldLines(of: content).joined(separator: "\n") + "\n\n" + content.body)
     }

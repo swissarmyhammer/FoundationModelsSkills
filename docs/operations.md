@@ -55,7 +55,7 @@ A tool description and a schema are fixed when a session is made. A hot
 reload does not rebuild the tool, thus the schema stays the same for the
 whole session:
 
-- `search skill` and `list skill` find a skill that a hot reload adds.
+- `search skill` and `list skills` find a skill that a hot reload adds.
 - `use skill` loads that skill in the same session, because the `id` field is
   a plain string and the operation reads the live registry.
 - The description of the tool does not show that skill. The next session gets
@@ -65,14 +65,14 @@ whole session:
 
 | op | parameters | behavior |
 |---|---|---|
-| `search skill` | `query` (req), `limit?` | Finds the skills for the kind of work that the model will do next. Search by the kind of work, not by the topic of the task. The answer is plain text: one line for each match from `SkillSearchAgent` over the model-visible catalog, in rank order, and the instruction that names the exact `use skill` call. See [The `search skill` and `list skill` answers](#the-search-skill-and-list-skill-answers). |
-| `list skill` | `filter?` | Lists each skill with its description: the model-visible catalog (with an optional filter), in catalog order, with no ranking. The answer is the same plain lines and the same instruction as `search skill`. |
+| `search skill` | `query` (req), `limit?` | Finds the skills for the kind of work that the model will do next. Search by the kind of work, not by the topic of the task. The answer is plain text: one line for each match from `SkillSearchAgent` over the model-visible catalog, in rank order, and the instruction that names the exact `use skill` call. See [The `search skill` and `list skills` answers](#the-search-skill-and-list-skills-answers). |
+| `list skills` | `filter?` | Lists each skill with its description: the model-visible catalog (with an optional filter), in catalog order, with no ranking. The answer is the same plain lines and the same instruction as `search skill`. |
 | `use skill` | `id` (req), `arguments?` | Loads the instructions of a skill for the model to follow: renders the pipeline with `arguments`. The answer is the rendered body as plain text. When the skill has files other than `SKILL.md`, the list of the files and the calls that read them follow the body. An unknown or hidden `id` returns a corrective sentence that names the closest usable ids and the `search skill` call. See [The `use skill` answer](#the-use-skill-answer). |
-| `show skill` | `id` (req) | Gives the fields of one skill as plain text, one line each: `id`, `name`, `description`, `path`, `layer` (the name and the root folder), `enabled` and `diagnostics`. The body follows after an empty line. The body is the text of the `SKILL.md`, not rendered, thus no shell command runs. It also shows a skill that is off, and a skill that the model surface hides. An unknown `id` returns the same corrective as `use skill`. `get skill` is the same operation. |
+| `show skill` | `id?` | Gives the fields of one skill as plain text, one line each: `id`, `name`, `description`, `path`, `layer` (the name and the root folder), `enabled` and `diagnostics`. The body follows after an empty line. The body is the text of the `SKILL.md`, not rendered, thus no shell command runs. It also shows a skill that is off, and a skill that the model surface hides. An unknown `id` returns the same corrective as `use skill`, after the code `NOT_FOUND: `; the query `skill(id:)` gives null. With no `id`, the answer is the answer of `list skills`. `get skill` is the same operation. |
 | `list resource` | `id` (req) | Lists each file of the combined view of the skill except `SKILL.md`. The list stops at 100 rows. |
 | `read resource` | `id` (req), `path` (req), `start?`, `end?` | Returns the winning copy of a file verbatim, in a line window: 500 lines maximum and 1,000,000 content bytes maximum for each call. The tool never renders the file. It streams the file in 64 KiB parts and never loads the full file. `totalLines` is exact. See [development.md](development.md) for the exact byte-budget rules. `path` is relative to the skill directory. The tool also accepts an absolute path in a layer directory of the skill, and the result gives the relative path; each other absolute path is refused. A file that is not UTF-8 text is binary, and a binary file gives its absolute path and its size, not its content: the result has `binary: true`, `absolutePath` (the winning copy) and `byteSize`, and `start`, `end` and `totalLines` are `0`. Give that absolute path to a different tool, or to `read resource` again. A text read gives `binary: false`. |
 | `run script` | `id` (req), `path` (req, in `scripts/`), `arguments?`, `timeout?` | Runs the winning copy of the file directly, in the layer directory that gave the winning copy. The file must have the executable bit and a shebang. Three gates apply: the tool mode, the skill's `allowed-tools: Script(<glob>)` grant, and the host trust posture. The process runs in its own process group. A timeout sends `SIGKILL`. The tool also accepts an absolute path in a layer directory of the skill, and the result gives the relative path; each other absolute path is refused. The tool mode gate applies before the path check. The tool has this operation only in the `.open` tool mode. |
-| `add skill` | `id` (req), `description?`, `body?`, `content?` (the full `SKILL.md`), `layer?` | Needs `description` or `content`. Makes the folder `<id>/` and its `SKILL.md` in one writable layer. The layer must not hold the folder yet. The `SKILL.md` must load with no warning and no skip. The answer is one plain-text sentence that names the skill, the layer and the path of the file. After the write, `use skill` of the new id gives its body in the same session. See [Write a skill](#write-a-skill). |
+| `add skill` | `id` (req), `description?`, `body?`, `content?` (the full `SKILL.md`), `enabled?` (default true), `layer?` | Needs `description` or `content`. Makes the folder `<id>/` and its `SKILL.md` in one writable layer. The layer must not hold the folder yet. The `SKILL.md` must load with no warning and no skip. The answer is one plain-text sentence that names the skill, the layer and the path of the file. After the write, `use skill` of the new id gives its body in the same session. See [Write a skill](#write-a-skill). |
 | `edit skill` | `id` (req), `path?` (default `SKILL.md`), `description?`, `body?`, `content?`, `layer?` | Changes the description or the body, and keeps the other keys of the frontmatter. With `content`, writes the full text of one file of the skill folder of one writable layer. The layer must hold the folder. `path` uses the path rules of `read resource`, but it must be relative. A write of `SKILL.md` must load with no warning and no skip. The answer is one plain-text sentence that names the skill, the layer and the path of the file. |
 | `remove skill` | `id` (req), `layer?` | Deletes the folder of the skill, with all its files, from one writable layer. A copy in another layer stays. The answer is one plain-text sentence that names the skill, the layer and the path of the folder. |
 | `enable skill` | `id` (req) | Turns a skill on: writes `enabled: true` into its `SKILL.md`, in the writable layer of the highest precedence that holds the skill. The answer is one plain-text sentence that names the skill, the layer and the path of the file. |
@@ -94,7 +94,7 @@ come from the catalog contract of `FoundationModelsExtras`.
 | name | other names in the tool | other names in the endpoint |
 |---|---|---|
 | `search skill` | `find`, `discover` | — |
-| `list skill`, `skills` | `all` | `listSkills`, `allSkills` |
+| `list skills`, `skills` | `all` | `listSkills`, `allSkills` |
 | `use skill` | `call`, `invoke` | — |
 | `show skill`, `skill(id:)` | `get` | `getSkill`, `showSkill` |
 | `add skill`, `addSkill` | `create`, `new` | `createSkill` |
@@ -107,7 +107,23 @@ come from the catalog contract of `FoundationModelsExtras`.
 The parameters have the same other names on the two sides: `name`,
 `skillName`, `skillId` and `skillID` for `id`; `source` and `target` for
 `layer`; `text` for `content`; and `document` and `file` for `path`. Each
-operation accepts `skill` and `skills`.
+operation accepts `skill` and `skills`. `filter` of `list skills` and of the
+query `skills`, `description`, `body` and `enabled` have no other name.
+
+The list of the tool has only the skills that the model can see. The query
+`skills` gives also the skills that are off or hidden. The same `filter` matches
+the same text on the two sides.
+
+### The error codes of the endpoint
+
+| code | when |
+|---|---|
+| `NOT_FOUND` | `updateSkill` or `removeSkill` of an id that no layer, or not the given layer, holds. |
+| `SKILL_EXISTS` | `addSkill` of an id that the layer already holds. |
+| `SKILL_READ_ONLY` | A write to a read-only layer, or a change of a skill that only read-only layers hold. |
+| `INVALID_SKILL` | The fields or the new file are not valid. The message tells why. |
+| `EXTERNAL_CLIENT_READ_ONLY` | A mutation of an external client. |
+| `RESYNC_REQUIRED` | `changes(after:)` with a cursor that cannot resume. |
 
 ## The combined view of a skill
 
@@ -194,6 +210,8 @@ Optional. Where to write: user (the user folder, for all projects) or project (t
   file of the skill folder. The path cannot leave the folder. An `updateSkill`
   with no field to change writes nothing and gives the skill as it is. An
   `edit skill` with no field gives a corrective.
+- `add skill` and `addSkill` take `enabled` too. With `false`, the new skill is
+  off. With no `enabled`, the file has no such key and the skill is on.
 - `updateSkill` takes also `enabled`, and all its changes are one write.
   `updateSkill` keeps each other key of the frontmatter.
 - The endpoint has one layer enum, `SkillLayerName`: `MARKETPLACE`,
@@ -335,7 +353,7 @@ The resource operations keep their JSON answers. The command line
 (`SkillsCLI`) prints the JSON of each operation, thus `skills skill search`,
 `skills skill list`, and `skills skill use` print the text as one JSON string.
 
-## The `search skill` and `list skill` answers
+## The `search skill` and `list skills` answers
 
 A list of matches alone is a menu. A model can read it as information and
 continue with no skill. Thus the answer names the exact call that loads a
@@ -373,8 +391,8 @@ answer never tells the model to load a skill that is not there:
 No skill matches this search.
 ```
 
-`list skill` gives the same lines and the same four instruction lines, in
-catalog order, with no first line. For the call `{"op": "list skill"}`, the
+`list skills` gives the same lines and the same four instruction lines, in
+catalog order, with no first line. For the call `{"op": "list skills"}`, the
 answer is:
 
 ```text
@@ -389,7 +407,7 @@ If a skill in this list helps with any part of your task, load it now, and do th
 
 A `filter` that matches no skill gives the one line
 `No skill matches this filter.` With no visible skill, `search skill` and
-`list skill` give `No skills are available.`
+`list skills` give `No skills are available.`
 
 Before, the answer was a JSON object with `matches`, `total`, a `use` object
 for each match, a `next` field, and, when the selection tier chose the first
@@ -398,8 +416,8 @@ match, the rendered body of that match in a `skill` field.
 ## Marketplaces
 
 The model surface holds no marketplace operation. A marketplace skill is an
-ordinary skill of the same catalog, thus `search skill`, `list skill`, and `use
-skill` show it with no change. A `search skill` or `list skill` line gives the
+ordinary skill of the same catalog, thus `search skill`, `list skills`, and `use
+skill` show it with no change. A `search skill` or `list skills` line gives the
 id and the description only. The `/` command listing
 (`registry.commandListing()`) names the marketplace that the skill came from,
 for example `swissarmyhammer-skills@1a2b3c4`. The model cannot add, remove, pin,
@@ -483,7 +501,7 @@ read of the catalog, as `skill(id:)` of the endpoint.
 
 - A skill that is off is not in the catalog. Thus no surface shows it: not
   `metadata()`, not the list in the tool description, not `search skill` or
-  `list skill`, not the preload, not the `/` menu, and not the CLI.
+  `list skills`, not the preload, not the `/` menu, and not the CLI.
 - `use skill` and each resource operation give a skill that is off the same
   corrective as an unknown id.
 - A missing key leaves the skill on. A value that is not `true` or `false`,

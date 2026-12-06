@@ -18,20 +18,23 @@ enum SkillFileText {
     /// The frontmatter key of the description.
     private static let descriptionKey = "description"
 
-    /// The text of a new `SKILL.md`: a frontmatter block with the name and
-    /// the description, and then the body.
+    /// The text of a new `SKILL.md`: a frontmatter block with the name, the
+    /// description and the `enabled` key, and then the body.
     ///
     /// - Parameters:
     ///   - name: The name of the skill: the name of its folder.
     ///   - description: The description of the skill.
     ///   - body: The Markdown body of the skill.
+    ///   - enabled: The `enabled` value, or `nil` for a file with no such key,
+    ///     which is a skill that is on.
     /// - Returns: The full text of the file.
     /// - Throws: An error of the YAML emitter.
-    static func make(name: String, description: String, body: String) throws -> String {
-        let mapping = Node.Mapping([
+    static func make(name: String, description: String, body: String, enabled: Bool?) throws -> String {
+        var mapping = Node.Mapping([
             (Node(nameKey), quoted(name)),
             (Node(descriptionKey), quoted(description)),
         ])
+        setEnabled(enabled, in: &mapping)
         return try joined(frontmatter: Yams.serialize(node: .mapping(mapping)), body: body)
     }
 
@@ -64,9 +67,7 @@ enum SkillFileText {
             if let description {
                 mapping[descriptionKey] = quoted(description)
             }
-            if let enabled {
-                mapping[FrontmatterEnablement.key] = Node(String(enabled), Tag(.bool), .plain)
-            }
+            setEnabled(enabled, in: &mapping)
             frontmatter = try Yams.serialize(node: .mapping(mapping))
         }
         return joined(frontmatter: frontmatter, body: body ?? current.body)
@@ -79,6 +80,17 @@ enum SkillFileText {
     /// - Returns: The node.
     private static func quoted(_ text: String) -> Node {
         Node(text, Tag(.str), .doubleQuoted)
+    }
+
+    /// Writes the `enabled` key of a frontmatter mapping, as a bool with no
+    /// quotes.
+    ///
+    /// - Parameters:
+    ///   - enabled: The value, or `nil` to leave the mapping as it is.
+    ///   - mapping: The mapping to change.
+    private static func setEnabled(_ enabled: Bool?, in mapping: inout Node.Mapping) {
+        guard let enabled else { return }
+        mapping[FrontmatterEnablement.key] = Node(String(enabled), Tag(.bool), .plain)
     }
 
     /// The frontmatter block and the body as one text.

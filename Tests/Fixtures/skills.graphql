@@ -144,8 +144,13 @@ input AddSkillInput {
   """The Markdown body of the new skill. Omit it for no body."""
   body: String
 
-  """The full text of the SKILL.md, in place of description and body."""
+  """
+  The full text of the SKILL.md, in place of description, body and enabled.
+  """
   content: String
+
+  """False to make a skill that is off. Omit it for a skill that is on."""
+  enabled: Boolean
 
   """The layer to write. Omit it for USER."""
   layer: SkillLayerName
@@ -352,7 +357,12 @@ type Query {
   cursor: String!
 
   """Each skill of the folder, also the skills that are off, sorted by id."""
-  skills: [Skill!]!
+  skills(
+    """
+    Case-insensitive text to find in the id or the description. Omit it for each skill.
+    """
+    filter: String
+  ): [Skill!]!
 
   """One skill, or null when no skill has the id."""
   skill(

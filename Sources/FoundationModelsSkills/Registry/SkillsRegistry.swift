@@ -38,14 +38,14 @@ public struct SkillMetadata: Sendable, Equatable {
     public var parameters: [String]
 
     /// Whether this skill is currently eligible for the model-facing
-    /// surface: `search skill`/`list skill`/`use skill`.
+    /// surface: `search skill`/`list skills`/`use skill`.
     public var isModelVisible: Bool
 
     /// The marketplace this skill came from, for example
     /// `swissarmyhammer-skills@1a2b3c4`, or `nil` for a local skill.
     ///
     /// Display only, for a host that reads `SkillsRegistry.metadata()`. The
-    /// model-facing `list skill` and `search skill` lines do not show it. It
+    /// model-facing `list skills` and `search skill` lines do not show it. It
     /// stays out of `renderBlock()`, thus a marketplace name can never
     /// change how a search ranks a skill.
     public var source: String?

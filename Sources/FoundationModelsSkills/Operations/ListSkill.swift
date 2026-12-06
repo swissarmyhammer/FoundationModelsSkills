@@ -38,8 +38,9 @@ public struct ListSkill: OperationDefinition {
     /// The action this operation performs: `"list"`.
     public static let verb = "list"
 
-    /// The resource this operation acts on: `"skill"`.
-    public static let noun = skillOperationNoun
+    /// The resource this operation acts on: `"skills"`, the plural of the
+    /// catalog contract (D251). The tool accepts the singular too.
+    public static let noun = SkillsTool.toolName
 
     /// A human- and model-facing summary of what this operation does.
     ///
@@ -90,39 +91,14 @@ public struct ListSkill: OperationDefinition {
     /// - Throws: Nothing; the signature carries `throws` to satisfy the
     ///   `OperationDefinition` protocol requirement.
     public func execute(in context: SkillsToolContext) async throws -> String {
-        let visible = context.registry.metadata().filter(context.visibilityPredicate)
-        let emptyMessage = Self.isFiltering(filter) ? Self.noMatchMessage : SkillCatalogText.emptyCatalogMessage
-        return SkillCatalogText.listing(Self.matching(visible, where: filter), heading: nil, emptyMessage: emptyMessage)
+        let filter = SkillFilter(filter)
+        let matches = context.registry.metadata().filter { skill in
+            context.visibilityPredicate(skill) && filter.matches(id: skill.id, description: skill.description)
+        }
+        let emptyMessage = filter.isActive ? Self.noMatchMessage : SkillCatalogText.emptyCatalogMessage
+        return SkillCatalogText.listing(matches, heading: nil, emptyMessage: emptyMessage)
     }
 
     /// The answer of a filter that matches no visible skill.
     private static let noMatchMessage = "No skill matches this filter."
-
-    /// Whether `filter` narrows the catalog.
-    ///
-    /// - Parameter filter: The filter, or `nil`.
-    /// - Returns: `false` for `nil` or a blank filter, which lists the whole
-    ///   catalog.
-    private static func isFiltering(_ filter: String?) -> Bool {
-        guard let filter else { return false }
-        return !filter.isBlank
-    }
-
-    /// Filters `catalog` to entries whose id or description contains
-    /// `filter`, case-insensitively.
-    ///
-    /// - Parameters:
-    ///   - catalog: The catalog entries to filter, already narrowed to
-    ///     `context.visibilityPredicate`'s subset.
-    ///   - filter: A case-insensitive substring, or `nil`/blank for no
-    ///     filtering.
-    /// - Returns: `catalog` unchanged when `filter` is `nil` or blank;
-    ///   otherwise only the entries whose id or description contains it.
-    private static func matching(_ catalog: [SkillMetadata], where filter: String?) -> [SkillMetadata] {
-        guard let filter, isFiltering(filter) else {
-            return catalog
-        }
-        let needle = filter.lowercased()
-        return catalog.filter { $0.id.lowercased().contains(needle) || $0.description.lowercased().contains(needle) }
-    }
 }

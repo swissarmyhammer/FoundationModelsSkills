@@ -18,6 +18,19 @@ comments:
     - Where to look: `addSkill`, `updateSkill` and `removeSkill` throw the errors of the file system and of the YAML emitter as they are. These mutations refuse an external client first, thus check also the queries and the subscription.
     - The old marketplace fields of the `skills` endpoint have this defect. They go away in ^rdnt73m.
   timestamp: 2026-12-06T17:46:05.994238+00:00
+- actor: claude-code
+  id: 01m96n5z9vzgfxhkfjr59f0geq
+  text: |-
+    ### implement, test, review (2026-12-06)
+    - The conformance check of Extras passes for the noun `skill`, with no name of one side only. `SkillCatalogConformanceTests` has also the tests that compare the tool and the endpoint for each catalog operation.
+    - The op is `list skills`; `list skill` stays valid. The command line of `SkillsCLI` keeps `skill list` (`ListSkillCommand`). A host that gives `SkillsCatalogTool.operationTool` to its own `OperationCLIDriver` gets `skills list`.
+    - `show skills` with no `id` gives the list. An unknown id gives `NOT_FOUND: …` in the tool and null in the query.
+    - `add skill` and `addSkill` take `enabled`. The query `skills` takes `filter`, with the same match as the tool.
+    - Unknown error texts: the resolvers of the queries cannot throw, the subscription gives only `RESYNC_REQUIRED`, and each mutation refuses an external client before its work. Thus an external client gets no text of an unknown error from the skill fields. The old marketplace fields stay on `main` until the push of ^rdnt73m.
+    - evidence: 999 tests in 81 suites pass.
+    - review: 2 findings. The repeated write of `enabled` is corrected. The shared layer snapshot is not applied: the other folder reads of the tests scan source files and make no snapshot.
+    - This task does not need ^anc1dn7 and ^rdnt73m, which wait on the local branch `marketplace-removal`.
+  timestamp: 2026-12-06T21:46:54.139774+00:00
 depends_on:
 - 01M95X0CHY7ZFG9EEVAANC1DN7
 - 01M95X0D2G8X07HKADRRDNT73M
@@ -25,8 +38,8 @@ depends_on:
 - 01M95X0EGDVPKTREG5GRGR5BKS
 - 01M95X0F9DNE1100SM2VBX24MK
 - 01M95X0G1RE0MGAT22QR2Y0YBC
-position_column: todo
-position_ordinal: 8a80
+position_column: done
+position_ordinal: ffc580
 title: Conformance of the `skills` tool and endpoint
 ---
 - [ ] Do this task after FoundationModelsExtras has the conformance checks.

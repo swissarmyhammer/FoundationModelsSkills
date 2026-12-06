@@ -7,7 +7,7 @@ import Operations
 /// plain text, not as JSON.
 ///
 /// The `Operations` runtime encodes the output of each operation as JSON.
-/// The output of `search skill`, `list skill`, `use skill`, `show skill`,
+/// The output of `search skill`, `list skills`, `use skill`, `show skill`,
 /// `add skill`, `edit skill`, `remove skill`, `enable skill`, `disable skill`,
 /// and `list diagnostics` is one string: the lines of the skills with the
 /// load instruction, the rendered body, the fields of a skill, the sentence

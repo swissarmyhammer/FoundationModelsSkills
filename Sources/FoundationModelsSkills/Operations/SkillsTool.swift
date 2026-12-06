@@ -16,7 +16,7 @@ public enum SkillsTool {
     /// The fused tool's model- and CLI-facing name.
     ///
     /// `SkillCatalogText` names the tool in the load instruction of a
-    /// `search skill` or `list skill` answer.
+    /// `search skill` or `list skills` answer.
     internal static let toolName = "skills"
 
     /// The default `catalogCharacterLimit` of every `make` factory: the most
@@ -141,7 +141,7 @@ public enum SkillsTool {
     /// - Returns: A resolver over the table of the noun `skill`, with
     ///   `nounAliases`, and with `use skill` as the op of an
     ///   op-less payload that fits several operations.
-    private static func makeResolver() -> OperationResolver {
+    internal static func makeResolver() -> OperationResolver {
         OperationResolver(
             nouns: [.skill], nounAliases: nounAliases, defaultOp: UseSkill.opString)
     }

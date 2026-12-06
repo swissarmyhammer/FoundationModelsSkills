@@ -1,7 +1,23 @@
 ---
+comments:
+- actor: claude-code
+  id: 01m96kyt29t284a4s8z88vxk3e
+  text: |-
+    ### implement, test, review — done
+    - The six operations, their plain-text entries and `withMarketplaces` are gone. `MarketplaceOperationRefusal` gives the sentence that names the `marketplaces` tool, in `call` and in `perform`.
+    - The `marketplaces:` argument of `SkillsTool.make` and of `SkillsToolContext` stays until ^rdnt73m, because the endpoint still reads it.
+    - evidence: 976 tests in 80 suites pass.
+    - review: 1 finding, not applied. It asks for the same refusal on the command line (`SkillsCLI.makeDriver`). `SkillsCLI` gave no marketplace list to the tool, thus the command line never had these operations, and it has no `marketplaces` tool to name.
+  timestamp: 2026-12-06T21:25:30.825944+00:00
+- actor: claude-code
+  id: 01m96m7npzfwavazecn5x89mfc
+  text: |-
+    ### Held (2026-12-06)
+    The code is commit 2dc3bed on the local branch `marketplace-removal`, not on `main`. The coordinator holds the removal until ACPAgent has pushed the mount of the `marketplaces` tool and endpoint (^jwb3qxw of ACPAgent). Push it after the word of the coordinator, then complete this task.
+  timestamp: 2026-12-06T21:30:21.279149+00:00
 depends_on:
 - 01M95X0C582H8DW18GWW8EFTCT
-position_column: todo
+position_column: doing
 position_ordinal: '8180'
 title: Remove the marketplace operations from the `skills` tool
 ---

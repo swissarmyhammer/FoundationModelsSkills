@@ -312,7 +312,7 @@ struct SkillsToolAssemblyTests {
     /// The operations of the fused tool, in the order `SkillsTool.make`
     /// lists them. The marketplace does not change the model surface.
     private static let expectedOperationNames = [
-        "search skill", "list skill", "use skill", "show skill", "list resource", "read resource", "run script",
+        "search skill", "list skills", "use skill", "show skill", "list resource", "read resource", "run script",
         "add skill", "edit skill", "remove skill", "enable skill", "disable skill",
         "list diagnostics",
     ]
@@ -321,13 +321,13 @@ struct SkillsToolAssemblyTests {
     /// operation name.
     private static let expectedParameterNames: [String: [String]] = [
         "search skill": ["query", "limit"],
-        "list skill": ["filter"],
+        "list skills": ["filter"],
         "use skill": ["id", "arguments"],
         "show skill": ["id"],
         "list resource": ["id"],
         "read resource": ["id", "path", "start", "end"],
         "run script": ["id", "path", "arguments", "timeout"],
-        "add skill": ["id", "description", "body", "content", "layer"],
+        "add skill": ["id", "description", "body", "content", "enabled", "layer"],
         "edit skill": ["id", "path", "description", "body", "content", "layer"],
         "remove skill": ["id", "layer"],
         "enable skill": ["id"],

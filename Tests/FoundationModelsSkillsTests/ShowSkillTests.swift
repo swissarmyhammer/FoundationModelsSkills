@@ -58,7 +58,7 @@ struct ShowSkillTests {
 
         let answer = try await fixture.call(op: "show skill", id: Self.missingSkillID)
 
-        #expect(answer.hasPrefix("The skill id `\(Self.missingSkillID)` is not currently usable."))
+        #expect(answer.hasPrefix("NOT_FOUND: The skill id `\(Self.missingSkillID)` is not currently usable."))
     }
 
     /// A payload with only an `id` still loads the skill: `defaultOp` settles

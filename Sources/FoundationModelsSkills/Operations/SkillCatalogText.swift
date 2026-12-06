@@ -3,7 +3,7 @@ import Operations
 /// Builds the plain text that tells the model which skills exist and how to
 /// load one.
 ///
-/// `search skill`, `list skill`, and the description of the fused `skills`
+/// `search skill`, `list skills`, and the description of the fused `skills`
 /// tool give the model the same line for each skill, `- <id>: <description>`,
 /// and name the same load call, `{"op": "use skill", "id": "<id>"}`. This type
 /// is the one place that writes them, thus the three texts cannot drift.
@@ -19,7 +19,7 @@ internal enum SkillCatalogText {
     /// The id placeholder in the general form of the load call.
     private static let idPlaceholder = "<id>"
 
-    /// The answer of `search skill` and `list skill` when the calling
+    /// The answer of `search skill` and `list skills` when the calling
     /// context's visibility predicate accepts no skill.
     internal static let emptyCatalogMessage = "No skills are available."
 

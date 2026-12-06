@@ -50,7 +50,8 @@ extension SkillWriter {
     ///
     /// - Parameters:
     ///   - name: The name of the new skill.
-    ///   - fields: `content`, or `description` with an optional `body`.
+    ///   - fields: `content`, or `description` with an optional `body` and an
+    ///     optional `enabled`.
     ///   - layer: The layer to write.
     /// - Returns: The file that the write made, or a corrective message.
     /// - Throws: Whatever the YAML emitter or the file system throws.
@@ -66,7 +67,8 @@ extension SkillWriter {
                 "A new skill needs a description. Give `description` and `body`, or give `content`: the full text "
                     + "of the `\(SkillDiscovery.skillFileName)`.")
         }
-        let text = try SkillFileText.make(name: name, description: description, body: fields.body ?? "")
+        let text = try SkillFileText.make(
+            name: name, description: description, body: fields.body ?? "", enabled: fields.enabled)
         return try add(name: name, skillMarkdown: text, layer: layer)
     }
 

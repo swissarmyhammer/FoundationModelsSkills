@@ -1,6 +1,15 @@
 ---
-position_column: doing
-position_ordinal: '80'
+comments:
+- actor: claude-code
+  id: 01m96km4xcnfd6wwqj67zrza4a
+  text: |-
+    ### commit — changed
+    - evidence: d12eb12, pushed. 988 tests in 80 suites pass with Extras f246351 and Marketplaces ef37c17. `review sha HEAD~1..HEAD` after the push: 0 findings.
+    - The task text asks for a version tag of FoundationModelsMarketplaces. That repository has no tag; the coordinator gave `main` at 1341a43, thus the manifest uses `branch: "main"`, as for the other siblings.
+    - next: ^anc1dn7
+  timestamp: 2026-12-06T21:19:41.484400+00:00
+position_column: done
+position_ordinal: ffc480
 title: Import the marketplace engine from FoundationModelsMarketplaces
 ---
 - [ ] Do this task after FoundationModelsMarketplaces has its first version tag.

@@ -1,8 +1,17 @@
 ---
+comments:
+- actor: claude-code
+  id: 01m96m7qhzm5v7vdksbhv2ajve
+  text: |-
+    ### Held (2026-12-06)
+    The code is commit f199784 on the local branch `marketplace-removal`, above ^anc1dn7. It waits for the same word of the coordinator.
+    - evidence: 942 tests in 79 suites pass.
+    - review: 1 finding, not applied. It asks to share the fixture of `SkillMarketplaceIDTests` with two other tests. The fixture already uses the shared helpers, and its layers and skills are different from the other two.
+  timestamp: 2026-12-06T21:30:23.167266+00:00
 depends_on:
 - 01M95X0C582H8DW18GWW8EFTCT
-position_column: todo
-position_ordinal: '8280'
+position_column: doing
+position_ordinal: '80'
 title: Remove the marketplace fields from the `skills` endpoint
 ---
 - [ ] Do this task after FoundationModelsMarketplaces has the `marketplaces` endpoint.

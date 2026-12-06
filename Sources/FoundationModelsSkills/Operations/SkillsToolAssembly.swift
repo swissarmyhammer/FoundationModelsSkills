@@ -284,7 +284,7 @@ extension SkillsTool {
     ///
     /// The searcher, the agent, and the context all get the same
     /// `visibilityPredicate`. Thus one surface holds for the first search,
-    /// for every later hot reload, and for the `list skill` and `use skill`
+    /// for every later hot reload, and for the `list skills` and `use skill`
     /// operations.
     ///
     /// With a `selection` configuration, the agent also gets a retrieval

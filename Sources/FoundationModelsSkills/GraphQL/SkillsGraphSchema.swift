@@ -125,6 +125,13 @@ struct SkillsGraphSkill: Sendable {
 
 // MARK: - Arguments
 
+/// The arguments of `Query.skills`.
+struct SkillsGraphSkillsArguments: Codable, Sendable {
+    /// The text that the id or the description must hold, or `nil` for each
+    /// skill.
+    let filter: String?
+}
+
 /// The arguments of `Query.skill`.
 struct SkillsGraphSkillArguments: Codable, Sendable {
     /// The id of the skill.
@@ -200,10 +207,14 @@ struct SkillsGraphResolver: Sendable {
 
     /// Resolves `Query.skills`.
     ///
-    /// - Returns: Each skill of the registry, the skills that are off
-    ///   included, sorted by id.
-    func skills(context _: SkillsGraphContext, arguments _: NoArguments) -> [SkillsGraphSkill] {
-        registry.skillContents().values.sorted { $0.record.id < $1.record.id }.map(SkillsGraphSkill.init)
+    /// - Parameter arguments: The filter.
+    /// - Returns: Each skill of the registry that matches, the skills that are
+    ///   off included, sorted by id.
+    func skills(context _: SkillsGraphContext, arguments: SkillsGraphSkillsArguments) -> [SkillsGraphSkill] {
+        let filter = SkillFilter(arguments.filter)
+        return registry.skillContents().values
+            .filter { filter.matches(id: $0.record.id, description: $0.record.description) }
+            .sorted { $0.record.id < $1.record.id }.map(SkillsGraphSkill.init)
     }
 
     /// Resolves `Query.skill`.
@@ -294,7 +305,9 @@ struct SkillsGraphAPI: API {
                         .description("The description of the new skill. Omit it only with content.")
                     InputField("body", at: \.body).description("The Markdown body of the new skill. Omit it for no body.")
                     InputField("content", at: \.content)
-                        .description("The full text of the SKILL.md, in place of description and body.")
+                        .description("The full text of the SKILL.md, in place of description, body and enabled.")
+                    InputField("enabled", at: \.enabled)
+                        .description("False to make a skill that is off. Omit it for a skill that is on.")
                     InputField("layer", at: \.layer).description("The layer to write. Omit it for USER.")
                 }
                 .description("The fields of addSkill.")
@@ -396,7 +409,10 @@ struct SkillsGraphAPI: API {
             .addQuery {
                 Field("cursor", at: SkillsGraphResolver.cursor)
                     .description("The cursor of the newest change of the skills, for changes(after:).")
-                Field("skills", at: SkillsGraphResolver.skills)
+                Field("skills", at: SkillsGraphResolver.skills) {
+                    Argument("filter", at: \.filter)
+                        .description("Case-insensitive text to find in the id or the description. Omit it for each skill.")
+                }
                     .description("Each skill of the folder, also the skills that are off, sorted by id.")
                 Field("skill", at: SkillsGraphResolver.skill) {
                     Argument("id", at: \.id).description("The id of the skill, which is its name.")

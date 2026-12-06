@@ -698,7 +698,7 @@ struct SkillOperationsTests {
 
         #expect(
             tool.operations.map(\.opString) == [
-                "search skill", "list skill", "use skill", "show skill", "list resource", "read resource", "run script",
+                "search skill", "list skills", "use skill", "show skill", "list resource", "read resource", "run script",
                 "add skill", "edit skill", "remove skill", "enable skill", "disable skill",
                 "list diagnostics",
             ])

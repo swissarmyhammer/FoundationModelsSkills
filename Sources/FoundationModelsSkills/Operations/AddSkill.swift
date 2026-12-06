@@ -33,6 +33,9 @@ public struct AddSkill: OperationDefinition {
     /// separate fields.
     public var content: String?
 
+    /// Whether the new skill is on; `nil` is on.
+    public var enabled: Bool?
+
     /// The layer to write, `user` or `project`; `nil` is `user`.
     public var layer: String?
 
@@ -47,7 +50,7 @@ public struct AddSkill: OperationDefinition {
         self.init(id: id, description: nil, body: nil, content: content, layer: layer)
     }
 
-    /// Creates an `AddSkill` operation with each field.
+    /// Creates an `AddSkill` operation of a skill that is on.
     ///
     /// - Parameters:
     ///   - id: The id of the new skill.
@@ -56,10 +59,25 @@ public struct AddSkill: OperationDefinition {
     ///   - content: The full text of the file, in place of the two, or `nil`.
     ///   - layer: The layer to write; `nil` is `user`.
     public init(id: String, description: String?, body: String?, content: String?, layer: String?) {
+        self.init(id: id, description: description, body: body, content: content, enabled: nil, layer: layer)
+    }
+
+    /// Creates an `AddSkill` operation with each field.
+    ///
+    /// - Parameters:
+    ///   - id: The id of the new skill.
+    ///   - description: The description of the skill, or `nil`.
+    ///   - body: The Markdown body of the skill, or `nil`.
+    ///   - content: The full text of the file, in place of the separate
+    ///     fields, or `nil`.
+    ///   - enabled: Whether the new skill is on; `nil` is on.
+    ///   - layer: The layer to write; `nil` is `user`.
+    public init(id: String, description: String?, body: String?, content: String?, enabled: Bool?, layer: String?) {
         self.id = id
         self.description = description
         self.body = body
         self.content = content
+        self.enabled = enabled
         self.layer = layer
     }
 
@@ -74,8 +92,8 @@ public struct AddSkill: OperationDefinition {
         "Make a new skill. Give the id, the description and the body, or the full text of its `SKILL.md`."
 
     /// This operation's parameters, as the resolver and schema fusion need
-    /// them: `id` (required), `description`, `body`, `content` and `layer`
-    /// (optional).
+    /// them: `id` (required), `description`, `body`, `content`,
+    /// `enabled` and `layer` (optional).
     public static let parameterMetadata: [ParamMeta] = [
         ParamMeta(
             name: SkillWriteSupport.idKey, type: .string, required: true,
@@ -83,8 +101,14 @@ public struct AddSkill: OperationDefinition {
         SkillWriteSupport.descriptionParameter,
         SkillWriteSupport.bodyParameter,
         SkillWriteSupport.contentParameter,
+        ParamMeta(
+            name: enabledKey, type: .boolean, required: false,
+            description: "Optional. False to make a skill that is off. A new skill is on."),
         SkillWriteSupport.layerParameter,
     ]
+
+    /// The `GeneratedContent` property name for `enabled`.
+    private static let enabledKey = "enabled"
 
     /// The sentence of a successful `add skill`.
     private static let sentence = SkillWriteSupport.Sentence(action: "Added", preposition: "to")
@@ -100,6 +124,7 @@ public struct AddSkill: OperationDefinition {
         description = try content.value(String?.self, forProperty: SkillWriteSupport.descriptionKey)
         body = try content.value(String?.self, forProperty: SkillWriteSupport.bodyKey)
         self.content = try content.value(String?.self, forProperty: SkillWriteSupport.contentKey)
+        enabled = try content.value(Bool?.self, forProperty: Self.enabledKey)
         layer = try content.value(String?.self, forProperty: SkillWriteSupport.layerKey)
     }
 
@@ -110,7 +135,8 @@ public struct AddSkill: OperationDefinition {
             required: [(SkillWriteSupport.idKey, id)],
             optional: [
                 (SkillWriteSupport.descriptionKey, description), (SkillWriteSupport.bodyKey, body),
-                (SkillWriteSupport.contentKey, content), (SkillWriteSupport.layerKey, layer),
+                (SkillWriteSupport.contentKey, content), (Self.enabledKey, enabled),
+                (SkillWriteSupport.layerKey, layer),
             ])
     }
 
@@ -125,7 +151,8 @@ public struct AddSkill: OperationDefinition {
             layerName: layer, absentLayer: .userLayer, context: context, sentence: Self.sentence
         ) { writer, layer in
             try writer.add(
-                name: id, fields: SkillWriteFields(description: description, body: body, content: content),
+                name: id,
+                fields: SkillWriteFields(description: description, body: body, enabled: enabled, content: content),
                 layer: layer)
         }
     }
