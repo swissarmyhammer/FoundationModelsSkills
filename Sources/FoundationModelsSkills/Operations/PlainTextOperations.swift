@@ -7,9 +7,10 @@ import Operations
 /// plain text, not as JSON.
 ///
 /// The `Operations` runtime encodes the output of each operation as JSON.
-/// The output of `search skill`, `list skill`, `use skill`, `add skill`,
-/// `edit skill`, and `remove skill` is one string: the lines of the skills
-/// with the load instruction, the rendered body, the sentence of a write, or
+/// The output of `search skill`, `list skill`, `use skill`, `show skill`,
+/// `add skill`, `edit skill`, and `remove skill` is one string: the lines of
+/// the skills with the load instruction, the rendered body, the fields of a
+/// skill, the sentence of a write, or
 /// a corrective sentence. Thus its JSON is a quoted string with
 /// escapes. The model must read the text as text, thus `SkillsCatalogTool`
 /// gives it the decoded text.
@@ -27,7 +28,7 @@ import Operations
 ///
 /// The markers mirror every operation, not only the plain-text ones, because
 /// the inference of an op depends on the whole set: each operation is
-/// inferable unless it opts out, `{"id": …}` fits `use skill`,
+/// inferable unless it opts out, `{"id": …}` fits `use skill`, `show skill`,
 /// `list resource` and `remove skill`, and `defaultOp` settles the tie only
 /// among the operations that fit. A marker reads no field and does no work, thus the
 /// match never runs an operation and never counts against the retry cap of
@@ -38,6 +39,7 @@ internal struct PlainTextOperations: Sendable {
         SearchSkill.opString,
         ListSkill.opString,
         UseSkill.opString,
+        ShowSkill.opString,
         AddSkill.opString,
         EditSkill.opString,
         RemoveSkill.opString,

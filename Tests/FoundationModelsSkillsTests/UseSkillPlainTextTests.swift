@@ -18,8 +18,8 @@ struct UseSkillPlainTextTests {
     // MARK: - Constants
 
     /// Each op spelling of the `use skill` operation that a model can write:
-    /// the canonical op and its `call`, `invoke`, and `get` aliases.
-    private static let useSkillOps = ["use skill", "skill_call", "skill_invoke", "skill_get"]
+    /// the canonical op and its `call` and `invoke` aliases.
+    private static let useSkillOps = ["use skill", "skill_call", "skill_invoke"]
 
     /// The fixture skill with one named argument and a body of more than
     /// one line, thus JSON would escape its line breaks.

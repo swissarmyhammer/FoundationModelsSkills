@@ -83,6 +83,9 @@ and the `search skill` call. `catalogCharacterLimit` (8,000 characters by
 default) limits the list. See
 [`docs/operations.md`](docs/operations.md).
 
+`show skill` gives the fields and the source text of one skill, also one that is
+off. It does not load the skill.
+
 The model can also write skills. `add skill` makes a new skill from the full
 text of its `SKILL.md`, `edit skill` writes one file of a skill, and
 `remove skill` deletes a skill folder. Each one has the optional `layer`
@@ -116,7 +119,7 @@ tests run it as a subprocess.
 Each `SkillsRegistry` and each `SkillsToolContext` takes a `mode:` of type
 `ToolMode` (from FoundationModelsExtras), with no default:
 
-- `.open`: the tool has all nine operations, and a body runs its
+- `.open`: the tool has all ten operations, and a body runs its
   `` !`command` `` and ` ```! ` shell injection.
 - `.sandboxed`: no operation starts a process. The tool has no `run script`
   operation, and a body keeps each shell injection as text.
@@ -153,7 +156,7 @@ SkillsTool.make(registry: registry, model: SystemLanguageModel.default)
 
 ## Documentation
 
-- [`docs/operations.md`](docs/operations.md) — the nine operations, verb
+- [`docs/operations.md`](docs/operations.md) — the ten operations, verb
   aliases, and the visibility table.
 - [`docs/marketplaces.md`](docs/marketplaces.md) — remote skill marketplaces
   (implemented in FoundationModelsExtras): the sources, the layer order, the

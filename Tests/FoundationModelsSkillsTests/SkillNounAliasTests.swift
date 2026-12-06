@@ -31,6 +31,7 @@ struct SkillNounAliasTests {
         ("search", "search skill"), ("find", "search skill"), ("discover", "search skill"),
         ("list", "list skill"), ("all", "list skill"),
         ("use", "use skill"), ("call", "use skill"), ("invoke", "use skill"),
+        ("show", "show skill"), ("get", "show skill"),
         ("add", "add skill"), ("create", "add skill"), ("new", "add skill"),
         ("edit", "edit skill"), ("update", "edit skill"), ("change", "edit skill"),
         ("remove", "remove skill"), ("delete", "remove skill"), ("rm", "remove skill"), ("del", "remove skill"),

@@ -1,8 +1,17 @@
 ---
+comments:
+- actor: claude-code
+  id: 01m964cy4kceh5vgxhpmx68zb1
+  text: |-
+    ### review — clean
+    - evidence: `swift test`: 943 tests in 78 suites pass. `review working`: 0 findings.
+    - note: `show skill` also shows a skill with `disable-model-invocation: true`, the same as `skill(id:)`. The coordinator accepted this. The root of the layer and the diagnostics come into the answer with ^vbx24mk.
+    - next: none
+  timestamp: 2026-12-06T16:53:36.531509+00:00
 depends_on:
 - 01M95X0E1YTTXEGZYRYD1G16P9
-position_column: todo
-position_ordinal: '8580'
+position_column: done
+position_ordinal: ffbf80
 title: '`show skill` in the `skills` tool'
 ---
 - [ ] `show skill` gives the fields of one skill as `skill(id:)` gives them: `id`, `name`, `description`, `body`, `path`, `layer`, `enabled`, `diagnostics`.

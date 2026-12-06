@@ -1,6 +1,6 @@
 # Operations
 
-The `skills` tool is one fused tool with nine operations. The schema is a
+The `skills` tool is one fused tool with ten operations. The schema is a
 flat union: an `op` discriminator plus every field as an optional. The `id`
 field is a plain string. An invalid input does not throw. The tool returns a
 corrective message that tells the model how to correct the call.
@@ -68,6 +68,7 @@ whole session:
 | `search skill` | `query` (req), `limit?` | Finds the skills for the kind of work that the model will do next. Search by the kind of work, not by the topic of the task. The answer is plain text: one line for each match from `SkillSearchAgent` over the model-visible catalog, in rank order, and the instruction that names the exact `use skill` call. See [The `search skill` and `list skill` answers](#the-search-skill-and-list-skill-answers). |
 | `list skill` | `filter?` | Lists each skill with its description: the model-visible catalog (with an optional filter), in catalog order, with no ranking. The answer is the same plain lines and the same instruction as `search skill`. |
 | `use skill` | `id` (req), `arguments?` | Loads the instructions of a skill for the model to follow: renders the pipeline with `arguments`. The answer is the rendered body as plain text. When the skill has files other than `SKILL.md`, the list of the files and the calls that read them follow the body. An unknown or hidden `id` returns a corrective sentence that names the closest usable ids and the `search skill` call. See [The `use skill` answer](#the-use-skill-answer). |
+| `show skill` | `id` (req) | Gives the fields of one skill as plain text, one line each: `id`, `name`, `description`, `path`, `layer` and `enabled`. The body follows after an empty line. The body is the text of the `SKILL.md`, not rendered, thus no shell command runs. It also shows a skill that is off, and a skill that the model surface hides. An unknown `id` returns the same corrective as `use skill`. `get skill` is the same operation. |
 | `list resource` | `id` (req) | Lists each file of the combined view of the skill except `SKILL.md`. The list stops at 100 rows. |
 | `read resource` | `id` (req), `path` (req), `start?`, `end?` | Returns the winning copy of a file verbatim, in a line window: 500 lines maximum and 1,000,000 content bytes maximum for each call. The tool never renders the file. It streams the file in 64 KiB parts and never loads the full file. `totalLines` is exact. See [development.md](development.md) for the exact byte-budget rules. `path` is relative to the skill directory. The tool also accepts an absolute path in a layer directory of the skill, and the result gives the relative path; each other absolute path is refused. A file that is not UTF-8 text is binary, and a binary file gives its absolute path and its size, not its content: the result has `binary: true`, `absolutePath` (the winning copy) and `byteSize`, and `start`, `end` and `totalLines` are `0`. Give that absolute path to a different tool, or to `read resource` again. A text read gives `binary: false`. |
 | `run script` | `id` (req), `path` (req, in `scripts/`), `arguments?`, `timeout?` | Runs the winning copy of the file directly, in the layer directory that gave the winning copy. The file must have the executable bit and a shebang. Three gates apply: the tool mode, the skill's `allowed-tools: Script(<glob>)` grant, and the host trust posture. The process runs in its own process group. A timeout sends `SIGKILL`. The tool also accepts an absolute path in a layer directory of the skill, and the result gives the relative path; each other absolute path is refused. The tool mode gate applies before the path check. The tool has this operation only in the `.open` tool mode. |
@@ -91,8 +92,8 @@ come from the catalog contract of `FoundationModelsExtras`.
 |---|---|---|
 | `search skill` | `find`, `discover` | — |
 | `list skill`, `skills` | `all` | `listSkills`, `allSkills` |
-| `use skill` | `call`, `invoke`, `get` | — |
-| `skill(id:)` | — | `getSkill`, `showSkill` |
+| `use skill` | `call`, `invoke` | — |
+| `show skill`, `skill(id:)` | `get` | `getSkill`, `showSkill` |
 | `add skill`, `addSkill` | `create`, `new` | `createSkill` |
 | `edit skill`, `updateSkill` | `update`, `change` | `editSkill` |
 | `remove skill`, `removeSkill` | `delete`, `rm`, `del` | `deleteSkill` |
@@ -345,8 +346,8 @@ or update a marketplace: that work belongs to the host. See
 
 ## Verb aliases
 
-`find` and `discover` resolve to `search`. `call`, `invoke`, and `get`
-resolve to `use`. The `run` verb belongs to `run script`, thus `run skill`
+`find` and `discover` resolve to `search`. `call` and `invoke`
+resolve to `use`. `get` resolves to `show`. The `run` verb belongs to `run script`, thus `run skill`
 does not resolve to `use skill`. `create` and `new` resolve to `add`.
 `update` resolves to `edit`. `delete`, `rm`, and `del` resolve to `remove`.
 
@@ -373,7 +374,8 @@ no operation, or that fits several operations and not `use skill`, does not
 run. Its answer tells the model to name the operation, and lists the
 operations that fit the keys and each valid operation.
 
-- `{"id": "kanban"}` fits `use skill`, `list resource` and `remove skill`.
+- `{"id": "kanban"}` fits `use skill`, `show skill`, `list resource` and
+  `remove skill`.
   When the host gives a marketplace list, it also fits `show`, `edit` and
   `remove marketplace`. `defaultOp` settles the tie on `use skill`, thus the
   call loads the skill. In `ToolMode.open` the body of the skill can run its
@@ -407,7 +409,8 @@ as the dispatch.
 `context.visibilityPredicate`. `SkillsTool.make` sets it to
 `isModelVisible` as the default. `SkillsCLI` supplies a different
 predicate: id membership in `registry.commandListing()`. Thus the CLI
-shows the user-facing surface.
+shows the user-facing surface. `show skill` does not read the predicate: it is a
+read of the catalog, as `skill(id:)` of the endpoint.
 
 ## Turn a skill off
 

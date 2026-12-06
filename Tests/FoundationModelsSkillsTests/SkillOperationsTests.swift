@@ -575,14 +575,13 @@ struct SkillOperationsTests {
         #expect(json == (try await Self.renderedCommitBody()))
     }
 
-    @Test func getSkillAliasesToUseSkill() async throws {
+    @Test func getSkillAliasesToShowSkill() async throws {
         let tool = try Self.makeFixtureTool()
-        let arguments = GeneratedContent(
-            properties: ["op": "get skill", "id": "commit", "arguments": ["fix parser"]])
 
-        let json = try await tool.call(arguments: arguments)
+        let shown = try await tool.call(arguments: GeneratedContent(properties: ["op": "show skill", "id": "commit"]))
+        let got = try await tool.call(arguments: GeneratedContent(properties: ["op": "get skill", "id": "commit"]))
 
-        #expect(json == (try await Self.renderedCommitBody()))
+        #expect(got == shown && got.hasPrefix("id: commit\n"))
     }
 
     // MARK: - Resolver: the write operations
@@ -694,12 +693,12 @@ struct SkillOperationsTests {
 
     // MARK: - The fused tool exposes exactly one core Tool with the flat-union schema
 
-    @Test func fusedToolExposesExactlyTheNineCanonicalOps() throws {
+    @Test func fusedToolExposesExactlyTheTenCanonicalOps() throws {
         let tool = try Self.makeFixtureTool()
 
         #expect(
             tool.operations.map(\.opString) == [
-                "search skill", "list skill", "use skill", "list resource", "read resource", "run script",
+                "search skill", "list skill", "use skill", "show skill", "list resource", "read resource", "run script",
                 "add skill", "edit skill", "remove skill",
             ])
         #expect(tool.name == "skills")

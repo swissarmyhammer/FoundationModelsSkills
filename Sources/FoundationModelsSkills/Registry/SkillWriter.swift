@@ -469,11 +469,12 @@ public struct SkillWriter: Sendable {
         return sources.map(layerName(of:)).filter { seen.insert($0).inserted }
     }
 
-    /// The name of a layer of `source` in a corrective message.
+    /// The name of a layer of `source` in a corrective message and in the
+    /// answer of `show skill`.
     ///
     /// - Parameter source: The source of a layer.
     /// - Returns: The name.
-    private static func layerName(of source: DotfolderStack.Source) -> String {
+    static func layerName(of source: DotfolderStack.Source) -> String {
         switch source {
         case .defaults: "defaults"
         case .user: SkillWriteLayer.user.rawValue
