@@ -88,7 +88,8 @@ off. It does not load the skill.
 
 The model can also write skills. `add skill` makes a new skill from the full
 text of its `SKILL.md`, `edit skill` writes one file of a skill, and
-`remove skill` deletes a skill folder. Each one has the optional `layer`
+`remove skill` deletes a skill folder. `enable skill` and `disable skill` turn a
+skill on and off. The first three have the optional `layer`
 option: `user` (the user folder, for all projects) or `project` (the `.skills`
 folder of this project). A call with no `layer` writes `user`. After each
 write the registry reloads, thus `use skill` of a new skill works in the same
@@ -119,7 +120,7 @@ tests run it as a subprocess.
 Each `SkillsRegistry` and each `SkillsToolContext` takes a `mode:` of type
 `ToolMode` (from FoundationModelsExtras), with no default:
 
-- `.open`: the tool has all ten operations, and a body runs its
+- `.open`: the tool has all twelve operations, and a body runs its
   `` !`command` `` and ` ```! ` shell injection.
 - `.sandboxed`: no operation starts a process. The tool has no `run script`
   operation, and a body keeps each shell injection as text.
@@ -156,7 +157,7 @@ SkillsTool.make(registry: registry, model: SystemLanguageModel.default)
 
 ## Documentation
 
-- [`docs/operations.md`](docs/operations.md) — the ten operations, verb
+- [`docs/operations.md`](docs/operations.md) — the twelve operations, verb
   aliases, and the visibility table.
 - [`docs/marketplaces.md`](docs/marketplaces.md) — remote skill marketplaces
   (implemented in FoundationModelsExtras): the sources, the layer order, the

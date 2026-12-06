@@ -1,6 +1,6 @@
 # Operations
 
-The `skills` tool is one fused tool with ten operations. The schema is a
+The `skills` tool is one fused tool with twelve operations. The schema is a
 flat union: an `op` discriminator plus every field as an optional. The `id`
 field is a plain string. An invalid input does not throw. The tool returns a
 corrective message that tells the model how to correct the call.
@@ -75,6 +75,8 @@ whole session:
 | `add skill` | `id` (req), `content` (req, the full `SKILL.md`), `layer?` | Makes the folder `<id>/` and its `SKILL.md` in one writable layer. The layer must not hold the folder yet. The `SKILL.md` must load with no warning and no skip. The answer is one plain-text sentence that names the skill, the layer and the path of the file. After the write, `use skill` of the new id gives its body in the same session. See [Write a skill](#write-a-skill). |
 | `edit skill` | `id` (req), `path?` (default `SKILL.md`), `content` (req), `layer?` | Writes one file of the skill folder of one writable layer. The layer must hold the folder. `path` uses the path rules of `read resource`, but it must be relative. A write of `SKILL.md` must load with no warning and no skip. The answer is one plain-text sentence that names the skill, the layer and the path of the file. |
 | `remove skill` | `id` (req), `layer?` | Deletes the folder of the skill, with all its files, from one writable layer. A copy in another layer stays. The answer is one plain-text sentence that names the skill, the layer and the path of the folder. |
+| `enable skill` | `id` (req) | Turns a skill on: writes `enabled: true` into its `SKILL.md`, in the writable layer of the highest precedence that holds the skill. The answer is one plain-text sentence that names the skill, the layer and the path of the file. |
+| `disable skill` | `id` (req) | Turns a skill off: writes `enabled: false`, with the same rules as `enable skill`. The files stay, and no model surface shows the skill. |
 | `add marketplace` | `url` (req), `ref?`, `sha?`, `path?`, `alias?`, `skills?`, `autoUpdate?` | Adds a skill marketplace to the end of the list. The answer is one plain-text sentence that names the id and the URL. See [Change the marketplace list](#change-the-marketplace-list). |
 | `edit marketplace` | `id` (req), `url?`, `ref?`, `sha?`, `path?`, `alias?`, `skills?`, `allSkills?`, `autoUpdate?` | Changes the fields that the call gives, and keeps the marketplace in its place in the list. An empty text clears `ref`, `sha`, `path` or `alias`. `allSkills: true` takes all the skills again. `update marketplace` is the same operation. |
 | `remove marketplace` | `id` (req) | Removes one marketplace from the list. |
@@ -97,6 +99,7 @@ come from the catalog contract of `FoundationModelsExtras`.
 | `add skill`, `addSkill` | `create`, `new` | `createSkill` |
 | `edit skill`, `updateSkill` | `update`, `change` | `editSkill` |
 | `remove skill`, `removeSkill` | `delete`, `rm`, `del` | `deleteSkill` |
+| `enable skill`, `disable skill`; `enabled` in `updateSkill` | — | — |
 | `changes(after:)` | — | `skillChanges`, `skillsChanges`; `since` for `after` |
 
 The parameters have the same other names on the two sides: `name`,
@@ -145,9 +148,9 @@ from that one file, and never from the layer that gives the script.
 
 ## Write a skill
 
-`add skill`, `edit skill` and `remove skill` write through `SkillWriter`.
-Each one has the optional string parameter `layer`, with the values `user`
-and `project`. The guide text of `layer` is:
+`add skill`, `edit skill`, `remove skill`, `enable skill` and `disable skill`
+write through `SkillWriter`. The first three have the optional string parameter
+`layer`, with the values `user` and `project`. The guide text of `layer` is:
 
 ```text
 Optional. Where to write: user (the user folder, for all projects) or project (the .skills folder of this project). Leave it out for user.
@@ -165,6 +168,11 @@ The `agents` tool uses the same words, with `.agents` in place of `.skills`.
 - The `defaults` and `marketplace` layers are read-only. To change a skill
   that only a read-only layer holds, use `add skill` with the same id in a
   writable layer. The new copy overrides it.
+- `enable skill`, `disable skill` and `enabled` of `updateSkill` replace also an
+  `enabled` value that is not a bool. A write of only `enabled` does not check
+  the other parts of the file, thus a skill that loads with a warning can be
+  turned off and on again. A skill that only a read-only layer holds gives a
+  corrective in the tool and `SKILL_READ_ONLY` in the endpoint.
 - Each refused write changes no file and gives a corrective sentence.
 - After each write, the registry reloads one time. Thus one write gives one
   catalog-change notice when the listed catalog changes, and one change event
@@ -172,6 +180,7 @@ The `agents` tool uses the same words, with `.agents` in place of `.skills`.
 - A client of the `skills` GraphQL endpoint writes through the same
   `SkillWriter` with `addSkill`, `updateSkill` and `removeSkill`. Each one
   takes the fields of a skill, not the full file: `description` and `body`.
+  `updateSkill` takes also `enabled`, and all its changes are one write.
   `updateSkill` keeps each other key of the frontmatter.
 - Each mutation of the endpoint refuses a client with the trust `external`
   with `EXTERNAL_CLIENT_READ_ONLY`, the marketplace mutations included. A

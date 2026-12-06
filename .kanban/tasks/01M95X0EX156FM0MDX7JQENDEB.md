@@ -1,8 +1,17 @@
 ---
+comments:
+- actor: claude-code
+  id: 01m964gmfh02faqvpfgawsx4de
+  text: |-
+    ### review — clean
+    - evidence: `swift test`: 958 tests in 79 suites pass. `review working`: 0 findings.
+    - note: a write of only `enabled` does not check the other parts of the file. Thus a skill that loads with a warning can go off and on again.
+    - next: none
+  timestamp: 2026-12-06T16:55:37.713371+00:00
 depends_on:
 - 01M95X0E1YTTXEGZYRYD1G16P9
-position_column: todo
-position_ordinal: '8680'
+position_column: done
+position_ordinal: ffc080
 title: Enable and disable a skill
 ---
 - [ ] `enable skill` and `disable skill` in the tool, with `id`.

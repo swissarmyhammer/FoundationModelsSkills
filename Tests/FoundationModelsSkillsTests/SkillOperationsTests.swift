@@ -693,13 +693,13 @@ struct SkillOperationsTests {
 
     // MARK: - The fused tool exposes exactly one core Tool with the flat-union schema
 
-    @Test func fusedToolExposesExactlyTheTenCanonicalOps() throws {
+    @Test func fusedToolExposesExactlyTheTwelveCanonicalOps() throws {
         let tool = try Self.makeFixtureTool()
 
         #expect(
             tool.operations.map(\.opString) == [
                 "search skill", "list skill", "use skill", "show skill", "list resource", "read resource", "run script",
-                "add skill", "edit skill", "remove skill",
+                "add skill", "edit skill", "remove skill", "enable skill", "disable skill",
             ])
         #expect(tool.name == "skills")
     }

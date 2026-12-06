@@ -1,7 +1,7 @@
 import Operations
 
 /// The outcome of a write operation of the `skills` tool (`add skill`,
-/// `edit skill`, `remove skill`): one plain-text sentence that names the
+/// `edit skill`, `remove skill`, `enable skill`, `disable skill`): one plain-text sentence that names the
 /// skill, the layer and the path, or a corrective message.
 ///
 /// Both cases encode as one JSON string, and `SkillsCatalogTool` gives the

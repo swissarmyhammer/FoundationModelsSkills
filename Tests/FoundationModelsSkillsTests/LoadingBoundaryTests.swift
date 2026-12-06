@@ -59,7 +59,8 @@ struct LoadingBoundaryTests {
     /// folder, and the writer checks a new `SKILL.md` with the split of
     /// Extras before the file exists, thus no stack can read it yet. Its
     /// `update` splits the current `SKILL.md`, which it reads through a
-    /// `DotfolderStack`, to change only the description or the body.
+    /// `DotfolderStack`, to change only the description, the body or
+    /// the `enabled` key.
     private static let skillWriterFile = "\(sourcesPath)/Registry/SkillWriter.swift"
 
     /// The re-export file, whose comment tells a host which names of Extras

@@ -259,6 +259,8 @@ struct SkillsGraphAPI: API {
                     InputField("description", at: \.description)
                         .description("The new description. Omit it for no change.")
                     InputField("body", at: \.body).description("The new Markdown body. Omit it for no change.")
+                    InputField("enabled", at: \.enabled)
+                        .description("False to turn the skill off, true to turn it on. Omit it for no change.")
                     InputField("layer", at: \.layer)
                         .description(
                             "The layer to write, which must hold the skill. "
@@ -371,9 +373,9 @@ struct SkillsGraphAPI: API {
                     Argument("input", at: \.input).description("The skill and its changes.")
                 }
                 .description(
-                    "Writes a new description or body into the SKILL.md of a skill. Gives the skill that wins for "
-                        + "the id, or NOT_FOUND, SKILL_READ_ONLY or INVALID_SKILL. An external client gets "
-                        + "EXTERNAL_CLIENT_READ_ONLY.")
+                    "Writes a new description, body or enabled key into the SKILL.md of a skill. "
+                        + "Gives the skill that wins for the id, or NOT_FOUND, SKILL_READ_ONLY or INVALID_SKILL. "
+                        + "An external client gets EXTERNAL_CLIENT_READ_ONLY.")
                 Field("removeSkill", at: SkillsGraphResolver.removeSkill) {
                     Argument("input", at: \.input).description("The skill to delete.")
                 }

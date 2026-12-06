@@ -216,19 +216,45 @@ public struct SkillWriter: Sendable {
     public func update(
         name: String, description: String?, body: String?, layer: SkillWriteLayer = .default
     ) throws -> SkillWriteOutcome {
+        try update(name: name, description: description, body: body, enabled: nil, layer: layer)
+    }
+
+    /// Writes a new description, a new body, a new `enabled` value, or more
+    /// than one of them, into the `SKILL.md` of the skill `name` in `layer`.
+    ///
+    /// All the changes are one write and one reload. The new file must be
+    /// valid, the same as for `edit`, with one exception: a write of only the
+    /// `enabled` value does not check the other parts of the file. Thus a
+    /// skill that loads with a warning can be turned off and on again.
+    ///
+    /// - Parameters:
+    ///   - name: The name of the skill.
+    ///   - description: The new description, or `nil` for no change.
+    ///   - body: The new body, or `nil` for no change.
+    ///   - enabled: Whether the skill is on, or `nil` for no change. It
+    ///     replaces each current value, also one that is not a bool.
+    ///   - layer: The layer to write. The default is ``SkillWriteLayer/default``.
+    /// - Returns: The file that the write changed, or a corrective message.
+    /// - Throws: Whatever the YAML emitter or the file system throws.
+    public func update(
+        name: String, description: String?, body: String?, enabled: Bool?, layer: SkillWriteLayer = .default
+    ) throws -> SkillWriteOutcome {
         try write(name: name, layer: layer) { target in
             let relativePath = "\(name)/\(Self.skillFileName)"
             guard target.holdsFolder, let current = DotfolderStack(layers: [target.layer]).content(relativePath) else {
                 return .corrective(missingFolderMessage(target, for: .edit))
             }
             let split = FrontmatterDocument.split(text: current)
-            guard let text = try SkillFileText.changed(split, description: description, body: body) else {
+            guard
+                let text = try SkillFileText.changed(split, description: description, body: body, enabled: enabled)
+            else {
                 return .corrective(
-                    "The frontmatter of the `\(Self.skillFileName)` of `\(name)` is not a YAML mapping, thus its "
-                        + "description cannot change. Write the whole file with `edit`.")
+                    "The frontmatter of the `\(Self.skillFileName)` of `\(name)` is not a YAML mapping, thus no "
+                        + "key of it can change. Write the whole file with `edit`.")
             }
             let fileURL = target.folder.appendingPathComponent(Self.skillFileName)
-            if let message = Self.invalidSkillFileMessage(text, at: fileURL, of: target) {
+            let changesContent = description != nil || body != nil
+            if changesContent, let message = Self.invalidSkillFileMessage(text, at: fileURL, of: target) {
                 return .corrective(message)
             }
             try text.write(to: fileURL, atomically: true, encoding: .utf8)

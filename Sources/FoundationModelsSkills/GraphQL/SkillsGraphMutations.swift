@@ -70,6 +70,9 @@ struct UpdateSkillInput: Codable, Sendable {
     /// The new Markdown body, or `nil` for no change.
     let body: String?
 
+    /// Whether the skill is on, or `nil` for no change.
+    let enabled: Bool?
+
     /// The layer to write, or `nil` for the writable layer of the highest
     /// precedence that holds the skill.
     let layer: SkillsGraphLayer?
@@ -177,7 +180,8 @@ extension SkillsGraphResolver {
     }
 
     /// Resolves `Mutation.updateSkill`: writes a new description, a new
-    /// body, or the two, into the `SKILL.md` of a skill.
+    /// body, a new `enabled` value, or more than one of them, into the
+    /// `SKILL.md` of a skill, in one write.
     ///
     /// - Parameter arguments: The skill and the changes.
     /// - Returns: The skill that the registry gives for the id after the
@@ -194,12 +198,12 @@ extension SkillsGraphResolver {
         let input = arguments.input
         let id = input.id.text
         let layer = try writableLayer(holding: id, requested: input.layer)
-        guard input.description != nil || input.body != nil else {
+        guard input.description != nil || input.body != nil || input.enabled != nil else {
             return skill(id: id)
         }
         try Self.check(
             try SkillWriter(registry: registry).update(
-                name: id, description: input.description, body: input.body, layer: layer))
+                name: id, description: input.description, body: input.body, enabled: input.enabled, layer: layer))
         return skill(id: id)
     }
 

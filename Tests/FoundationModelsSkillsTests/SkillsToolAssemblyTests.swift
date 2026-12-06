@@ -313,7 +313,7 @@ struct SkillsToolAssemblyTests {
     /// lists them. The marketplace does not change the model surface.
     private static let expectedOperationNames = [
         "search skill", "list skill", "use skill", "show skill", "list resource", "read resource", "run script",
-        "add skill", "edit skill", "remove skill",
+        "add skill", "edit skill", "remove skill", "enable skill", "disable skill",
     ]
 
     /// The parameter names of each operation of the fused tool, keyed by the
@@ -329,6 +329,8 @@ struct SkillsToolAssemblyTests {
         "add skill": ["id", "content", "layer"],
         "edit skill": ["id", "path", "content", "layer"],
         "remove skill": ["id", "layer"],
+        "enable skill": ["id"],
+        "disable skill": ["id"],
     ]
 
     @Test func theMarketplaceSourceTextLeavesTheOperationNamesAndParametersAlone() async throws {

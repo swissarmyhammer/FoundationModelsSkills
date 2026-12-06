@@ -433,6 +433,8 @@ private struct SandboxFixture {
                 "op": "edit skill", "id": addedID, "content": skillMarkdown(id: addedID, marker: "edited"),
             ]),
             GeneratedContent(properties: ["op": "use skill", "id": addedID]),
+            GeneratedContent(properties: ["op": "disable skill", "id": addedID]),
+            GeneratedContent(properties: ["op": "enable skill", "id": addedID]),
             GeneratedContent(properties: ["op": "remove skill", "id": addedID]),
         ]
     }

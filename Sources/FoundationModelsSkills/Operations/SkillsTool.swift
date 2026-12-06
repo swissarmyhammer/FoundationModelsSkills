@@ -3,8 +3,9 @@ import FoundationModelsExtras
 import Operations
 
 /// Builds the fused `skills` tool: `SearchSkill`, `ListSkill`, `UseSkill`,
-/// `ShowSkill`, the three resource operations, and the three write operations
-/// (`AddSkill`, `EditSkill`, `RemoveSkill`) presented to a model (or the CLI)
+/// `ShowSkill`, the three resource operations, and the five write operations
+/// (`AddSkill`, `EditSkill`, `RemoveSkill`, `EnableSkill`, `DisableSkill`)
+/// presented to a model (or the CLI)
 /// as one `SkillsCatalogTool` over one `OperationTool`.
 ///
 /// The forgiving op/parameter resolution and the return-don't-throw retry
@@ -30,10 +31,10 @@ public enum SkillsTool {
     /// The operations dispatch through `AnyOperation` against the shared
     /// `context`, in the order `search` / `list` / `use` / `show` / `list resource` /
     /// `read resource` / `run script` / `add skill` / `edit skill` / `remove
-    /// skill` -- the order the fused schema's `op` enum and any
+    /// skill` / `enable skill` / `disable skill` -- the order the fused schema's `op` enum and any
     /// unknown-operation corrective list them in.
     ///
-    /// `context.mode` picks the set. In `ToolMode.open` the tool has all ten
+    /// `context.mode` picks the set. In `ToolMode.open` the tool has all twelve
     /// operations. In `ToolMode.sandboxed` it has no `run script`: the App
     /// Sandbox does not let a script of a skill run, thus the schema, the
     /// unknown-operation corrective and the description do not name it.
@@ -86,7 +87,7 @@ public enum SkillsTool {
     /// - Parameters:
     ///   - mode: The mode of the tools of the host.
     ///   - withMarketplaces: Whether the host keeps a marketplace list.
-    /// - Returns: All ten skill operations in `ToolMode.open`; each one but
+    /// - Returns: All twelve skill operations in `ToolMode.open`; each one but
     ///   `RunScript` in `ToolMode.sandboxed`. With a marketplace list, also
     ///   the six marketplace operations.
     private static func operations(
@@ -111,6 +112,8 @@ public enum SkillsTool {
             AnyOperation(AddSkill.self),
             AnyOperation(EditSkill.self),
             AnyOperation(RemoveSkill.self),
+            AnyOperation(EnableSkill.self),
+            AnyOperation(DisableSkill.self),
         ] + marketplaceOperations
     }
 
@@ -122,8 +125,9 @@ public enum SkillsTool {
     /// inferred call can run an operation that writes: `{"id": …, "layer":
     /// …}` fits only `remove skill`, and it runs `remove skill`. A model
     /// sends `{"id": "kanban"}` with no `op` to load a skill, and those keys
-    /// fit `use skill`, `show skill`, `list resource`, `remove skill`, and the marketplace
-    /// operations that take an `id`. `defaultOp` settles that tie on
+    /// fit `use skill`, `show skill`, `list resource`, `remove skill`,
+    /// `enable skill`, `disable skill`, and the marketplace operations that
+    /// take an `id`. `defaultOp` settles that tie on
     /// `use skill`.
     ///
     /// The names and the aliases come from `NounAliasTable.skill`, the table

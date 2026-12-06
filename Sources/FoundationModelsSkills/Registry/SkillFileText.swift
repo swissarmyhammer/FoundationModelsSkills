@@ -1,7 +1,8 @@
+import FoundationModelsExtras
 import Yams
 
 /// Makes and changes the text of a `SKILL.md` from its parts: the
-/// description and the body.
+/// description, the body and the `enabled` key.
 ///
 /// The `skills` GraphQL endpoint (D190) edits a skill by its fields, not by
 /// the full text of the file. This type turns the fields into the full text,
@@ -35,9 +36,10 @@ enum SkillFileText {
     }
 
     /// The text of an existing `SKILL.md` with a new description, a new
-    /// body, or the two.
+    /// body, a new `enabled` value, or more than one of them.
     ///
-    /// A description change writes the frontmatter again from its YAML node,
+    /// A change of the description or of the `enabled` key writes the
+    /// frontmatter again from its YAML node,
     /// thus the other keys stay, in their order. A body change keeps the
     /// frontmatter text as it is.
     ///
@@ -46,18 +48,25 @@ enum SkillFileText {
     ///     as `SkillWriter` splits them.
     ///   - description: The new description, or `nil` for no change.
     ///   - body: The new body, or `nil` for no change.
+    ///   - enabled: The new `enabled` value, or `nil` for no change. It
+    ///     replaces each current value, also one that is not a bool.
     /// - Returns: The full new text, or `nil` when the frontmatter is not a
-    ///   YAML mapping, thus the description cannot change.
+    ///   YAML mapping, thus no key of it can change.
     /// - Throws: An error of the YAML emitter.
     static func changed(
-        _ current: (frontmatter: String?, body: String), description: String?, body: String?
+        _ current: (frontmatter: String?, body: String), description: String?, body: String?, enabled: Bool?
     ) throws -> String? {
         var frontmatter = current.frontmatter ?? ""
-        if let description {
+        if description != nil || enabled != nil {
             guard case .mapping(var mapping)? = try? Yams.compose(yaml: frontmatter) ?? .mapping([:]) else {
                 return nil
             }
-            mapping[descriptionKey] = quoted(description)
+            if let description {
+                mapping[descriptionKey] = quoted(description)
+            }
+            if let enabled {
+                mapping[FrontmatterEnablement.key] = Node(String(enabled), Tag(.bool), .plain)
+            }
             frontmatter = try Yams.serialize(node: .mapping(mapping))
         }
         return joined(frontmatter: frontmatter, body: body ?? current.body)
