@@ -183,6 +183,69 @@ struct SkillWriteOperationsTests {
         #expect(!fixture.fileExists(Self.referencePath, in: .user))
     }
 
+    // MARK: - The separate fields
+
+    @Test func addSkillWithADescriptionAndABodyWritesTheSkillFile() async throws {
+        let fixture = try WriteFixture()
+        defer { fixture.remove() }
+
+        _ = try await fixture.call(
+            Self.payload(op: "add skill", fields: [("description", "Reads: a file."), ("body", Self.body)], layer: nil))
+
+        let skill = try #require(fixture.registry.skillContents()[Self.skillName])
+        #expect(skill.frontmatter.description == "Reads: a file.")
+        #expect(skill.body.contains(Self.body))
+    }
+
+    @Test func editSkillWithADescriptionKeepsTheBody() async throws {
+        let fixture = try WriteFixture()
+        defer { fixture.remove() }
+        _ = try await fixture.call(Self.addArguments())
+
+        _ = try await fixture.call(
+            Self.payload(op: "edit skill", fields: [("description", "A new text.")], layer: nil))
+
+        let skill = try #require(fixture.registry.skillContents()[Self.skillName])
+        #expect(skill.frontmatter.description == "A new text.")
+        #expect(skill.body.contains(Self.body))
+    }
+
+    /// A call that mixes `content` and a separate field, gives a `path` with
+    /// no `content`, or gives no field, writes nothing.
+    @Test(arguments: [
+        [("content", "Text."), ("body", "Text.")], [("path", "notes.md"), ("body", "Text.")], [("path", "notes.md")], [],
+    ])
+    func editSkillWithFieldsThatDoNotAgreeWritesNothing(fields: [(String, String)]) async throws {
+        let fixture = try WriteFixture()
+        defer { fixture.remove() }
+        _ = try await fixture.call(Self.addArguments())
+
+        let answer = try await fixture.call(Self.payload(op: "edit skill", fields: fields, layer: nil))
+
+        #expect(!answer.hasPrefix("Edited") && answer.contains("`content`"))
+        #expect(try fixture.text(of: Self.skillFileName, in: .user) == Self.markdown())
+        #expect(!fixture.fileExists("notes.md", in: .user))
+    }
+
+    @Test func addSkillWithNoDescriptionAndNoContentWritesNothing() async throws {
+        let fixture = try WriteFixture()
+        defer { fixture.remove() }
+
+        let answer = try await fixture.call(Self.payload(op: "add skill", fields: [("body", "Text.")], layer: nil))
+
+        #expect(answer.hasPrefix("A new skill needs a description."))
+        #expect(fixture.allFiles().isEmpty)
+    }
+
+    @Test func everywhereIsTheUserLayer() async throws {
+        let fixture = try WriteFixture()
+        defer { fixture.remove() }
+
+        _ = try await fixture.call(Self.addArguments(layer: "everywhere"))
+
+        #expect(fixture.fileExists(Self.skillFileName, in: .user))
+    }
+
     // MARK: - remove skill
 
     @Test func removeSkillWithNoLayerDeletesTheFolderOfTheUserLayer() async throws {

@@ -1,9 +1,18 @@
 ---
+comments:
+- actor: claude-code
+  id: 01m9657tjfky92fx5cne3rprb2
+  text: |-
+    ### review — clean
+    - evidence: `swift test`: 988 tests in 80 suites pass. `review working`: 1 finding (an empty `updateSkill` is not the same as an empty `edit skill`), now in the docs and with a test.
+    - note: `content` is now optional. Thus a tool call with no `op` and only `id` and `layer` fits add, edit and remove. It runs nothing and asks for the `op`. Before, it ran `remove skill`. The coordinator accepted this.
+    - next: none
+  timestamp: 2026-12-06T17:08:17.615113+00:00
 depends_on:
 - 01M95X0EX156FM0MDX7JQENDEB
 - 01M95X0FNX4NA49J6BKJXVYEFW
-position_column: todo
-position_ordinal: '8980'
+position_column: done
+position_ordinal: ffc380
 title: Field parity of the skill writes
 ---
 - [ ] `add skill` and `edit skill` accept `description` and `body`, as `addSkill` and `updateSkill` do.

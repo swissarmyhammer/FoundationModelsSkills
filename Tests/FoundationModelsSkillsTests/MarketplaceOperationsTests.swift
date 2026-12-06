@@ -194,9 +194,9 @@ struct MarketplaceOperationsTests {
         #expect(try await fixture.ids() == [Self.acmeID, Self.toolsID])
     }
 
-    /// A call with no `op` whose keys fit only `remove skill` removes the
-    /// skill.
-    @Test func anIDAndALayerWithNoOpRemoveTheSkill() async throws {
+    /// A call with no `op` and the keys `id` and `layer` fits `add skill`,
+    /// `edit skill` and `remove skill`, thus it runs none of them.
+    @Test func anIDAndALayerWithNoOpKeepTheSkill() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
         let skillFile = fixture.root.appending(path: "\(Self.skillID)/SKILL.md")
@@ -206,7 +206,7 @@ struct MarketplaceOperationsTests {
 
         _ = try await fixture.call(["id": Self.skillID, "layer": "project"])
 
-        #expect(!FileManager.default.fileExists(atPath: skillFile.path))
+        #expect(FileManager.default.fileExists(atPath: skillFile.path))
     }
 
     // MARK: - A host with no marketplace list

@@ -124,11 +124,11 @@ public enum SkillsTool {
     /// The resolver infers a missing `op` from the keys of the payload
     /// (^vm78pnz). Each operation is inferable unless it opts out with
     /// `isInferable: false`, and no operation of this tool opts out. Thus an
-    /// inferred call can run an operation that writes: `{"id": …, "layer":
-    /// …}` fits only `remove skill`, and it runs `remove skill`. A model
+    /// inferred call can run an operation that writes: `{"id": …, "path": …,
+    /// "content": …}` fits only `edit skill`, and it runs `edit skill`. A model
     /// sends `{"id": "kanban"}` with no `op` to load a skill, and those keys
-    /// fit `use skill`, `show skill`, `list resource`, `remove skill`,
-    /// `enable skill`, `disable skill`, and the marketplace operations that
+    /// fit `use skill`, `show skill`, `list resource`, `add skill`,
+    /// `edit skill`, `remove skill`, `enable skill`, `disable skill`, and the marketplace operations that
     /// take an `id`. `defaultOp` settles that tie on
     /// `use skill`.
     ///

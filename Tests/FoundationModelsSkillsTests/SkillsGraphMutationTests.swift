@@ -477,6 +477,100 @@ struct SkillsGraphMutationTests {
         #expect(event["added"] as? [String] == [Self.newSkillID])
     }
 
+    // MARK: - The full text of a file
+
+    /// The full text of a valid skill file of `id`, as a GraphQL string.
+    ///
+    /// - Parameter id: The id of the skill.
+    /// - Returns: The text, with `\\n` for each newline.
+    private static func contentLiteral(id: String) -> String {
+        "---\\nname: \(id)\\ndescription: Full text.\\n---\\n\(newBody)\\n"
+    }
+
+    /// `addSkill` with `content` writes that text as the skill file.
+    @Test func addSkillWithContentWritesTheFullText() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let content = Self.contentLiteral(id: Self.newSkillID)
+
+        _ = try await fixture.run(
+            "mutation { addSkill(input: { id: \"\(Self.newSkillID)\", content: \"\(content)\" }) { id } }")
+
+        let text = try fixture.skillFileText(Self.newSkillID, in: .user)
+        #expect(text == content.replacingOccurrences(of: "\\n", with: "\n"))
+    }
+
+    /// `updateSkill` with `content` replaces the whole skill file.
+    @Test func updateSkillWithContentWritesTheFullText() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let content = Self.contentLiteral(id: Self.userSkillID)
+
+        _ = try await fixture.run(
+            "mutation { updateSkill(input: { id: \"\(Self.userSkillID)\", content: \"\(content)\" }) { id } }")
+
+        #expect(!(try fixture.skillFileText(Self.userSkillID, in: .user)).contains(Self.keptFrontmatterLine))
+    }
+
+    /// `updateSkill` with `path` writes another file of the skill folder.
+    @Test func updateSkillWithAPathWritesThatFile() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+
+        _ = try await fixture.run(
+            "mutation { updateSkill(input: { id: \"\(Self.userSkillID)\", path: \"references/a.md\", "
+                + "content: \"Notes.\" }) { id } }")
+
+        let file = fixture.directories[1].appendingPathComponent("\(Self.userSkillID)/references/a.md")
+        #expect(try String(contentsOf: file, encoding: .utf8) == "Notes.")
+    }
+
+    /// `updateSkill` with no field to change writes nothing and gives the
+    /// skill.
+    @Test func updateSkillWithNoFieldGivesTheSkillAsItIs() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let before = try fixture.skillFileText(Self.userSkillID, in: .user)
+
+        let reply = try await fixture.run("mutation { updateSkill(input: { id: \"\(Self.userSkillID)\" }) { id } }")
+
+        #expect((reply.data?["updateSkill"] as? [String: Any])?["id"] as? String == Self.userSkillID)
+        #expect(try fixture.skillFileText(Self.userSkillID, in: .user) == before)
+    }
+
+    /// Fields that do not agree, and a path that leaves the skill folder,
+    /// give `INVALID_SKILL` and write nothing.
+    @Test(arguments: [
+        "content: \"Text.\", body: \"Text.\"", "content: \"Text.\", enabled: false",
+        "path: \"a.md\", body: \"Text.\"", "path: \"a.md\"", "path: \"../a.md\", content: \"Text.\"",
+    ])
+    func updateSkillWithBadFieldsGivesInvalidSkill(fields: String) async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let before = try fixture.skillFileText(Self.userSkillID, in: .user)
+
+        let reply = try await fixture.run(
+            "mutation { updateSkill(input: { id: \"\(Self.userSkillID)\", \(fields) }) { id } }")
+
+        #expect(reply.codes == ["INVALID_SKILL"])
+        #expect(try fixture.skillFileText(Self.userSkillID, in: .user) == before)
+        #expect(!FileManager.default.fileExists(atPath: fixture.directories[1].appendingPathComponent("a.md").path))
+    }
+
+    /// `addSkill` with no description and no content, or with the two, gives
+    /// `INVALID_SKILL`.
+    @Test(arguments: ["body: \"Text.\"", "description: \"Text.\", content: \"Text.\""])
+    func addSkillWithBadFieldsGivesInvalidSkill(fields: String) async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+
+        let reply = try await fixture.run(
+            "mutation { addSkill(input: { id: \"\(Self.newSkillID)\", \(fields) }) { id } }")
+
+        #expect(reply.codes == ["INVALID_SKILL"])
+        #expect(!fixture.skillFileExists(Self.newSkillID, in: .user))
+    }
+
     // MARK: - Fixtures
 
     /// The `addSkill` document for `id`, with the shared description and

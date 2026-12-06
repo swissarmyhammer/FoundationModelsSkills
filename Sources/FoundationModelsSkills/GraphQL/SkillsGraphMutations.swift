@@ -19,11 +19,16 @@ struct AddSkillInput: Codable, Sendable {
     /// The id of the new skill: the name of its folder.
     let id: ToolkitID
 
-    /// The description of the new skill.
-    let description: String
+    /// The description of the new skill, or `nil` when the input gives
+    /// ``content``.
+    let description: String?
 
     /// The Markdown body of the new skill, or `nil` for an empty body.
     let body: String?
+
+    /// The full text of the `SKILL.md`, in place of the separate fields, or
+    /// `nil`.
+    let content: String?
 
     /// The layer to write, or `nil` for the user layer.
     let layer: SkillsGraphLayerName?
@@ -43,6 +48,14 @@ struct UpdateSkillInput: Codable, Sendable {
 
     /// Whether the skill is on, or `nil` for no change.
     let enabled: Bool?
+
+    /// The full new text of one file, in place of the separate fields, or
+    /// `nil`.
+    let content: String?
+
+    /// The path of the file that ``content`` goes to, relative to the skill
+    /// folder, or `nil` for `SKILL.md`.
+    let path: String?
 
     /// The layer to write, or `nil` for the writable layer of the highest
     /// precedence that holds the skill.
@@ -152,14 +165,16 @@ extension SkillsGraphResolver {
         if writer.holders(of: id).contains(layer.source) {
             throw SkillsGraphError.skillExists(id: id, layer: layer)
         }
-        let text = try SkillFileText.make(name: id, description: input.description, body: input.body ?? "")
-        try Self.check(try writer.add(name: id, skillMarkdown: text, layer: layer))
+        let fields = SkillWriteFields(description: input.description, body: input.body, content: input.content)
+        try Self.check(try writer.add(name: id, fields: fields, layer: layer))
         return skill(id: id)
     }
 
     /// Resolves `Mutation.updateSkill`: writes a new description, a new
     /// body, a new `enabled` value, or more than one of them, into the
-    /// `SKILL.md` of a skill, in one write.
+    /// `SKILL.md` of a skill, in one write. With `content`, it writes the full
+    /// text of the `SKILL.md` or of the file of `path`. An input with no field to
+    /// change writes nothing and gives the skill as it is.
     ///
     /// - Parameter arguments: The skill and the changes.
     /// - Returns: The skill that the registry gives for the id after the
@@ -176,12 +191,13 @@ extension SkillsGraphResolver {
         let input = arguments.input
         let id = input.id.text
         let layer = try writableLayer(holding: id, requested: input.layer)
-        guard input.description != nil || input.body != nil || input.enabled != nil else {
+        let fields = SkillWriteFields(
+            description: input.description, body: input.body, enabled: input.enabled, content: input.content,
+            path: input.path)
+        guard !fields.isEmpty else {
             return skill(id: id)
         }
-        try Self.check(
-            try SkillWriter(registry: registry).update(
-                name: id, description: input.description, body: input.body, enabled: input.enabled, layer: layer))
+        try Self.check(try SkillWriter(registry: registry).edit(name: id, fields: fields, layer: layer))
         return skill(id: id)
     }
 

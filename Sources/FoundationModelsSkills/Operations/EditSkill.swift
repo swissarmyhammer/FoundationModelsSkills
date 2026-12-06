@@ -4,7 +4,9 @@ import Operations
 /// Writes one file of a skill in the user layer or the project layer:
 /// `SKILL.md`, or another file of the skill folder.
 ///
-/// The write goes to `SkillWriter.edit(name:path:content:layer:)`. The skill
+/// A call gives `description`, `body` or the two, which change only these
+/// parts of the `SKILL.md`, or `content`: the full new text of one file. The
+/// write goes to `SkillWriter.edit(name:fields:layer:)`. The skill
 /// folder must be in the layer, and the path uses the rules of
 /// `ReadResource`. A write of `SKILL.md` must be a valid skill file. The
 /// writer then reloads the registry. A refused write changes no file and
@@ -24,8 +26,17 @@ public struct EditSkill: OperationDefinition {
     /// `SKILL.md`.
     public var path: String?
 
-    /// The full new text of the file.
-    public var content: String
+    /// The description of the skill, or `nil` when the call gives
+    /// `content` or no change.
+    public var description: String?
+
+    /// The Markdown body of the skill, or `nil` when the call gives
+    /// `content` or no change.
+    public var body: String?
+
+    /// The full new text of the file, or `nil` when the call gives the
+    /// separate fields.
+    public var content: String?
 
     /// The layer to write, `user` or `project`; `nil` is the writable
     /// layer of the highest precedence that holds the skill.
@@ -42,8 +53,25 @@ public struct EditSkill: OperationDefinition {
     ///   - layer: The layer to write; `nil` is the writable layer of the
     ///     highest precedence that holds the skill.
     public init(id: String, path: String? = nil, content: String, layer: String? = nil) {
+        self.init(id: id, path: path, description: nil, body: nil, content: content, layer: layer)
+    }
+
+    /// Creates an `EditSkill` operation with each field.
+    ///
+    /// - Parameters:
+    ///   - id: The id of the skill.
+    ///   - path: The path of the file that `content` goes to, or `nil` for
+    ///     `SKILL.md`.
+    ///   - description: The description of the skill, or `nil`.
+    ///   - body: The Markdown body of the skill, or `nil`.
+    ///   - content: The full text of the file, in place of the two, or `nil`.
+    ///   - layer: The layer to write; `nil` is the writable layer of the
+    ///     highest precedence that holds the skill.
+    public init(id: String, path: String?, description: String?, body: String?, content: String?, layer: String?) {
         self.id = id
         self.path = path
+        self.description = description
+        self.body = body
         self.content = content
         self.layer = layer
     }
@@ -56,27 +84,28 @@ public struct EditSkill: OperationDefinition {
 
     /// A human- and model-facing summary of what this operation does.
     public static let operationDescription =
-        "Write one file of a skill: `SKILL.md`, or another file of the skill folder. "
+        "Change the description or the body of a skill, or write the full text of one file: `SKILL.md`, or "
+        + "another file of the skill folder. "
         + "The skill must be in the layer that you write."
 
     /// This operation's parameters, as the resolver and schema fusion need
-    /// them: `id` and `content` (required), `path` and `layer` (optional).
+    /// them: `id` (required), `path`, `description`, `body`, `content` and
+    /// `layer` (optional).
     public static let parameterMetadata: [ParamMeta] = [
         ParamMeta(
             name: SkillWriteSupport.idKey, type: .string, required: true,
             description: "The id of the skill to change."),
         ParamMeta(
             name: pathKey, type: .string, required: false,
-            description: "The path of the file, relative to the skill folder. Leave it out for `\(defaultPath)`."),
+            description: "The path of the file, relative to the skill folder. Leave it out for `\(SkillDiscovery.skillFileName)`."),
+        SkillWriteSupport.descriptionParameter,
+        SkillWriteSupport.bodyParameter,
         SkillWriteSupport.contentParameter,
         SkillWriteSupport.layerParameter,
     ]
 
     /// The `GeneratedContent` property name for `path`.
     private static let pathKey = "path"
-
-    /// The file that a call with no `path` writes: the skill file.
-    private static let defaultPath = SkillDiscovery.skillFileName
 
     /// The sentence of a successful `edit skill`.
     private static let sentence = SkillWriteSupport.Sentence(action: "Edited", preposition: "in")
@@ -90,7 +119,9 @@ public struct EditSkill: OperationDefinition {
     public init(_ content: GeneratedContent) throws {
         id = try content.value(String.self, forProperty: SkillWriteSupport.idKey)
         path = try content.value(String?.self, forProperty: Self.pathKey)
-        self.content = try content.value(String.self, forProperty: SkillWriteSupport.contentKey)
+        description = try content.value(String?.self, forProperty: SkillWriteSupport.descriptionKey)
+        body = try content.value(String?.self, forProperty: SkillWriteSupport.bodyKey)
+        self.content = try content.value(String?.self, forProperty: SkillWriteSupport.contentKey)
         layer = try content.value(String?.self, forProperty: SkillWriteSupport.layerKey)
     }
 
@@ -98,8 +129,12 @@ public struct EditSkill: OperationDefinition {
     /// the CLI driver's round trip back to the model-facing payload shape.
     public var generatedContent: GeneratedContent {
         GeneratedContentBuilder.make(
-            required: [(SkillWriteSupport.idKey, id), (SkillWriteSupport.contentKey, content)],
-            optional: [(Self.pathKey, path), (SkillWriteSupport.layerKey, layer)])
+            required: [(SkillWriteSupport.idKey, id)],
+            optional: [
+                (Self.pathKey, path), (SkillWriteSupport.descriptionKey, description),
+                (SkillWriteSupport.bodyKey, body), (SkillWriteSupport.contentKey, content),
+                (SkillWriteSupport.layerKey, layer),
+            ])
     }
 
     /// Writes the file, or returns a corrective message.
@@ -112,7 +147,10 @@ public struct EditSkill: OperationDefinition {
         try SkillWriteSupport.answer(
             layerName: layer, absentLayer: .holder(id: id), context: context, sentence: Self.sentence
         ) { writer, layer in
-            try writer.edit(name: id, path: path ?? Self.defaultPath, content: content, layer: layer)
+            try writer.edit(
+                name: id,
+                fields: SkillWriteFields(description: description, body: body, content: content, path: path),
+                layer: layer)
         }
     }
 }

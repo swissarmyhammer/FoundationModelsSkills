@@ -4,7 +4,8 @@ import Operations
 /// Makes a new skill: the folder `<root>/<id>/` and its `SKILL.md`, in the
 /// user layer or the project layer.
 ///
-/// The write goes to `SkillWriter.add(name:skillMarkdown:layer:)`, which
+/// A call gives `description` and `body`, or `content`: the full text of the
+/// `SKILL.md`. The write goes to `SkillWriter.add(name:fields:layer:)`, which
 /// checks the name and the file, writes the file, and reloads the registry.
 /// Thus `use skill` of the new id gives its body in the same session. A
 /// refused write changes no file and gives a corrective message. No gate
@@ -20,8 +21,17 @@ public struct AddSkill: OperationDefinition {
     /// The id of the new skill: the name of its folder.
     public var id: String
 
-    /// The full text of the `SKILL.md`.
-    public var content: String
+    /// The description of the skill, or `nil` when the call gives
+    /// `content`.
+    public var description: String?
+
+    /// The Markdown body of the skill, or `nil` when the call gives
+    /// `content` or no body.
+    public var body: String?
+
+    /// The full text of the `SKILL.md`, or `nil` when the call gives the
+    /// separate fields.
+    public var content: String?
 
     /// The layer to write, `user` or `project`; `nil` is `user`.
     public var layer: String?
@@ -34,7 +44,21 @@ public struct AddSkill: OperationDefinition {
     ///   - content: The full text of the `SKILL.md`.
     ///   - layer: The layer to write; `nil` is `user`.
     public init(id: String, content: String, layer: String? = nil) {
+        self.init(id: id, description: nil, body: nil, content: content, layer: layer)
+    }
+
+    /// Creates an `AddSkill` operation with each field.
+    ///
+    /// - Parameters:
+    ///   - id: The id of the new skill.
+    ///   - description: The description of the skill, or `nil`.
+    ///   - body: The Markdown body of the skill, or `nil`.
+    ///   - content: The full text of the file, in place of the two, or `nil`.
+    ///   - layer: The layer to write; `nil` is `user`.
+    public init(id: String, description: String?, body: String?, content: String?, layer: String?) {
         self.id = id
+        self.description = description
+        self.body = body
         self.content = content
         self.layer = layer
     }
@@ -46,14 +70,18 @@ public struct AddSkill: OperationDefinition {
     public static let noun = skillOperationNoun
 
     /// A human- and model-facing summary of what this operation does.
-    public static let operationDescription = "Make a new skill. Give the id and the full text of its `SKILL.md`."
+    public static let operationDescription =
+        "Make a new skill. Give the id, the description and the body, or the full text of its `SKILL.md`."
 
     /// This operation's parameters, as the resolver and schema fusion need
-    /// them: `id` and `content` (required), `layer` (optional).
+    /// them: `id` (required), `description`, `body`, `content` and `layer`
+    /// (optional).
     public static let parameterMetadata: [ParamMeta] = [
         ParamMeta(
             name: SkillWriteSupport.idKey, type: .string, required: true,
             description: "The id of the new skill: the name of its folder."),
+        SkillWriteSupport.descriptionParameter,
+        SkillWriteSupport.bodyParameter,
         SkillWriteSupport.contentParameter,
         SkillWriteSupport.layerParameter,
     ]
@@ -69,7 +97,9 @@ public struct AddSkill: OperationDefinition {
     ///   missing or mistyped field.
     public init(_ content: GeneratedContent) throws {
         id = try content.value(String.self, forProperty: SkillWriteSupport.idKey)
-        self.content = try content.value(String.self, forProperty: SkillWriteSupport.contentKey)
+        description = try content.value(String?.self, forProperty: SkillWriteSupport.descriptionKey)
+        body = try content.value(String?.self, forProperty: SkillWriteSupport.bodyKey)
+        self.content = try content.value(String?.self, forProperty: SkillWriteSupport.contentKey)
         layer = try content.value(String?.self, forProperty: SkillWriteSupport.layerKey)
     }
 
@@ -77,8 +107,11 @@ public struct AddSkill: OperationDefinition {
     /// the CLI driver's round trip back to the model-facing payload shape.
     public var generatedContent: GeneratedContent {
         GeneratedContentBuilder.make(
-            required: [(SkillWriteSupport.idKey, id), (SkillWriteSupport.contentKey, content)],
-            optional: [(SkillWriteSupport.layerKey, layer)])
+            required: [(SkillWriteSupport.idKey, id)],
+            optional: [
+                (SkillWriteSupport.descriptionKey, description), (SkillWriteSupport.bodyKey, body),
+                (SkillWriteSupport.contentKey, content), (SkillWriteSupport.layerKey, layer),
+            ])
     }
 
     /// Writes the new skill, or returns a corrective message.
@@ -91,7 +124,9 @@ public struct AddSkill: OperationDefinition {
         try SkillWriteSupport.answer(
             layerName: layer, absentLayer: .userLayer, context: context, sentence: Self.sentence
         ) { writer, layer in
-            try writer.add(name: id, skillMarkdown: content, layer: layer)
+            try writer.add(
+                name: id, fields: SkillWriteFields(description: description, body: body, content: content),
+                layer: layer)
         }
     }
 }

@@ -9,7 +9,7 @@ import Operations
 public typealias SkillWriteAnswer = CorrectiveOutcome<String>
 
 /// The parts that `AddSkill`, `EditSkill` and `RemoveSkill` share: the
-/// `layer` parameter, the `content` parameter, the check of the layer name,
+/// `layer` parameter, the field parameters, the check of the layer name,
 /// and the sentence of a successful write.
 ///
 /// Each write goes to `SkillWriter`. This type only reads the `layer` value
@@ -38,14 +38,31 @@ internal enum SkillWriteSupport {
     internal static let layerParameter = ParamMeta(
         name: layerKey, type: .string, required: false, description: layerGuide)
 
-    /// The required `content` parameter of `add skill` and `edit skill`.
+    /// The `GeneratedContent` property name for `description`.
+    internal static let descriptionKey = "description"
+
+    /// The `GeneratedContent` property name for `body`.
+    internal static let bodyKey = "body"
+
+    /// The optional `description` parameter of `add skill` and `edit skill`.
+    internal static let descriptionParameter = ParamMeta(
+        name: descriptionKey, type: .string, required: false,
+        description: "The description of the skill. A new skill needs it, unless you give `content`.")
+
+    /// The optional `body` parameter of `add skill` and `edit skill`.
+    internal static let bodyParameter = ParamMeta(
+        name: bodyKey, type: .string, required: false,
+        description: "The Markdown body of the `SKILL.md`, with no frontmatter.")
+
+    /// The optional `content` parameter of `add skill` and `edit skill`.
     ///
     /// `add skill` declares `content` first, thus this text is the text of
     /// the fused `content` field. The text is correct for the two
     /// operations.
     internal static let contentParameter = ParamMeta(
-        name: contentKey, type: .string, required: true,
-        description: "The full new text of the file. For `add skill`, the whole `SKILL.md`.")
+        name: contentKey, type: .string, required: false,
+        description: "The full new text of the file. For `add skill`, the whole `SKILL.md`. "
+            + "Give it in place of `description` and `body`.")
 
     /// The sentence of a successful write, for example
     /// ``Added the skill `review` to the user layer: `/path/review/SKILL.md`.``
@@ -118,7 +135,7 @@ internal enum SkillWriteSupport {
         let writer = SkillWriter(registry: context.registry)
         let layer: SkillWriteLayer
         if let layerName {
-            guard let named = SkillWriteLayer(rawValue: layerName.lowercased()) else {
+            guard let named = writeLayer(named: layerName) else {
                 return .corrective(invalidLayerMessage(layerName, absentLayer: absentLayer))
             }
             layer = named
@@ -131,6 +148,19 @@ internal enum SkillWriteSupport {
         case .corrective(let message):
             return .corrective(message)
         }
+    }
+
+    /// The other name of the user layer. The tool reads it for each noun of
+    /// the catalog contract (D251).
+    private static let userLayerAlias = "everywhere"
+
+    /// The writable layer that a `layer` value names, in any case.
+    ///
+    /// - Parameter name: The `layer` value of a call.
+    /// - Returns: The layer, or `nil` when the value names no writable layer.
+    private static func writeLayer(named name: String) -> SkillWriteLayer? {
+        let key = name.lowercased()
+        return key == userLayerAlias ? .user : SkillWriteLayer(rawValue: key)
     }
 
     /// The corrective message for a `layer` value that is not a writable

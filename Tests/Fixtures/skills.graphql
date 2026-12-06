@@ -136,11 +136,14 @@ input AddSkillInput {
   """The id of the new skill: the name of its folder."""
   id: ID!
 
-  """The description of the new skill."""
-  description: String!
+  """The description of the new skill. Omit it only with content."""
+  description: String
 
   """The Markdown body of the new skill. Omit it for no body."""
   body: String
+
+  """The full text of the SKILL.md, in place of description and body."""
+  content: String
 
   """The layer to write. Omit it for USER."""
   layer: SkillLayerName
@@ -161,6 +164,16 @@ input UpdateSkillInput {
   False to turn the skill off, true to turn it on. Omit it for no change.
   """
   enabled: Boolean
+
+  """
+  The full new text of one file, in place of description, body and enabled.
+  """
+  content: String
+
+  """
+  The file that content goes to, relative to the skill folder. Omit it for SKILL.md.
+  """
+  path: String
 
   """
   The layer to write, which must hold the skill. Omit it for the writable layer of the highest precedence that holds the skill.
@@ -372,7 +385,7 @@ type Mutation {
   ): Skill
 
   """
-  Writes a new description, body or enabled key into the SKILL.md of a skill. Gives the skill that wins for the id, or NOT_FOUND, SKILL_READ_ONLY or INVALID_SKILL. An external client gets EXTERNAL_CLIENT_READ_ONLY.
+  Writes a new description, body or enabled key into the SKILL.md of a skill, or the full text of one file. Gives the skill that wins for the id, or NOT_FOUND, SKILL_READ_ONLY or INVALID_SKILL. An external client gets EXTERNAL_CLIENT_READ_ONLY.
   """
   updateSkill(
     """The skill and its changes."""

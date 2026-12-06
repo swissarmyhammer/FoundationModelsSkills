@@ -290,8 +290,11 @@ struct SkillsGraphAPI: API {
                 .description("What removeSkill deleted.")
                 Input(AddSkillInput.self) {
                     InputField("id", at: \.id).description("The id of the new skill: the name of its folder.")
-                    InputField("description", at: \.description).description("The description of the new skill.")
+                    InputField("description", at: \.description)
+                        .description("The description of the new skill. Omit it only with content.")
                     InputField("body", at: \.body).description("The Markdown body of the new skill. Omit it for no body.")
+                    InputField("content", at: \.content)
+                        .description("The full text of the SKILL.md, in place of description and body.")
                     InputField("layer", at: \.layer).description("The layer to write. Omit it for USER.")
                 }
                 .description("The fields of addSkill.")
@@ -302,6 +305,11 @@ struct SkillsGraphAPI: API {
                     InputField("body", at: \.body).description("The new Markdown body. Omit it for no change.")
                     InputField("enabled", at: \.enabled)
                         .description("False to turn the skill off, true to turn it on. Omit it for no change.")
+                    InputField("content", at: \.content)
+                        .description("The full new text of one file, in place of description, body and enabled.")
+                    InputField("path", at: \.path)
+                        .description(
+                            "The file that content goes to, relative to the skill folder. Omit it for SKILL.md.")
                     InputField("layer", at: \.layer)
                         .description(
                             "The layer to write, which must hold the skill. "
@@ -414,7 +422,7 @@ struct SkillsGraphAPI: API {
                     Argument("input", at: \.input).description("The skill and its changes.")
                 }
                 .description(
-                    "Writes a new description, body or enabled key into the SKILL.md of a skill. "
+                    "Writes a new description, body or enabled key into the SKILL.md of a skill, or the full text of one file. "
                         + "Gives the skill that wins for the id, or NOT_FOUND, SKILL_READ_ONLY or INVALID_SKILL. "
                         + "An external client gets EXTERNAL_CLIENT_READ_ONLY.")
                 Field("removeSkill", at: SkillsGraphResolver.removeSkill) {

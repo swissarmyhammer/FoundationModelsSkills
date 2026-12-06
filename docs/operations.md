@@ -72,8 +72,8 @@ whole session:
 | `list resource` | `id` (req) | Lists each file of the combined view of the skill except `SKILL.md`. The list stops at 100 rows. |
 | `read resource` | `id` (req), `path` (req), `start?`, `end?` | Returns the winning copy of a file verbatim, in a line window: 500 lines maximum and 1,000,000 content bytes maximum for each call. The tool never renders the file. It streams the file in 64 KiB parts and never loads the full file. `totalLines` is exact. See [development.md](development.md) for the exact byte-budget rules. `path` is relative to the skill directory. The tool also accepts an absolute path in a layer directory of the skill, and the result gives the relative path; each other absolute path is refused. A file that is not UTF-8 text is binary, and a binary file gives its absolute path and its size, not its content: the result has `binary: true`, `absolutePath` (the winning copy) and `byteSize`, and `start`, `end` and `totalLines` are `0`. Give that absolute path to a different tool, or to `read resource` again. A text read gives `binary: false`. |
 | `run script` | `id` (req), `path` (req, in `scripts/`), `arguments?`, `timeout?` | Runs the winning copy of the file directly, in the layer directory that gave the winning copy. The file must have the executable bit and a shebang. Three gates apply: the tool mode, the skill's `allowed-tools: Script(<glob>)` grant, and the host trust posture. The process runs in its own process group. A timeout sends `SIGKILL`. The tool also accepts an absolute path in a layer directory of the skill, and the result gives the relative path; each other absolute path is refused. The tool mode gate applies before the path check. The tool has this operation only in the `.open` tool mode. |
-| `add skill` | `id` (req), `content` (req, the full `SKILL.md`), `layer?` | Makes the folder `<id>/` and its `SKILL.md` in one writable layer. The layer must not hold the folder yet. The `SKILL.md` must load with no warning and no skip. The answer is one plain-text sentence that names the skill, the layer and the path of the file. After the write, `use skill` of the new id gives its body in the same session. See [Write a skill](#write-a-skill). |
-| `edit skill` | `id` (req), `path?` (default `SKILL.md`), `content` (req), `layer?` | Writes one file of the skill folder of one writable layer. The layer must hold the folder. `path` uses the path rules of `read resource`, but it must be relative. A write of `SKILL.md` must load with no warning and no skip. The answer is one plain-text sentence that names the skill, the layer and the path of the file. |
+| `add skill` | `id` (req), `description?`, `body?`, `content?` (the full `SKILL.md`), `layer?` | Needs `description` or `content`. Makes the folder `<id>/` and its `SKILL.md` in one writable layer. The layer must not hold the folder yet. The `SKILL.md` must load with no warning and no skip. The answer is one plain-text sentence that names the skill, the layer and the path of the file. After the write, `use skill` of the new id gives its body in the same session. See [Write a skill](#write-a-skill). |
+| `edit skill` | `id` (req), `path?` (default `SKILL.md`), `description?`, `body?`, `content?`, `layer?` | Changes the description or the body, and keeps the other keys of the frontmatter. With `content`, writes the full text of one file of the skill folder of one writable layer. The layer must hold the folder. `path` uses the path rules of `read resource`, but it must be relative. A write of `SKILL.md` must load with no warning and no skip. The answer is one plain-text sentence that names the skill, the layer and the path of the file. |
 | `remove skill` | `id` (req), `layer?` | Deletes the folder of the skill, with all its files, from one writable layer. A copy in another layer stays. The answer is one plain-text sentence that names the skill, the layer and the path of the folder. |
 | `enable skill` | `id` (req) | Turns a skill on: writes `enabled: true` into its `SKILL.md`, in the writable layer of the highest precedence that holds the skill. The answer is one plain-text sentence that names the skill, the layer and the path of the file. |
 | `disable skill` | `id` (req) | Turns a skill off: writes `enabled: false`, with the same rules as `enable skill`. The files stay, and no model surface shows the skill. |
@@ -162,7 +162,8 @@ Optional. Where to write: user (the user folder, for all projects) or project (t
   `remove skill` with no `layer` write the writable layer of the highest
   precedence that holds the skill. `addSkill`, `updateSkill` and `removeSkill`
   of the GraphQL endpoint obey the same rule.
-- The tool accepts the value in each case: `USER` is `user`.
+- The tool accepts the value in each case: `USER` is `user`. `everywhere` is
+  another name of `user`.
 - A `layer` value that is not `user` or `project`, for example `global`, gives
   the corrective ``The layer `global` is not valid. Give `user` or `project`,
   or leave it out for `user`.`` The end of the sentence for `edit skill` and
@@ -184,9 +185,16 @@ Optional. Where to write: user (the user folder, for all projects) or project (t
   catalog-change notice when the listed catalog changes, and one change event
   on the `skills` GraphQL endpoint.
 - A client of the `skills` GraphQL endpoint writes through the same
-  `SkillWriter` with `addSkill`, `updateSkill` and `removeSkill`. Each one
-  takes the fields of a skill, not the full file: `description` and `body`.
-  `updateSkill` takes also `enabled`, and all its changes are one write.
+  `SkillWriter` with `addSkill`, `updateSkill` and `removeSkill`.
+- `add skill`, `edit skill`, `addSkill` and `updateSkill` take the separate
+  fields `description` and `body`, or `content`, the full text of the file. A
+  call with `content` and a separate field writes nothing, and a `path` with no
+  `content` writes nothing. The tool gives a corrective, and the endpoint gives
+  `INVALID_SKILL`. `edit skill` and `updateSkill` take also `path`, for another
+  file of the skill folder. The path cannot leave the folder. An `updateSkill`
+  with no field to change writes nothing and gives the skill as it is. An
+  `edit skill` with no field gives a corrective.
+- `updateSkill` takes also `enabled`, and all its changes are one write.
   `updateSkill` keeps each other key of the frontmatter.
 - The endpoint has one layer enum, `SkillLayerName`: `MARKETPLACE`,
   `DEFAULTS`, `USER` and `PROJECT`. `Skill.layer { name root }` gives the layer
@@ -428,14 +436,17 @@ no operation, or that fits several operations and not `use skill`, does not
 run. Its answer tells the model to name the operation, and lists the
 operations that fit the keys and each valid operation.
 
-- `{"id": "kanban"}` fits `use skill`, `show skill`, `list resource` and
-  `remove skill`.
-  When the host gives a marketplace list, it also fits `show`, `edit` and
+- `{"id": "kanban"}` fits `use skill`, `show skill`, `list resource`, `add`,
+  `edit`, `remove`, `enable` and `disable skill`. When the host gives a marketplace list, it also fits `show`, `edit` and
   `remove marketplace`. `defaultOp` settles the tie on `use skill`, thus the
   call loads the skill. In `ToolMode.open` the body of the skill can run its
   shell commands, the same as for a call that names `use skill`.
-- `{"id": "kanban", "layer": "project"}` fits only `remove skill`. It runs,
-  and it removes the skill.
+- `{"id": "kanban", "layer": "project"}` fits `add skill`, `edit skill` and
+  `remove skill`. No one of them runs: the answer asks for the operation.
+  Before `add skill` and `edit skill` took the separate fields, this call fit
+  only `remove skill`, and it removed the skill.
+- `{"id": "kanban", "path": "notes.md", "content": "Text."}` fits only
+  `edit skill`. It runs, and it writes the file.
 - `{"url": "github:acme/skills"}` fits only `add marketplace`. It runs, and
   it adds the marketplace.
 - `{"id": "kanban", "arguments": []}` fits only `use skill`, and loads the
