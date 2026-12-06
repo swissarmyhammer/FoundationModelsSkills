@@ -6,19 +6,34 @@ scalar DateTime
 """Any JSON value. The keys of each object are in sorted order."""
 scalar JSON
 
-"""The layer of the dotfolder stack that gives a skill."""
-enum SkillSource {
-  """A cached remote skill marketplace."""
+"""
+The kind of a layer of the dotfolder stack. A mutation can write only USER and PROJECT.
+"""
+enum SkillLayerName {
+  """A cached remote skill marketplace. It is read-only."""
   MARKETPLACE
 
-  """The defaults folder of the host."""
+  """The defaults folder of the host. It is read-only."""
   DEFAULTS
 
-  """The user level."""
+  """The user layer, for all projects."""
   USER
 
-  """The project dotfolder of the working folder."""
+  """The project layer, for this project only."""
   PROJECT
+}
+
+"""
+The layer that gives a skill. The highest layer that holds a skill wins it.
+"""
+type SkillLayer {
+  """The kind of the layer."""
+  name: SkillLayerName!
+
+  """
+  The absolute path of the root folder of the layer, or null for a layer with no folder.
+  """
+  root: String
 }
 
 """One skill on disk, also one that is off."""
@@ -38,7 +53,12 @@ type Skill {
   parameters: [String!]!
 
   """The layer that gives the SKILL.md of the skill."""
-  source: SkillSource!
+  layer: SkillLayer!
+
+  """
+  The kind of the layer that gives the skill. Use layer { name } in place of it.
+  """
+  source: SkillLayerName!
 
   """
   The marketplace of the skill, for example name@1a2b3c4, or null for a local skill.
@@ -64,24 +84,13 @@ type Skill {
   path: String!
 }
 
-"""
-A layer that a mutation can write. The defaults and marketplace layers are read-only.
-"""
-enum SkillLayer {
-  """The user layer, for all projects."""
-  USER
-
-  """The project layer, for this project only."""
-  PROJECT
-}
-
 """What removeSkill deleted."""
 type RemoveSkillPayload {
   """The id of the deleted skill."""
   id: ID!
 
   """The layer that the mutation deleted the skill from."""
-  layer: SkillLayer!
+  layer: SkillLayerName!
 
   """
   The copy of the skill in another layer that stays, or null when no copy stays.
@@ -101,7 +110,7 @@ input AddSkillInput {
   body: String
 
   """The layer to write. Omit it for USER."""
-  layer: SkillLayer
+  layer: SkillLayerName
 }
 
 """The fields of updateSkill. A field that you omit does not change."""
@@ -123,7 +132,7 @@ input UpdateSkillInput {
   """
   The layer to write, which must hold the skill. Omit it for the writable layer of the highest precedence that holds the skill.
   """
-  layer: SkillLayer
+  layer: SkillLayerName
 }
 
 """The fields of removeSkill."""
@@ -134,7 +143,7 @@ input RemoveSkillInput {
   """
   The layer to delete from, which must hold the skill. Omit it for the writable layer of the highest precedence that holds the skill.
   """
-  layer: SkillLayer
+  layer: SkillLayerName
 }
 
 """
@@ -319,7 +328,7 @@ type Query {
 
 type Mutation {
   """
-  Makes a new skill: its folder and its SKILL.md. Gives the skill that wins for the id, or SKILL_EXISTS or INVALID_SKILL. An external client gets EXTERNAL_CLIENT_READ_ONLY.
+  Makes a new skill: its folder and its SKILL.md. Gives the skill that wins for the id, or SKILL_EXISTS, SKILL_READ_ONLY or INVALID_SKILL. An external client gets EXTERNAL_CLIENT_READ_ONLY.
   """
   addSkill(
     """The new skill."""

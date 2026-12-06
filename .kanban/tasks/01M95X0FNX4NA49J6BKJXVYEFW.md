@@ -1,8 +1,17 @@
 ---
+comments:
+- actor: claude-code
+  id: 01m964psd25y29neya0ybsdnh2
+  text: |-
+    ### review — clean
+    - evidence: `swift test`: 966 tests in 79 suites pass. `review working`: 1 finding (the map to the writable layer was written two times), corrected, and the tests ran again.
+    - note: `Skill.source` is its own field and not an alias of `layer` (the corrected D251 (f)). Its enum has the same values, and its type name is now `SkillLayerName`, because this task needs one enum.
+    - next: none
+  timestamp: 2026-12-06T16:58:59.362798+00:00
 depends_on:
 - 01M95X0E1YTTXEGZYRYD1G16P9
-position_column: todo
-position_ordinal: '8880'
+position_column: done
+position_ordinal: ffc180
 title: '`layer` on a skill, and one layer enum'
 ---
 - [ ] `Skill.layer { name root }`. `source` stays as an alias of `layer`.

@@ -19,7 +19,8 @@ public struct RemoveSkill: OperationDefinition {
     /// The id of the skill: the name of its folder.
     public var id: String
 
-    /// The layer to write, `user` or `project`; `nil` is `user`.
+    /// The layer to write, `user` or `project`; `nil` is the writable
+    /// layer of the highest precedence that holds the skill.
     public var layer: String?
 
     /// Creates a `RemoveSkill` operation by directly assigning its
@@ -27,7 +28,8 @@ public struct RemoveSkill: OperationDefinition {
     ///
     /// - Parameters:
     ///   - id: The id of the skill.
-    ///   - layer: The layer to write; `nil` is `user`.
+    ///   - layer: The layer to write; `nil` is the writable layer of the
+    ///     highest precedence that holds the skill.
     public init(id: String, layer: String? = nil) {
         self.id = id
         self.layer = layer
@@ -81,7 +83,9 @@ public struct RemoveSkill: OperationDefinition {
     ///   bad layer, or with the corrective of `SkillWriter`.
     /// - Throws: Whatever the file system throws when it deletes the folder.
     public func execute(in context: SkillsToolContext) async throws -> SkillWriteAnswer {
-        try SkillWriteSupport.answer(layerName: layer, context: context, sentence: Self.sentence) { writer, layer in
+        try SkillWriteSupport.answer(
+            layerName: layer, absentLayer: .holder(id: id), context: context, sentence: Self.sentence
+        ) { writer, layer in
             try writer.remove(name: id, layer: layer)
         }
     }

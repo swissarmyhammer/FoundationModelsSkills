@@ -275,6 +275,61 @@ struct SkillsGraphMutationTests {
         #expect(reply.codes == ["NOT_FOUND"])
     }
 
+    // MARK: - The layer
+
+    /// `Skill.layer` gives the kind and the root of the layer that gives the
+    /// skill, and `source` gives the same kind.
+    @Test func skillGivesItsLayer() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+
+        let reply = try await fixture.run("{ skill(id: \"\(Self.userSkillID)\") { source layer { name root } } }")
+        let skill = try #require(reply.data?["skill"] as? [String: Any])
+        let layer = try #require(skill["layer"] as? [String: Any])
+
+        #expect(layer["name"] as? String == "USER")
+        #expect(layer["root"] as? String == fixture.directories[1].path)
+        #expect(skill["source"] as? String == "USER")
+    }
+
+    /// A mutation that names a read-only layer gives `SKILL_READ_ONLY`.
+    @Test(
+        arguments: [
+            "addSkill(input: { id: \"fresh\", description: \"New.\", layer: %@ }) { id }",
+            "updateSkill(input: { id: \"base\", body: \"x\", layer: %@ }) { id }",
+            "removeSkill(input: { id: \"base\", layer: %@ }) { id }",
+        ], ["DEFAULTS", "MARKETPLACE"])
+    func aMutationOfAReadOnlyLayerGivesSkillReadOnly(field: String, layer: String) async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+
+        let reply = try await fixture.run("mutation { \(field.replacingOccurrences(of: "%@", with: layer)) }")
+
+        #expect(reply.codes == ["SKILL_READ_ONLY"])
+    }
+
+    /// `updateSkill` and `removeSkill` with no layer write the highest
+    /// writable layer that holds the skill. `removeSkill` then gives the copy
+    /// that applies after the remove.
+    @Test func aWriteWithNoLayerChangesTheHighestWritableLayer() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        _ = try await fixture.run(Self.addDocument(id: Self.userSkillID, layer: "PROJECT"))
+
+        _ = try await fixture.run(
+            "mutation { updateSkill(input: { id: \"\(Self.userSkillID)\", body: \"Changed.\" }) { id } }")
+        let projectText = try fixture.skillFileText(Self.userSkillID, in: .project)
+        let userText = try fixture.skillFileText(Self.userSkillID, in: .user)
+        let reply = try await fixture.run(
+            "mutation { removeSkill(input: { id: \"\(Self.userSkillID)\" }) { layer skill { layer { name } } } }")
+        let payload = try #require(reply.data?["removeSkill"] as? [String: Any])
+        let remaining = try #require((payload["skill"] as? [String: Any])?["layer"] as? [String: Any])
+
+        #expect(projectText.contains("Changed.") && !userText.contains("Changed."))
+        #expect(payload["layer"] as? String == "PROJECT")
+        #expect(remaining["name"] as? String == "USER")
+    }
+
     // MARK: - The external client
 
     /// An external client cannot add a skill: `addSkill` gives

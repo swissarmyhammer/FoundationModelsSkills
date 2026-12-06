@@ -19,7 +19,9 @@ public enum SkillWriteLayer: String, CaseIterable, Sendable, Encodable {
     /// `<cwd>/.skills/`.
     case project
 
-    /// The layer of a write that names no layer.
+    /// The layer of an add that names no layer. The tool and the endpoint
+    /// give each other write with no layer to
+    /// `SkillWriter.writableLayer(holding:)` (D251).
     public static let `default`: SkillWriteLayer = .user
 
     /// The source of the registry layer that this value names.

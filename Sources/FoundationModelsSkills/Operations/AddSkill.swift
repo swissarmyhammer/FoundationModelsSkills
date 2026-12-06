@@ -88,7 +88,9 @@ public struct AddSkill: OperationDefinition {
     ///   bad layer, or with the corrective of `SkillWriter`.
     /// - Throws: Whatever the file system throws when it writes the skill.
     public func execute(in context: SkillsToolContext) async throws -> SkillWriteAnswer {
-        try SkillWriteSupport.answer(layerName: layer, context: context, sentence: Self.sentence) { writer, layer in
+        try SkillWriteSupport.answer(
+            layerName: layer, absentLayer: .userLayer, context: context, sentence: Self.sentence
+        ) { writer, layer in
             try writer.add(name: id, skillMarkdown: content, layer: layer)
         }
     }

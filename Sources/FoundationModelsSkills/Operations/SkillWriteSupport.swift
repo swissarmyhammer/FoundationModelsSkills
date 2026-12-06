@@ -26,13 +26,13 @@ internal enum SkillWriteSupport {
 
     /// The guide text of `layer`.
     ///
-    /// The words are the same as the `layer` option of the `agents` tool
-    /// (AG-9, FoundationModelsAgents), with `.skills` in place of `.agents`.
-    /// When these words change, tell foundationmodelsagents-d7, so that the
-    /// agents tool changes to match.
+    /// One `layer` field of the fused schema serves each write operation,
+    /// thus the text gives the rule of the catalog contract for an add and
+    /// for each other write (D251). The `agents` tool obeys the same rule.
     internal static let layerGuide =
         "Optional. Where to write: user (the user folder, for all projects) or project "
-        + "(the .skills folder of this project). Leave it out for user."
+        + "(the .skills folder of this project). With no layer, add skill writes user, and each other "
+        + "operation writes the highest of these layers that holds the skill."
 
     /// The optional `layer` parameter of each write operation.
     internal static let layerParameter = ParamMeta(
@@ -66,12 +66,44 @@ internal enum SkillWriteSupport {
         }
     }
 
+    /// The layer of a write that names no layer (D251).
+    internal enum AbsentLayer: Sendable {
+        /// ``SkillWriteLayer/default``: the layer of an add.
+        case userLayer
+
+        /// The writable layer of the highest precedence that holds the skill
+        /// with this id: the layer of each other write.
+        case holder(id: String)
+
+        /// The layer that the write changes.
+        ///
+        /// - Parameter writer: The writer of the registry.
+        /// - Returns: The layer. When no writable layer holds the skill, it is
+        ///   ``SkillWriteLayer/default``, and the writer then refuses the
+        ///   write with its corrective for a layer that does not hold it.
+        internal func layer(with writer: SkillWriter) -> SkillWriteLayer {
+            switch self {
+            case .userLayer: .default
+            case .holder(let id): writer.writableLayer(holding: id) ?? .default
+            }
+        }
+
+        /// What a call with no layer writes, for a corrective message.
+        internal var summary: String {
+            switch self {
+            case .userLayer: "`\(SkillWriteLayer.default.rawValue)`"
+            case .holder: "the highest of these layers that holds the skill"
+            }
+        }
+    }
+
     /// Reads `layerName`, runs `write` with a writer of the registry of
     /// `context`, and gives the answer of the tool.
     ///
     /// - Parameters:
-    ///   - layerName: The `layer` value of the call, or `nil` when the call
-    ///     names no layer. `nil` is ``SkillWriteLayer/default``.
+    ///   - layerName: The `layer` value of the call, in any case, or `nil`
+    ///     when the call names no layer.
+    ///   - absentLayer: The layer to write when `layerName` is `nil`.
     ///   - context: The shared context that gives the registry.
     ///   - sentence: The sentence of a successful write.
     ///   - write: The write, with the writer and the layer to write.
@@ -80,14 +112,20 @@ internal enum SkillWriteSupport {
     ///   the writer.
     /// - Throws: Whatever `write` throws: a failure of the file system.
     internal static func answer(
-        layerName: String?, context: SkillsToolContext, sentence: Sentence,
+        layerName: String?, absentLayer: AbsentLayer, context: SkillsToolContext, sentence: Sentence,
         write: (SkillWriter, SkillWriteLayer) throws -> SkillWriteOutcome
     ) rethrows -> SkillWriteAnswer {
-        let name = layerName ?? SkillWriteLayer.default.rawValue
-        guard let layer = SkillWriteLayer(rawValue: name) else {
-            return .corrective(invalidLayerMessage(name))
+        let writer = SkillWriter(registry: context.registry)
+        let layer: SkillWriteLayer
+        if let layerName {
+            guard let named = SkillWriteLayer(rawValue: layerName.lowercased()) else {
+                return .corrective(invalidLayerMessage(layerName, absentLayer: absentLayer))
+            }
+            layer = named
+        } else {
+            layer = absentLayer.layer(with: writer)
         }
-        switch try write(SkillWriter(registry: context.registry), layer) {
+        switch try write(writer, layer) {
         case .success(let result):
             return .success(sentence.text(for: result))
         case .corrective(let message):
@@ -98,12 +136,14 @@ internal enum SkillWriteSupport {
     /// The corrective message for a `layer` value that is not a writable
     /// layer.
     ///
-    /// - Parameter name: The refused value.
-    /// - Returns: The message, which names each writable layer and the
-    ///   default.
-    private static func invalidLayerMessage(_ name: String) -> String {
+    /// - Parameters:
+    ///   - name: The refused value.
+    ///   - absentLayer: The layer of the same call with no `layer`.
+    /// - Returns: The message, which names each writable layer and what a
+    ///   call with no layer writes.
+    private static func invalidLayerMessage(_ name: String, absentLayer: AbsentLayer) -> String {
         let layers = SkillWriteLayer.allCases.map { "`\($0.rawValue)`" }.joined(separator: " or ")
         return "The layer `\(name)` is not valid. Give \(layers), or leave it out for "
-            + "`\(SkillWriteLayer.default.rawValue)`."
+            + "\(absentLayer.summary)."
     }
 }

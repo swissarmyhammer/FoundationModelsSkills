@@ -1324,7 +1324,8 @@ public struct SkillsRegistry: Sendable {
     private func content(of entry: CatalogEntry, isEnabled: Bool) -> SkillContent {
         SkillContent(
             record: record(for: entry, isEnabled: isEnabled), frontmatter: entry.frontmatter, body: entry.body,
-            path: SkillDiscovery.skillFileURL(in: entry.skillDirectory).path)
+            path: SkillDiscovery.skillFileURL(in: entry.skillDirectory).path,
+            layerRoot: entry.winningLayer.root.path)
     }
 
     /// Builds one `records()` row for `entry`.

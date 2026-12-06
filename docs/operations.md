@@ -153,15 +153,19 @@ write through `SkillWriter`. The first three have the optional string parameter
 `layer`, with the values `user` and `project`. The guide text of `layer` is:
 
 ```text
-Optional. Where to write: user (the user folder, for all projects) or project (the .skills folder of this project). Leave it out for user.
+Optional. Where to write: user (the user folder, for all projects) or project (the .skills folder of this project). With no layer, add skill writes user, and each other operation writes the highest of these layers that holds the skill.
 ```
 
-The `agents` tool uses the same words, with `.agents` in place of `.skills`.
-
-- A call with no `layer` writes the `user` layer.
+- `add skill` with no `layer` writes the `user` layer. `edit skill` and
+  `remove skill` with no `layer` write the writable layer of the highest
+  precedence that holds the skill. `addSkill`, `updateSkill` and `removeSkill`
+  of the GraphQL endpoint obey the same rule.
+- The tool accepts the value in each case: `USER` is `user`.
 - A `layer` value that is not `user` or `project`, for example `global`, gives
   the corrective ``The layer `global` is not valid. Give `user` or `project`,
-  or leave it out for `user`.`` The call writes nothing.
+  or leave it out for `user`.`` The end of the sentence for `edit skill` and
+  `remove skill` is ``or leave it out for the highest of these layers that
+  holds the skill.`` The call writes nothing.
 - The root of a layer is the root of the highest-precedence layer of that
   source in the registry. The host gives the roots. A registry with no layer
   of that source gives a corrective that names the writable layers it has.
@@ -182,6 +186,11 @@ The `agents` tool uses the same words, with `.agents` in place of `.skills`.
   takes the fields of a skill, not the full file: `description` and `body`.
   `updateSkill` takes also `enabled`, and all its changes are one write.
   `updateSkill` keeps each other key of the frontmatter.
+- The endpoint has one layer enum, `SkillLayerName`: `MARKETPLACE`,
+  `DEFAULTS`, `USER` and `PROJECT`. `Skill.layer { name root }` gives the layer
+  of a skill. `Skill.source` gives only its name, and stays for the older
+  clients. A mutation that names `MARKETPLACE` or `DEFAULTS` gives
+  `SKILL_READ_ONLY`.
 - Each mutation of the endpoint refuses a client with the trust `external`
   with `EXTERNAL_CLIENT_READ_ONLY`, the marketplace mutations included. A
   device of the user and the agent can make a change.

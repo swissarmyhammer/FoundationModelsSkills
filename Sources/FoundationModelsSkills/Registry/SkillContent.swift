@@ -23,4 +23,8 @@ struct SkillContent: Sendable, Equatable {
 
     /// The absolute path of the winning `SKILL.md`.
     let path: String
+
+    /// The absolute path of the root folder of the layer that gives the
+    /// winning `SKILL.md`.
+    let layerRoot: String
 }

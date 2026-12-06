@@ -6,35 +6,6 @@ import FoundationModelsExtras
 // `skills` tool. The writer reloads the registry, thus the `changes`
 // subscription gives one `SkillChange` for each mutation.
 
-// MARK: - Enums
-
-/// A layer that a mutation of the `skills` endpoint can write.
-enum SkillsGraphLayer: String, Codable, CaseIterable, Sendable {
-    /// The user layer, for all projects.
-    case user = "USER"
-
-    /// The project layer, for this project only.
-    case project = "PROJECT"
-
-    /// The layer of `SkillWriter` that this value names.
-    var writeLayer: SkillWriteLayer {
-        switch self {
-        case .user: .user
-        case .project: .project
-        }
-    }
-
-    /// Gives the GraphQL name of a writable layer.
-    ///
-    /// - Parameter layer: The writable layer.
-    init(_ layer: SkillWriteLayer) {
-        switch layer {
-        case .user: self = .user
-        case .project: self = .project
-        }
-    }
-}
-
 // MARK: - Inputs and payloads
 
 /// The one `input` argument of a mutation (rule 7 of EXTRAS-9).
@@ -55,7 +26,7 @@ struct AddSkillInput: Codable, Sendable {
     let body: String?
 
     /// The layer to write, or `nil` for the user layer.
-    let layer: SkillsGraphLayer?
+    let layer: SkillsGraphLayerName?
 }
 
 /// The `input` object of `updateSkill`. A field that is `nil` does not
@@ -75,7 +46,7 @@ struct UpdateSkillInput: Codable, Sendable {
 
     /// The layer to write, or `nil` for the writable layer of the highest
     /// precedence that holds the skill.
-    let layer: SkillsGraphLayer?
+    let layer: SkillsGraphLayerName?
 }
 
 /// The `input` object of `removeSkill`.
@@ -85,7 +56,7 @@ struct RemoveSkillInput: Codable, Sendable {
 
     /// The layer to delete from, or `nil` for the writable layer of the
     /// highest precedence that holds the skill.
-    let layer: SkillsGraphLayer?
+    let layer: SkillsGraphLayerName?
 }
 
 /// The `RemoveSkillPayload` object: what `removeSkill` deleted.
@@ -94,7 +65,7 @@ struct RemoveSkillPayload: Codable, Sendable {
     let id: ToolkitID
 
     /// The layer that the mutation deleted the skill from.
-    let layer: SkillsGraphLayer
+    let layer: SkillsGraphLayerName
 
     /// The copy of the skill in another layer that stays, or `nil` when no
     /// copy stays.
@@ -113,6 +84,9 @@ enum SkillsGraphError: CodedError, Equatable {
     /// hold.
     case skillReadOnly(id: String)
 
+    /// `SKILL_READ_ONLY`: the input names a layer that no mutation can write.
+    case readOnlyLayer(SkillsGraphLayerName)
+
     /// `INVALID_SKILL`: the writer refused the skill. The message tells why.
     case invalidSkill(message: String)
 
@@ -128,7 +102,7 @@ enum SkillsGraphError: CodedError, Equatable {
     var code: String {
         switch self {
         case .skillExists: Self.codes[0]
-        case .skillReadOnly: Self.codes[1]
+        case .skillReadOnly, .readOnlyLayer: Self.codes[1]
         case .invalidSkill: Self.codes[2]
         }
     }
@@ -137,11 +111,13 @@ enum SkillsGraphError: CodedError, Equatable {
     var message: String {
         switch self {
         case .skillExists(let id, let layer):
-            "The skill \"\(id)\" is already in the \(SkillsGraphLayer(layer).rawValue) layer. "
+            "The skill \"\(id)\" is already in the \(SkillsGraphLayerName(layer.source).rawValue) layer. "
                 + "Use updateSkill to change it, or give another id."
         case .skillReadOnly(let id):
             "The skill \"\(id)\" is only in a read-only layer. To change it, use addSkill with the id \"\(id)\" "
                 + "and the layer USER or PROJECT: that copy overrides it."
+        case .readOnlyLayer(let layer):
+            "The layer \(layer.rawValue) is read-only. Give the layer USER or PROJECT."
         case .invalidSkill(let message):
             message
         }
@@ -162,20 +138,22 @@ extension SkillsGraphResolver {
     ///   write. A copy of a layer with a higher precedence wins.
     /// - Throws: `EXTERNAL_CLIENT_READ_ONLY` for an external client,
     ///   ``SkillsGraphError/skillExists(id:layer:)`` when the layer
-    ///   holds the id, ``SkillsGraphError/invalidSkill(message:)`` when the
-    ///   writer refuses the skill, or an error of the file system.
+    ///   holds the id, ``SkillsGraphError/readOnlyLayer(_:)`` for a read-only
+    ///   layer, ``SkillsGraphError/invalidSkill(message:)`` when the writer
+    ///   refuses the skill, or an error of the file system.
     func addSkill(
         context: SkillsGraphContext, arguments: SkillsGraphInputArguments<AddSkillInput>
     ) async throws -> SkillsGraphSkill? {
         try context.refuseExternalClient()
         let input = arguments.input
         let id = input.id.text
-        let layer = input.layer?.writeLayer ?? .default
-        if SkillWriter.isSinglePathComponent(id), holders(of: id).contains(layer.source) {
+        let layer = try input.layer.map(Self.writeLayer(of:)) ?? .default
+        let writer = SkillWriter(registry: registry)
+        if writer.holders(of: id).contains(layer.source) {
             throw SkillsGraphError.skillExists(id: id, layer: layer)
         }
         let text = try SkillFileText.make(name: id, description: input.description, body: input.body ?? "")
-        try Self.check(try SkillWriter(registry: registry).add(name: id, skillMarkdown: text, layer: layer))
+        try Self.check(try writer.add(name: id, skillMarkdown: text, layer: layer))
         return skill(id: id)
     }
 
@@ -224,7 +202,7 @@ extension SkillsGraphResolver {
         let id = input.id.text
         let layer = try writableLayer(holding: id, requested: input.layer)
         try Self.check(try SkillWriter(registry: registry).remove(name: id, layer: layer))
-        return RemoveSkillPayload(id: input.id, layer: SkillsGraphLayer(layer), skill: skill(id: id))
+        return RemoveSkillPayload(id: input.id, layer: SkillsGraphLayerName(layer.source), skill: skill(id: id))
     }
 
     // MARK: - Support
@@ -237,15 +215,6 @@ extension SkillsGraphResolver {
         registry.skillContents()[id].map(SkillsGraphSkill.init)
     }
 
-    /// The source of each layer that holds the folder of `id`, lowest
-    /// precedence first.
-    ///
-    /// - Parameter id: The id of the skill: one folder name.
-    /// - Returns: The sources.
-    private func holders(of id: String) -> [DotfolderStack.Source] {
-        DotfolderStack(layers: registry.layers).layerDirectories(id).map(\.source)
-    }
-
     /// The writable layer that a change of `id` writes.
     ///
     /// - Parameters:
@@ -254,22 +223,37 @@ extension SkillsGraphResolver {
     /// - Returns: `requested` when it holds the skill, or else the writable
     ///   layer of the highest precedence that holds it.
     /// - Throws: `NOT_FOUND` when no layer, or not `requested`, holds the
-    ///   id. ``SkillsGraphError/skillReadOnly(id:)`` when only read-only
-    ///   layers hold it.
-    private func writableLayer(holding id: String, requested: SkillsGraphLayer?) throws -> SkillWriteLayer {
-        let holders = SkillWriter.isSinglePathComponent(id) ? holders(of: id) : []
+    ///   id. ``SkillsGraphError/readOnlyLayer(_:)`` when `requested` is a
+    ///   read-only layer. ``SkillsGraphError/skillReadOnly(id:)`` when only
+    ///   read-only layers hold the id.
+    private func writableLayer(holding id: String, requested: SkillsGraphLayerName?) throws -> SkillWriteLayer {
+        let writer = SkillWriter(registry: registry)
         if let requested {
-            guard holders.contains(requested.writeLayer.source) else {
+            let layer = try Self.writeLayer(of: requested)
+            guard writer.holders(of: id).contains(layer.source) else {
                 throw GraphQLToolkitError.notFound(
                     kind: "\(Self.notFoundKind) in the \(requested.rawValue) layer", id: id)
             }
-            return requested.writeLayer
+            return layer
         }
-        guard !holders.isEmpty else {
-            throw GraphQLToolkitError.notFound(kind: Self.notFoundKind, id: id)
+        if let layer = writer.writableLayer(holding: id) {
+            return layer
         }
-        guard let layer = holders.compactMap(SkillWriteLayer.init(source:)).last else {
+        guard writer.holders(of: id).isEmpty else {
             throw SkillsGraphError.skillReadOnly(id: id)
+        }
+        throw GraphQLToolkitError.notFound(kind: Self.notFoundKind, id: id)
+    }
+
+    /// The layer of `SkillWriter` that an input names.
+    ///
+    /// - Parameter name: The layer of the input.
+    /// - Returns: The writable layer.
+    /// - Throws: ``SkillsGraphError/readOnlyLayer(_:)`` for a read-only
+    ///   layer.
+    private static func writeLayer(of name: SkillsGraphLayerName) throws -> SkillWriteLayer {
+        guard let layer = name.writeLayer else {
+            throw SkillsGraphError.readOnlyLayer(name)
         }
         return layer
     }

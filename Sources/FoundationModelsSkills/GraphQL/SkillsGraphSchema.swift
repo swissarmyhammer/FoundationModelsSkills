@@ -3,31 +3,32 @@ import Graphiti
 import GraphQL
 import Marketplace
 
-// The GraphQL schema of the `skills` endpoint (SK-5): the `SkillSource` enum,
-// the `Skill` and `SkillChange` object types, the arguments, the resolver and
+// The GraphQL schema of the `skills` endpoint (SK-5): the `SkillLayerName`
+// enum, the `SkillLayer`, `Skill` and `SkillChange` object types, the arguments, the resolver and
 // the Graphiti API over one `SkillsRegistry` and its change log. The `ID`
 // scalar is the toolkit `ToolkitID`.
 
 // MARK: - Enums
 
-/// The layer of the dotfolder stack that gives a skill, as the `skills`
-/// endpoint names it.
-enum SkillsGraphSource: String, Codable, CaseIterable, Sendable {
-    /// A cached remote skill marketplace.
+/// The kind of a layer of the dotfolder stack, as the `skills` endpoint names
+/// it. A skill that the endpoint gives and a mutation both use this one enum
+/// (D251).
+enum SkillsGraphLayerName: String, Codable, CaseIterable, Sendable {
+    /// A cached remote skill marketplace. It is read-only.
     case marketplace = "MARKETPLACE"
 
-    /// The defaults folder of the host.
+    /// The defaults folder of the host. It is read-only.
     case defaults = "DEFAULTS"
 
-    /// The user level.
+    /// The user layer, for all projects.
     case user = "USER"
 
-    /// The project dotfolder of the working folder.
+    /// The project layer, for this project only.
     case project = "PROJECT"
 
     /// Gives the GraphQL name of a layer of the stack.
     ///
-    /// - Parameter source: The layer of the stack.
+    /// - Parameter source: The source of the layer.
     init(_ source: DotfolderStack.Source) {
         switch source {
         case .marketplace:
@@ -40,9 +41,26 @@ enum SkillsGraphSource: String, Codable, CaseIterable, Sendable {
             self = .project
         }
     }
+
+    /// The layer of `SkillWriter` that this value names, or `nil` for a
+    /// read-only layer.
+    var writeLayer: SkillWriteLayer? {
+        SkillWriteLayer.allCases.first { Self($0.source) == self }
+    }
 }
 
 // MARK: - Object types
+
+/// The `SkillLayer` object: the layer that gives a skill.
+struct SkillsGraphLayer: Codable, Sendable {
+    /// The kind of the layer.
+    let name: SkillsGraphLayerName
+
+    /// The absolute path of the root folder of the layer. A skill always has
+    /// one. The type is optional because each noun of the catalog contract has
+    /// the same layer type, and a built-in item has no root (D251).
+    let root: String?
+}
 
 /// The `Skill` object: one skill on disk.
 struct SkillsGraphSkill: Codable, Sendable {
@@ -59,7 +77,11 @@ struct SkillsGraphSkill: Codable, Sendable {
     let parameters: [String]
 
     /// The layer that gives the skill.
-    let source: SkillsGraphSource
+    let layer: SkillsGraphLayer
+
+    /// The kind of ``layer``. The field is older than ``layer`` and has
+    /// another type, thus it stays as its own field and is not an alias.
+    let source: SkillsGraphLayerName
 
     /// The marketplace of the skill, or `nil` for a local skill.
     let marketplace: String?
@@ -86,7 +108,9 @@ struct SkillsGraphSkill: Codable, Sendable {
         name = record.id
         description = record.description
         parameters = record.parameters
-        source = SkillsGraphSource(record.layer)
+        let layerName = SkillsGraphLayerName(record.layer)
+        layer = SkillsGraphLayer(name: layerName, root: content.layerRoot)
+        source = layerName
         marketplace = record.marketplace
         enabled = record.isEnabled
         rawDescription = content.frontmatter.description ?? ""
@@ -207,13 +231,18 @@ struct SkillsGraphAPI: API {
             .addToolkitScalars()
             .addToolkitIDScalar()
             .add {
-                Enum(SkillsGraphSource.self, as: "SkillSource") {
-                    Value(.marketplace).description("A cached remote skill marketplace.")
-                    Value(.defaults).description("The defaults folder of the host.")
-                    Value(.user).description("The user level.")
-                    Value(.project).description("The project dotfolder of the working folder.")
+                Enum(SkillsGraphLayerName.self, as: "SkillLayerName") {
+                    Value(.marketplace).description("A cached remote skill marketplace. It is read-only.")
+                    Value(.defaults).description("The defaults folder of the host. It is read-only.")
+                    Value(.user).description("The user layer, for all projects.")
+                    Value(.project).description("The project layer, for this project only.")
                 }
-                .description("The layer of the dotfolder stack that gives a skill.")
+                .description("The kind of a layer of the dotfolder stack. A mutation can write only USER and PROJECT.")
+                Type(SkillsGraphLayer.self, as: "SkillLayer") {
+                    Field("name", at: \.name).description("The kind of the layer.")
+                    Field("root", at: \.root).description("The absolute path of the root folder of the layer, or null for a layer with no folder.")
+                }
+                .description("The layer that gives a skill. The highest layer that holds a skill wins it.")
                 Type(SkillsGraphSkill.self, as: "Skill") {
                     Field("id", at: \.id).description("The id of the skill: its directory name.")
                     Field("name", at: \.name).description("The name of the skill, the same text as the id.")
@@ -221,7 +250,9 @@ struct SkillsGraphAPI: API {
                         .description("The rendered description, or an empty text when the skill has none.")
                     Field("parameters", at: \.parameters)
                         .description("The placeholder of each parameter, in order, for example <message> or [env].")
-                    Field("source", at: \.source).description("The layer that gives the SKILL.md of the skill.")
+                    Field("layer", at: \.layer).description("The layer that gives the SKILL.md of the skill.")
+                    Field("source", at: \.source)
+                        .description("The kind of the layer that gives the skill. Use layer { name } in place of it.")
                     Field("marketplace", at: \.marketplace)
                         .description("The marketplace of the skill, for example name@1a2b3c4, or null for a local skill.")
                     Field("enabled", at: \.enabled)
@@ -235,11 +266,6 @@ struct SkillsGraphAPI: API {
                                 + "A client shows the file, for example with Reveal in Finder.")
                 }
                 .description("One skill on disk, also one that is off.")
-                Enum(SkillsGraphLayer.self, as: "SkillLayer") {
-                    Value(.user).description("The user layer, for all projects.")
-                    Value(.project).description("The project layer, for this project only.")
-                }
-                .description("A layer that a mutation can write. The defaults and marketplace layers are read-only.")
                 Type(RemoveSkillPayload.self) {
                     Field("id", at: \.id).description("The id of the deleted skill.")
                     Field("layer", at: \.layer).description("The layer that the mutation deleted the skill from.")
@@ -368,7 +394,7 @@ struct SkillsGraphAPI: API {
                 }
                 .description(
                     "Makes a new skill: its folder and its SKILL.md. Gives the skill that wins for the id, "
-                        + "or SKILL_EXISTS or INVALID_SKILL. An external client gets EXTERNAL_CLIENT_READ_ONLY.")
+                        + "or SKILL_EXISTS, SKILL_READ_ONLY or INVALID_SKILL. An external client gets EXTERNAL_CLIENT_READ_ONLY.")
                 Field("updateSkill", at: SkillsGraphResolver.updateSkill) {
                     Argument("input", at: \.input).description("The skill and its changes.")
                 }

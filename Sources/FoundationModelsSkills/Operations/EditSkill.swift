@@ -27,7 +27,8 @@ public struct EditSkill: OperationDefinition {
     /// The full new text of the file.
     public var content: String
 
-    /// The layer to write, `user` or `project`; `nil` is `user`.
+    /// The layer to write, `user` or `project`; `nil` is the writable
+    /// layer of the highest precedence that holds the skill.
     public var layer: String?
 
     /// Creates an `EditSkill` operation by directly assigning its
@@ -38,7 +39,8 @@ public struct EditSkill: OperationDefinition {
     ///   - path: The path of the file, relative to the skill folder; `nil`
     ///     is `SKILL.md`.
     ///   - content: The full new text of the file.
-    ///   - layer: The layer to write; `nil` is `user`.
+    ///   - layer: The layer to write; `nil` is the writable layer of the
+    ///     highest precedence that holds the skill.
     public init(id: String, path: String? = nil, content: String, layer: String? = nil) {
         self.id = id
         self.path = path
@@ -107,7 +109,9 @@ public struct EditSkill: OperationDefinition {
     ///   bad layer, or with the corrective of `SkillWriter`.
     /// - Throws: Whatever the file system throws when it writes the file.
     public func execute(in context: SkillsToolContext) async throws -> SkillWriteAnswer {
-        try SkillWriteSupport.answer(layerName: layer, context: context, sentence: Self.sentence) { writer, layer in
+        try SkillWriteSupport.answer(
+            layerName: layer, absentLayer: .holder(id: id), context: context, sentence: Self.sentence
+        ) { writer, layer in
             try writer.edit(name: id, path: path ?? Self.defaultPath, content: content, layer: layer)
         }
     }

@@ -31,11 +31,11 @@ struct SkillWriteOperationsTests {
     /// A layer value that is not `user` and not `project`.
     private static let badLayer = "global"
 
-    /// The exact guide text of the `layer` field. The `agents` tool (AG-9)
-    /// uses the same words with `.agents` in place of `.skills`.
+    /// The exact guide text of the `layer` field.
     private static let layerGuideText =
         "Optional. Where to write: user (the user folder, for all projects) or project "
-        + "(the .skills folder of this project). Leave it out for user."
+        + "(the .skills folder of this project). With no layer, add skill writes user, and each other "
+        + "operation writes the highest of these layers that holds the skill."
 
     /// The name of the `layer` field of the schema.
     private static let layerFieldName = "layer"
@@ -167,7 +167,8 @@ struct SkillWriteOperationsTests {
             Self.editArguments(path: Self.referencePath, content: Self.referenceText, layer: Self.badLayer))
 
         #expect(
-            answer == "The layer `\(Self.badLayer)` is not valid. Give `user` or `project`, or leave it out for `user`."
+            answer == "The layer `\(Self.badLayer)` is not valid. Give `user` or `project`, or leave it out for "
+                + "the highest of these layers that holds the skill."
         )
     }
 
@@ -223,7 +224,8 @@ struct SkillWriteOperationsTests {
         let answer = try await fixture.call(Self.removeArguments(layer: Self.badLayer))
 
         #expect(
-            answer == "The layer `\(Self.badLayer)` is not valid. Give `user` or `project`, or leave it out for `user`."
+            answer == "The layer `\(Self.badLayer)` is not valid. Give `user` or `project`, or leave it out for "
+                + "the highest of these layers that holds the skill."
         )
     }
 
@@ -237,9 +239,62 @@ struct SkillWriteOperationsTests {
         #expect(fixture.folderExists(in: .user))
     }
 
+    // MARK: - The layer of a write
+
+    @Test func addSkillAcceptsTheLayerInUpperCase() async throws {
+        let fixture = try WriteFixture()
+        defer { fixture.remove() }
+
+        _ = try await fixture.call(Self.addArguments(layer: Self.projectLayer.uppercased()))
+
+        #expect(fixture.fileExists(Self.skillFileName, in: .project))
+    }
+
+    @Test func editSkillWithNoLayerWritesTheOneLayerThatHoldsTheSkill() async throws {
+        let fixture = try WriteFixture()
+        defer { fixture.remove() }
+        _ = try await fixture.call(Self.addArguments(layer: Self.projectLayer))
+
+        _ = try await fixture.call(Self.editArguments(path: Self.referencePath, content: Self.referenceText))
+
+        #expect(fixture.fileExists(Self.referencePath, in: .project))
+    }
+
+    @Test func editSkillWithNoLayerWritesTheHighestLayerThatHoldsTheSkill() async throws {
+        let fixture = try WriteFixture()
+        defer { fixture.remove() }
+        _ = try await fixture.call(Self.addArguments())
+        _ = try await fixture.call(Self.addArguments(layer: Self.projectLayer))
+
+        _ = try await fixture.call(Self.editArguments(path: Self.referencePath, content: Self.referenceText))
+
+        #expect(
+            fixture.fileExists(Self.referencePath, in: .project) && !fixture.fileExists(Self.referencePath, in: .user))
+    }
+
+    @Test func removeSkillWithNoLayerDeletesTheHighestCopyAndKeepsTheOther() async throws {
+        let fixture = try WriteFixture()
+        defer { fixture.remove() }
+        _ = try await fixture.call(Self.addArguments())
+        _ = try await fixture.call(Self.addArguments(layer: Self.projectLayer))
+
+        _ = try await fixture.call(Self.removeArguments())
+
+        #expect(!fixture.folderExists(in: .project) && fixture.folderExists(in: .user))
+    }
+
+    @Test func removeSkillWithNoLayerOfAMissingSkillGivesTheCorrectiveOfTheWriter() async throws {
+        let fixture = try WriteFixture()
+        defer { fixture.remove() }
+
+        let answer = try await fixture.call(Self.removeArguments())
+
+        #expect(answer == "The skill `\(Self.skillName)` is not in the user layer.")
+    }
+
     // MARK: - The schema
 
-    @Test func theLayerFieldOfTheSchemaHasTheGuideTextOfTheAgentsTool() throws {
+    @Test func theLayerFieldOfTheSchemaHasTheGuideText() throws {
         let fixture = try WriteFixture()
         defer { fixture.remove() }
 
