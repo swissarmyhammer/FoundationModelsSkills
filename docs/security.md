@@ -32,6 +32,14 @@
   instead of its output. For `run script` the caller can set the `timeout`
   parameter. A process that a command left in the background continues after
   the command ends.
+- **The tool deletes the output files.** The output of a command can have
+  secrets. The folder of the output files is in the temporary folder of the
+  user, with the mode 0700, and each file has the mode 0600. The package
+  deletes a file at once when the result has the full output, and after an
+  error or a cancel. When `run script` cuts the output, the result names the
+  file, and the file stays until the host releases the tool and each copy of
+  it. After a crash, or an exit that does not release the tool, the folder
+  `skill-output-<UUID>` stays, and this package does not delete it later.
 - **Untrusted layers render untrusted.** Only the layer a host tags
   `.defaults` (shipped, consumer-controlled content) renders
   Stencil-trusted. Each user or project layer renders through the

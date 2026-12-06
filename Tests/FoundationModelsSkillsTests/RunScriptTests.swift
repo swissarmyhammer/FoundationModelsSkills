@@ -407,12 +407,14 @@ struct RunScriptTests {
         let root = try Self.makeWriterSkill()
         defer { try? FileManager.default.removeItem(at: root) }
 
-        let output = try await RunScript(id: "writer", path: "scripts/writer.sh")
-            .execute(in: Self.makeContext(roots: [root]))
+        let context = try Self.makeContext(roots: [root])
+
+        let output = try await RunScript(id: "writer", path: "scripts/writer.sh").execute(in: context)
 
         let result = try #require(ResourceTestSupport.successResult(of: output))
         #expect(result.lines == Self.outputLineCount)
         #expect(result.output == Self.fullOutput)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: context.outputFolder.url.path).isEmpty)
     }
 
     /// An output that does not fit in the context of the model is cut, and the
@@ -421,10 +423,11 @@ struct RunScriptTests {
         let root = try Self.makeWriterSkill()
         defer { try? FileManager.default.removeItem(at: root) }
         let room = 700
+        var context: SkillsToolContext? = try Self.makeContext(roots: [root])
+        let folder = try #require(context?.outputFolder.url)
 
-        let output = try await BudgetedCall.run(op: RunScript.opString, room: room) {
-            try await RunScript(id: "writer", path: "scripts/writer.sh")
-                .execute(in: Self.makeContext(roots: [root]))
+        let output = try await BudgetedCall.run(op: RunScript.opString, room: room) { [context] in
+            try await RunScript(id: "writer", path: "scripts/writer.sh").execute(in: #require(context))
         }
 
         let result = try #require(ResourceTestSupport.successResult(of: output))
@@ -433,9 +436,38 @@ struct RunScriptTests {
         #expect(result.output.first == Self.fullOutput.first)
         let mark = try #require(result.output.last)
         let path = try #require(mark.split(separator: "`").dropFirst().first.map(String.init))
-        defer { try? FileManager.default.removeItem(atPath: path) }
+        #expect(URL(fileURLWithPath: path).deletingLastPathComponent().path == folder.path)
+        #expect(try Self.permissions(atPath: folder.path) == 0o700)
+        #expect(try Self.permissions(atPath: path) == 0o600)
         let file = try String(contentsOfFile: path, encoding: .utf8)
         #expect(file == (1...Self.outputLineCount).map { "line \($0)\n" }.joined())
+
+        context = nil
+        #expect(!FileManager.default.fileExists(atPath: folder.path), "the release of the context deletes the folder")
+    }
+
+    /// Reads the permission bits of a file or a folder.
+    ///
+    /// - Parameter path: The path.
+    /// - Returns: The bits.
+    /// - Throws: The error of the read, or a failed requirement.
+    private static func permissions(atPath path: String) throws -> Int {
+        let attributes = try FileManager.default.attributesOfItem(atPath: path)
+        return try #require(attributes[.posixPermissions] as? Int)
+    }
+
+    /// A run that cannot start leaves no file.
+    @Test func aRunThatCannotStartLeavesNoFile() async throws {
+        let folder = ProcessOutputFolder()
+        let missing = URL(fileURLWithPath: "/nonexistent/\(UUID().uuidString)")
+
+        await #expect(throws: ProcessRunner.Failure.self) {
+            try await CapturedProcess.run(
+                executable: missing, arguments: [], workingDirectory: FileManager.default.temporaryDirectory,
+                timeout: nil, folder: folder)
+        }
+
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.url.path).isEmpty)
     }
 
     /// A cancel of a call with no timeout kills the script, and the call
@@ -451,9 +483,11 @@ struct RunScriptTests {
             named: "sleeper.sh", inSkillID: "sleeper", under: root,
             contents: "#!/bin/sh\necho $$ > \"$1\"\nexec sleep 3600\n")
 
+        let context = try Self.makeContext(roots: [root])
+
         let call = Task {
             try await RunScript(id: "sleeper", path: "scripts/sleeper.sh", arguments: [pidPipe.path])
-                .execute(in: Self.makeContext(roots: [root]))
+                .execute(in: context)
         }
         // The read of the pipe returns when the script wrote its pid.
         let pidBytes = try await Task.detached {
@@ -464,6 +498,7 @@ struct RunScriptTests {
         call.cancel()
 
         await #expect(throws: CancellationError.self) { try await call.value }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: context.outputFolder.url.path).isEmpty)
         try await ProcessExitSignal.wait(for: pid)
     }
 

@@ -72,6 +72,13 @@ public struct SkillsToolContext: Sendable {
     /// operation of the tool starts a process.
     public let mode: ToolMode
 
+    /// The folder of the files with the output of `run script`.
+    ///
+    /// Each copy of this context shares it, and the release of the last copy
+    /// deletes it. Thus a file that a result names is there as long as the
+    /// tool.
+    internal let outputFolder: ProcessOutputFolder
+
     /// The error of the initializer when its `mode` is not the mode of the
     /// registry.
     ///
@@ -147,6 +154,7 @@ public struct SkillsToolContext: Sendable {
         self.reloadFollower = reloadFollower
         self.catalogNoticeFollower = catalogNoticeFollower
         catalogNoticeBoard = catalogNoticeFollower?.board ?? CatalogNoticeBoard()
+        outputFolder = ProcessOutputFolder()
     }
 
     /// Gives this context with `registry` in place of its registry. Every
@@ -176,5 +184,6 @@ public struct SkillsToolContext: Sendable {
         reloadFollower = base.reloadFollower
         catalogNoticeFollower = base.catalogNoticeFollower
         catalogNoticeBoard = base.catalogNoticeBoard
+        outputFolder = base.outputFolder
     }
 }

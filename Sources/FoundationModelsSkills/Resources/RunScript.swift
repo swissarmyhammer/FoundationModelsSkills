@@ -177,7 +177,7 @@ public struct RunScript: OperationDefinition {
     /// - Returns: `.success(_:)` carrying the process's outcome;
     ///   `.corrective(_:)` for a confinement/scripts-prefix violation, a gate
     ///   refusal, or a missing executable bit/shebang.
-    /// - Throws: Whatever `result(ofRunning:at:in:)` throws.
+    /// - Throws: Whatever `result(ofRunning:at:in:outputFolder:)` throws.
     private func run(
         _ relativePath: String, in overlay: SkillOverlay, context: SkillsToolContext
     ) async throws -> RunScriptOutput {
@@ -202,7 +202,8 @@ public struct RunScript: OperationDefinition {
 
         return .success(
             try await result(
-                ofRunning: winning.url, at: relativePath, in: overlay.directories[winning.directoryIndex]))
+                ofRunning: winning.url, at: relativePath, in: overlay.directories[winning.directoryIndex],
+                outputFolder: context.outputFolder))
     }
 
     // MARK: - Running the script
@@ -239,18 +240,20 @@ public struct RunScript: OperationDefinition {
     ///     the skill, which the result names.
     ///   - workingDirectory: The child's working directory -- the layer
     ///     directory that gave the winning copy of the script.
+    ///   - outputFolder: The folder of the file with the output.
     /// - Returns: The result of the run.
     /// - Throws: `CancellationError` when a cancel killed a script with no
-    ///   timeout, the error of the read of the output, and the error of the
-    ///   token counter of the host.
+    ///   timeout, the error of the creation of `outputFolder`, the error of the
+    ///   read of the output, and the error of the token counter of the host.
     private func result(
-        ofRunning executableURL: URL, at relativePath: String, in workingDirectory: URL
+        ofRunning executableURL: URL, at relativePath: String, in workingDirectory: URL,
+        outputFolder: ProcessOutputFolder
     ) async throws -> RunScriptResult {
         let process: CapturedProcess
         do {
             process = try await CapturedProcess.run(
                 executable: executableURL, arguments: arguments ?? [], workingDirectory: workingDirectory,
-                timeout: timeout.map { .seconds($0) })
+                timeout: timeout.map { .seconds($0) }, folder: outputFolder)
         } catch is ProcessRunner.Failure {
             return failedToSpawnResult(path: relativePath)
         }
@@ -274,7 +277,8 @@ public struct RunScript: OperationDefinition {
     ///
     /// A second run of a script can have another effect, thus the model cannot
     /// run it again to read the rest. Thus the mark of a cut names the file
-    /// that has the full output, and the file stays in the temporary folder.
+    /// that has the full output, and the file stays until the release of the
+    /// tool context.
     ///
     /// - Parameters:
     ///   - result: The result with the full output.
