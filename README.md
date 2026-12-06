@@ -160,7 +160,7 @@ SkillsTool.make(registry: registry, model: SystemLanguageModel.default)
 - [`docs/operations.md`](docs/operations.md) — the operations, verb
   aliases, and the visibility table.
 - [`docs/marketplaces.md`](docs/marketplaces.md) — remote skill marketplaces
-  (implemented in FoundationModelsExtras): the sources, the layer order, the
+  (implemented in FoundationModelsMarketplaces): the sources, the layer order, the
   cache, the checks and the updates, and host control.
 - [`docs/security.md`](docs/security.md) — security posture, context
   compaction, and platform limits. Read this before you load skill directories

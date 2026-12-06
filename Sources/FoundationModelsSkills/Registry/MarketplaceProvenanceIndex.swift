@@ -8,7 +8,7 @@ import Marketplace
 /// serves the winner's provenance and the shadow message.
 ///
 /// The marketplace itself lives in the `Marketplace` module of
-/// `FoundationModelsExtras`. This index is the skill knowledge around it: it
+/// `FoundationModelsMarketplaces`. This index is the skill knowledge around it: it
 /// ties one ``MarketplaceProvenance`` to the layer that the discovery of this
 /// package found a skill in.
 internal struct MarketplaceProvenanceIndex: Sendable {

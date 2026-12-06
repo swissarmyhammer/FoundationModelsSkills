@@ -75,7 +75,8 @@
 
 A marketplace is a git repository, or a folder on this computer, that gives a
 skill layer below the full local stack. The `Marketplace` product of
-`FoundationModelsExtras` implements it, and this package consumes that product.
+`FoundationModelsMarketplaces` implements it, and this package consumes that
+product.
 [`marketplaces.md`](marketplaces.md) is the host guide. These are the rules that
 hold for every marketplace:
 
@@ -97,8 +98,8 @@ hold for every marketplace:
    starts, and an SSH URL gives the diagnostic `unsupported URL protocol`. The
    `FoundationModelsSkills` library links no libgit2 and starts no `git`
    process; the test bundle links libgit2 only through the
-   `MarketplaceFixtures` product of `FoundationModelsExtras`, and libgit2
-   itself is a dependency of `FoundationModelsExtras`.
+   `MarketplaceFixtures` product of `FoundationModelsMarketplaces`, and libgit2
+   itself is a dependency of `FoundationModelsMarketplaces`.
 5. **A credential stays out of every record.** A credential never appears in a
    stored URL, in a log line, in a diagnostic, or in an error message. An HTTPS
    URL that holds a user name or a password is refused when the store parses
@@ -145,8 +146,8 @@ skill's behavior silently degrades.
   scripts all work.
 - **iOS is unsupported, not stubbed.** A graceful "unavailable on
   platform" runtime stub is only possible when each dependency in the
-  graph declares an iOS floor. Two of this package's three sibling
-  dependencies (`FoundationModelsExtras`,
+  graph declares an iOS floor. The three sibling dependencies of this
+  package (`FoundationModelsExtras`, `FoundationModelsMarketplaces`,
   `FoundationModelsMetadataRegistry`) are macOS-only, thus no iOS build
   of this package is possible at all. See the doc comment on the
   `FoundationModelsSkills` namespace enum

@@ -1,14 +1,15 @@
 import Testing
 
 /// Guards the loading boundary of this package: the raw work of
-/// loading a skill lives in `FoundationModelsExtras`, and this package keeps
-/// only the work of the skill schema.
+/// loading a skill lives in `FoundationModelsExtras` and, for a marketplace, in
+/// `FoundationModelsMarketplaces`, and this package keeps only the work of the
+/// skill schema.
 ///
 /// The rule, in one table:
 ///
 /// | the work | where it lives |
 /// |---|---|
-/// | fetch a marketplace and materialize a layer root | Extras, `Marketplace` |
+/// | fetch a marketplace and materialize a layer root | Marketplaces, `Marketplace` |
 /// | find a file in the combined view of the layers | Extras, `DotfolderStack` |
 /// | say that a layer root changed | Extras, `DotfolderWatcher` |
 /// | split the frontmatter from the body | Extras, `FrontmatterDocumentStack` |
@@ -190,7 +191,7 @@ struct LoadingBoundaryTests {
             exemptFiles: []),
         Rule(
             name: "import libgit2",
-            reason: "the Marketplace module of Extras holds the one dependency on libgit2",
+            reason: "the Marketplace module of FoundationModelsMarketplaces holds the one dependency on libgit2",
             exemptFiles: []),
     ]
 

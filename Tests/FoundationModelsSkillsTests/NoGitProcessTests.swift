@@ -3,7 +3,7 @@ import Testing
 /// Guards the rule that the package never starts the `git` binary. Git work goes through libgit2 behind `GitTransport`.
 ///
 /// `GitTransport` lives in the `Marketplace` module of
-/// `FoundationModelsExtras` now, and the tests of that module hold a guard of
+/// `FoundationModelsMarketplaces` now, and the tests of that module hold a guard of
 /// the same shape over its own sources. Thus this suite reads `Sources/` of
 /// this package only, which is the code that this package ships.
 ///

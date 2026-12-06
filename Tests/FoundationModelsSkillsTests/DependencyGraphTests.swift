@@ -63,7 +63,7 @@ struct DependencyGraphTests {
     private static let manifestFileName = "Package.swift"
 
     /// The git package that the marketplace code of this package used, which
-    /// the `Marketplace` product of `FoundationModelsExtras` owns now.
+    /// the `Marketplace` product of `FoundationModelsMarketplaces` owns now.
     ///
     /// This package declares no git package of its own now. The `Marketplace`
     /// product links libgit2, thus the library reaches libgit2 through that
@@ -77,19 +77,19 @@ struct DependencyGraphTests {
     /// `Marketplace` stands in many a comment of the manifest, thus a check
     /// for the name alone would pass on prose.
     private static let marketplaceProductDeclaration =
-        #".product(name: "Marketplace", package: "FoundationModelsExtras")"#
+        #".product(name: "Marketplace", package: "FoundationModelsMarketplaces")"#
 
     /// The C module of the removed git package, as an import line spells it.
     private static let removedGitModuleImport = "import libgit2"
 
-    /// The marketplace types that `FoundationModelsExtras` owns now, thus no
-    /// file of this package may declare one of them again.
+    /// The marketplace types that `FoundationModelsMarketplaces` owns now, thus
+    /// no file of this package may declare one of them again.
     ///
     /// A call of such a type is right and stays: the CLI of this package
     /// builds a `MarketplaceStore` and reads a `MarketplaceConfig`. Only a
     /// declaration is the defect, because a second declaration of one name
     /// makes every use of that name ambiguous.
-    private static let extrasOwnedTypeNames = [
+    private static let marketplaceOwnedTypeNames = [
         "CatalogResolver",
         "GitTransport",
         "MarketplaceCache",
@@ -219,21 +219,22 @@ struct DependencyGraphTests {
     }
 
     /// Proves that the manifest takes the marketplace from
-    /// `FoundationModelsExtras`, and links no git package of its own.
+    /// `FoundationModelsMarketplaces`, and links no git package of its own.
     ///
     /// The marketplace implementation lives in the `Marketplace` product of
-    /// `FoundationModelsExtras` now. Thus the manifest must name that product,
+    /// `FoundationModelsMarketplaces` now. Thus the manifest must name that product,
     /// and it must name `swift-libgit2` no more: the `Marketplace` product
     /// links libgit2 itself, thus no entry of this manifest names a git
     /// package.
     @Test("the manifest names the Marketplace product and no git package")
-    func manifestTakesTheMarketplaceFromExtras() throws {
+    func manifestTakesTheMarketplaceFromItsPackage() throws {
         let manifest = try FixtureLibrary.readText(relativePath: Self.manifestFileName)
         #expect(
             !manifest.contains(Self.removedGitPackageName),
             """
             Package.swift must not name \(Self.removedGitPackageName): the marketplace, and with \
-            it every git call, belongs to the Marketplace product of FoundationModelsExtras now.
+            it every git call, belongs to the Marketplace product of \
+            FoundationModelsMarketplaces now.
             """
         )
         #expect(
@@ -247,26 +248,26 @@ struct DependencyGraphTests {
     }
 
     /// Proves that no file under `Sources/` declares a marketplace type that
-    /// `FoundationModelsExtras` owns, and that none imports libgit2.
+    /// `FoundationModelsMarketplaces` owns, and that none imports libgit2.
     ///
     /// `SeamReexports.swift` re-exports the `Marketplace` module, thus every
     /// name of that module is visible here under its own spelling. A second
     /// declaration of one of those names would make each use of the name
     /// ambiguous, and a reader could not tell the two apart.
-    @Test("no source file declares a marketplace type of FoundationModelsExtras")
-    func declaresNoMarketplaceTypeOfExtras() {
+    @Test("no source file declares a marketplace type of FoundationModelsMarketplaces")
+    func declaresNoTypeOfTheMarketplaceModule() {
         let root = FixtureLibrary.packageRoot()
         let sources = root.appendingPathComponent(Self.sourcesPath)
-        let offenders = Self.extrasOwnedTypeNames.flatMap { name in
+        let offenders = Self.marketplaceOwnedTypeNames.flatMap { name in
             Self.linesNaming(name, under: sources, in: root, where: { Self.declares(name, $0) })
         }
         #expect(
             offenders.isEmpty,
             """
             No file under Sources/ may declare one of \
-            \(Self.extrasOwnedTypeNames.joined(separator: ", ")): the Marketplace product of \
-            FoundationModelsExtras owns each of them, and SeamReexports.swift makes each name \
-            visible here; found: \(offenders.joined(separator: ", "))
+            \(Self.marketplaceOwnedTypeNames.joined(separator: ", ")): the Marketplace product of \
+            FoundationModelsMarketplaces owns each of them, and SeamReexports.swift makes each \
+            name visible here; found: \(offenders.joined(separator: ", "))
             """
         )
         let gitImports = Self.linesNaming(Self.removedGitModuleImport, under: sources, in: root)
@@ -274,8 +275,8 @@ struct DependencyGraphTests {
             gitImports.isEmpty,
             """
             No file under Sources/ may write "\(Self.removedGitModuleImport)": every git call of \
-            the marketplace belongs to the Marketplace product of FoundationModelsExtras, thus no \
-            file of this package calls libgit2; found: \(gitImports.joined(separator: ", "))
+            the marketplace belongs to the Marketplace product of FoundationModelsMarketplaces, \
+            thus no file of this package calls libgit2; found: \(gitImports.joined(separator: ", "))
             """
         )
     }
@@ -298,7 +299,7 @@ struct DependencyGraphTests {
     /// Proves that the catalog fixtures of the marketplace are gone from this
     /// package.
     ///
-    /// The `Marketplace` product of `FoundationModelsExtras` owns the
+    /// The `Marketplace` product of `FoundationModelsMarketplaces` owns the
     /// marketplace, and it holds its own copy of the catalog fixtures. No
     /// test of this package reads a catalog now. A folder that stays behind
     /// reads to the next author as a fixture that some suite still needs, and
@@ -312,8 +313,8 @@ struct DependencyGraphTests {
             !FileManager.default.fileExists(atPath: folder.path),
             """
             \(Self.examplesPath)/\(Self.deletedFixtureFolderName)/ must be gone: the Marketplace \
-            product of FoundationModelsExtras holds the catalog fixtures now, and no test of this \
-            package reads them.
+            product of FoundationModelsMarketplaces holds the catalog fixtures now, and no test of \
+            this package reads them.
             """
         )
     }

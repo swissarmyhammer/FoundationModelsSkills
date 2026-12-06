@@ -200,8 +200,10 @@ struct MarketplaceEndToEndTests {
             failureText(ofFirst: events).contains(movedDirectoryName),
             "the event says the libgit2 message, which names the path that failed; got: \(failureText(ofFirst: events))"
         )
+        // The store still serves the kept snapshot, thus the finding is a
+        // warning. An error is a marketplace that does not load.
         let failureDiagnostics = fixture.store.diagnostics.filter {
-            $0.severity == .error && $0.marketplaceID == marketplaceAID
+            $0.code == .failedSync && $0.severity == .warning && $0.marketplaceID == marketplaceAID
         }
         #expect(
             failureDiagnostics.contains { $0.message.contains(movedDirectoryName) },

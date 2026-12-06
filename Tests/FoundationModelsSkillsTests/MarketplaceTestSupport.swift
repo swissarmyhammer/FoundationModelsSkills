@@ -9,8 +9,8 @@ import Synchronization
 /// The shared helpers of the marketplace tests of this package.
 ///
 /// The marketplace itself, and every fixture that drives it, belong to
-/// `FoundationModelsExtras`: `GitFixtureRepository`, `RecordingGitTransport`,
-/// `GatedGitTransport`, `ManualClock`, `MarketplaceEventLog`, `TestSignal`
+/// `FoundationModelsMarketplaces`: `GitFixtureRepository`,
+/// `RecordingGitTransport`, `GatedGitTransport`, `ManualClock`, `MarketplaceEventLog`, `TestSignal`
 /// and `MarketplaceStoreFixture` all come from its `MarketplaceFixtures`
 /// product. This file defines none of them. It holds what only a skill test
 /// needs: a folder of skill files, and a marketplace layer that names one.

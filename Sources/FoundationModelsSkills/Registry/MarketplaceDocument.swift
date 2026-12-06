@@ -6,8 +6,8 @@ import Marketplace
 /// the marketplace is.
 ///
 /// The file is at the root of the marketplace tree, or at the root of its
-/// `path` subfolder. `MarketplaceLayer.marketplaceDocument` of Extras gives
-/// its location: the snapshot root of a git marketplace, or the folder of a
+/// `path` subfolder. `MarketplaceLayer.marketplaceDocument` of the
+/// `Marketplace` module gives its location: the snapshot root of a git marketplace, or the folder of a
 /// local marketplace. That location is not always the layer root: a local
 /// marketplace with no `path` has its skills in `<folder>/skills`, but its
 /// document at `<folder>/MARKETPLACE.md`.

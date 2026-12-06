@@ -8,10 +8,10 @@ file of the same path.
 
 `MarketplaceStore`, `MarketplaceSource`, `MarketplacePolicy`,
 `MarketplaceConfig` and `MarketplaceLayout` are types of the `Marketplace`
-product of `FoundationModelsExtras`. `FoundationModelsSkills` re-exports that
-product, thus the example below needs one import only. A host that uses
-`FoundationModelsExtras` alone writes `import Marketplace` instead, and it gets
-the same types.
+product of `FoundationModelsMarketplaces`. `FoundationModelsSkills` re-exports
+that product, thus the example below needs one import only. A host that uses
+`FoundationModelsMarketplaces` alone writes `import Marketplace` instead, and it
+gets the same types.
 
 This page is the host guide. It tells you how to add a marketplace, what the
 store does with it, and how a host controls it. Read
@@ -382,7 +382,7 @@ shadows a marketplace skill.
 
 ## Marketplace control
 
-A host that gives a `MarketplaceRegistry` of `FoundationModelsExtras` in the
+A host that gives a `MarketplaceRegistry` of `FoundationModelsMarketplaces` in the
 `marketplaces:` argument of `SkillsTool.make(registry:)` or of
 `SkillsToolContext` lets the model and the clients change the
 list, one marketplace at a time (D190). The `skills` tool then has `add`,

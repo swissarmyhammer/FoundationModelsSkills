@@ -25,7 +25,7 @@ import Yams
 /// marketplace types.
 ///
 /// The marketplace lives in the `Marketplace` module of
-/// `FoundationModelsExtras` now. This file imports that module nowhere, thus
+/// `FoundationModelsMarketplaces` now. This file imports that module nowhere, thus
 /// the names below resolve only through the re-export in
 /// `Sources/FoundationModelsSkills/SeamReexports.swift`. A change that drops
 /// the re-export stops this file from compiling, and a host that follows

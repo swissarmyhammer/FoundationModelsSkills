@@ -64,12 +64,13 @@
 ## Development
 
 - **The loading boundary: the raw work of loading lives in
-  `FoundationModelsExtras`** *(the user, 2026-09-20)*. This package keeps only
-  the work of the skill schema. One table states the rule:
+  `FoundationModelsExtras`** *(the user, 2026-09-20)*, and the marketplace
+  engine in `FoundationModelsMarketplaces`. This package keeps only the work of
+  the skill schema. One table states the rule:
 
   | # | where | what does the work |
   |---|---|---|
-  | 1 | Extras | `Marketplace` — fetch a marketplace, and materialize a layer root |
+  | 1 | Marketplaces | `Marketplace` — fetch a marketplace, and materialize a layer root |
   | 2 | Extras | `DotfolderStack` — find a file in the combined view; say which layer gave it; confine the path |
   | 3 | Extras | `DotfolderWatcher` — say that a layer root changed |
   | 4 | Extras | `FrontmatterDocumentStack` — split the frontmatter from the body |
@@ -84,7 +85,7 @@
 
   Thus no file of `Sources/FoundationModelsSkills/` opens a file, watches a
   folder, splits a frontmatter, or runs Stencil. A change that needs one of
-  those five goes to `FoundationModelsExtras`, and this package calls it.
+  those goes to the package that the table names, and this package calls it.
   `Tests/FoundationModelsSkillsTests/LoadingBoundaryTests.swift` holds one
   table of the forbidden names, with the reason of each one, and it walks
   every Swift file of the package. Its walk reads the full text of a file,
@@ -98,8 +99,9 @@
   says why: its `fnmatch` call matches a path against the glob of an
   `allowed-tools` grant, which is text work on two strings.
 - **Sibling dependencies are remote, not local `path:`.**
-  `FoundationModelsExtras` and `FoundationModelsMetadataRegistry` both pin
-  to `git@github.com:swissarmyhammer/<name>.git` (`main` branch) in
+  `FoundationModelsExtras`, `FoundationModelsMarketplaces` and
+  `FoundationModelsMetadataRegistry` all pin to
+  `git@github.com:swissarmyhammer/<name>.git` (`main` branch) in
   `Package.swift`. This matches the family convention: each sibling reaches
   the next one the same way, for example
   `FoundationModelsMetadataRegistry -> FoundationModelsRanker`. A local
@@ -111,10 +113,10 @@
   `swift-ci.yaml` reusable workflow, which only checks out the calling
   repository — a `path:` dependency on an uncommitted sibling checkout
   would not exist there.
-- **The marketplace resolves from `FoundationModelsExtras`.** `Marketplace` and
-  `MarketplaceFixtures` are two products of that package on `main`. The library
-  target takes `Marketplace`; the test target alone takes
-  `MarketplaceFixtures`, and with it libgit2, which Extras pins for its own
+- **The marketplace resolves from `FoundationModelsMarketplaces`.**
+  `Marketplace` and `MarketplaceFixtures` are two products of that package on
+  `main`. The library target takes `Marketplace`; the test target alone takes
+  `MarketplaceFixtures`, and with it libgit2, which that package pins for its own
   `Marketplace` target. Thus no manifest entry here names a git package. A
   change to the behavior of a marketplace — the store, the cache, the git
   transport, the folder scan, the snapshot writer, or `marketplaces.yaml` —

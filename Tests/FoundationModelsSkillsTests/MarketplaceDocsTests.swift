@@ -100,7 +100,7 @@ struct MarketplaceDocsTests {
     /// transport, the folder scan, the snapshot writer and the
     /// configuration file. A host document must name it, so that a reader
     /// knows which repository a change of the behavior goes to.
-    private static let marketplacePackageName = "FoundationModelsExtras"
+    private static let marketplacePackageName = "FoundationModelsMarketplaces"
 
     /// The fixtures product of that package, which only the test bundle
     /// links. The security document names it, thus a reader knows that the
@@ -140,7 +140,7 @@ struct MarketplaceDocsTests {
         readmePath, hostGuidePath, securityPath, "docs/operations.md", "docs/development.md",
     ]
 
-    /// The wordings of the catalog read that Extras removed. A marketplace is
+    /// The wordings of the catalog read that the engine removed. A marketplace is
     /// only a folder now: the store scans the tree and reads no catalog file,
     /// and a selection names skills only. Thus no document may name the
     /// catalog file or the plugin selection.

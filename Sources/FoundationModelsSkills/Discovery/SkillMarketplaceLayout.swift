@@ -2,8 +2,8 @@ import Marketplace
 
 /// The shape of a skill marketplace tree, as this package names it.
 ///
-/// The `Marketplace` module of `FoundationModelsExtras` knows no skill: it
-/// reads whichever document the host names. This package names `SKILL.md`,
+/// The `Marketplace` module of `FoundationModelsMarketplaces` knows no skill:
+/// it reads whichever document the host names. This package names `SKILL.md`,
 /// and it names the same excluded folders and the same partials folder that
 /// ``SkillDiscovery`` reads on this computer. Thus a marketplace snapshot and
 /// a local layer hold the same shape, and one skill moves between the two

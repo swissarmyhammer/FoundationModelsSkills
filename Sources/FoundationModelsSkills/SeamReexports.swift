@@ -38,8 +38,8 @@
 //
 // The third line gives a host the marketplace: `MarketplaceStore`,
 // `MarketplaceSource`, `MarketplacePolicy`, `MarketplaceConfig`, and the
-// provenance that `SkillDiagnostic` already carries. That module is a second
-// product of `FoundationModelsExtras`, thus a host that wrote one import
+// provenance that `SkillDiagnostic` already carries. That module is a
+// product of `FoundationModelsMarketplaces`, thus a host that wrote one import
 // would otherwise need `import Marketplace` beside it. `docs/marketplaces.md`
 // shows the host example with one import only.
 @_exported import FoundationModelsExtras

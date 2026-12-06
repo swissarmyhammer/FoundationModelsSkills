@@ -12,9 +12,9 @@ let testTargetName = packageName + "Tests"
 /// The GitHub organization URL base the swissarmyhammer-family sibling
 /// dependencies resolve under.
 ///
-/// Covers `FoundationModelsExtras` and `FoundationModelsMetadataRegistry` --
-/// extracted so the org lives in one place instead of dependency entries
-/// that could silently drift.
+/// Covers `FoundationModelsExtras`, `FoundationModelsMarketplaces` and
+/// `FoundationModelsMetadataRegistry` -- extracted so the org lives in one
+/// place instead of dependency entries that could silently drift.
 /// Every sibling is wired as a *remote* dependency (`main` branch), never a
 /// local `path:` one, matching the family convention (e.g.
 /// `FoundationModelsMetadataRegistry` reaches `FoundationModelsRanker` the
@@ -83,7 +83,7 @@ let commonDependencies: [Target.Dependency] = [
     // around that product: the registry hookup and the provenance in the
     // diagnostics. The product links libgit2 itself, thus no manifest entry
     // here names a git package.
-    .product(name: "Marketplace", package: "FoundationModelsExtras"),
+    .product(name: "Marketplace", package: "FoundationModelsMarketplaces"),
     // The three telemetry APIs: spans, log records and metrics. Each one is
     // an API only, with no backend. Until a host application bootstraps a
     // backend, each call goes to a no-op handler. Only an executable of the
@@ -114,7 +114,7 @@ let commonDependencies: [Target.Dependency] = [
 /// `ULID` comes from the `ULID` product. A test makes the session ids of the
 /// sessions that mount the `skills` tool with it.
 let testOnlyDependencies: [Target.Dependency] = [
-    .product(name: "MarketplaceFixtures", package: "FoundationModelsExtras"),
+    .product(name: "MarketplaceFixtures", package: "FoundationModelsMarketplaces"),
     .product(name: "InMemoryTracing", package: tracingPackage),
     .product(name: "MetricsTestKit", package: metricsPackage),
     .product(name: "TelemetryTestSupport", package: "FoundationModelsExtras"),
@@ -127,8 +127,9 @@ let testOnlyDependencies: [Target.Dependency] = [
 /// conceptual, not modular) that hosts agentskills.io-style skill
 /// discovery, search, and invocation as a fused `OperationTool` on top of
 /// `FoundationModelsExtras` (dotfolder stack, templating, and the
-/// `Operations` `@Operation` macro fusion) and
-/// `FoundationModelsMetadataRegistry` (hybrid search).
+/// `Operations` `@Operation` macro fusion), `FoundationModelsMarketplaces`
+/// (the marketplace engine) and `FoundationModelsMetadataRegistry` (hybrid
+/// search).
 let package = Package(
     name: packageName,
     // macOS 27+, no pre-27 fallback: the strictest floor in this package's own
@@ -154,6 +155,9 @@ let package = Package(
         // `Operations` / `OperationsCLI` modules: `OperationTool`/`@Operation`
         // macro fusion and `OperationCLIDriver` for the dual-use CLI.
         .package(url: "\(swissArmyHammerOrg)FoundationModelsExtras.git", branch: "main"),
+        // The marketplace engine: the `Marketplace` product, and the
+        // `MarketplaceFixtures` product of the tests.
+        .package(url: "\(swissArmyHammerOrg)FoundationModelsMarketplaces.git", branch: "main"),
         // `SkillSearchAgent`'s hybrid retrieval (BM25 + trigram + cosine ->
         // RRF) and its selection tier, which asks a FoundationModels
         // `LanguageModel`, via `MetadataSearcher<SkillMetadata>`.
@@ -165,7 +169,7 @@ let package = Package(
         // The telemetry APIs (see `commonDependencies`). The tracing range is
         // the range that `FoundationModelsExtras` declares. The logging and
         // metrics ranges start at the current release of each package.
-        .package(url: "https://github.com/apple/\(tracingPackage).git", from: "1.4.1"),
+        .package(url: "https://github.com/apple/\(tracingPackage).git", from: "1.5.0"),
         .package(url: "https://github.com/apple/\(loggingPackage).git", from: "1.15.1"),
         .package(url: "https://github.com/apple/\(metricsPackage).git", from: "2.11.0"),
         // The session ids of the tests (see `testOnlyDependencies`). The range

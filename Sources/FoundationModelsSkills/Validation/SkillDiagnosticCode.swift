@@ -99,8 +99,7 @@ extension CatalogDiagnostic {
     var plainTextLine: String {
         let oneLine = message.split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " ")
-        let filePath: String? = path
-        let subject = (id.map { " `\($0.text)`" } ?? "") + (filePath.map { " (`\($0)`)" } ?? "")
+        let subject = (id.map { " `\($0.text)`" } ?? "") + (path.map { " (`\($0)`)" } ?? "")
         return "- \(severity.rawValue) \(code)\(subject): \(oneLine)"
     }
 }
