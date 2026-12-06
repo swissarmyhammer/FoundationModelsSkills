@@ -72,7 +72,8 @@ public struct SkillsToolContext: Sendable {
     /// operation of the tool starts a process.
     public let mode: ToolMode
 
-    /// The folder of the files with the output of `run script`.
+    /// The folder of the files with the output of `run script`, when the host
+    /// gives no `ToolContext.toolOutputFolder`.
     ///
     /// Each copy of this context shares it, and the release of the last copy
     /// deletes it. Thus a file that a result names is there as long as the

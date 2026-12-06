@@ -203,7 +203,7 @@ public struct RunScript: OperationDefinition {
         return .success(
             try await result(
                 ofRunning: winning.url, at: relativePath, in: overlay.directories[winning.directoryIndex],
-                outputFolder: context.outputFolder))
+                outputFolder: .current(otherwise: context.outputFolder)))
     }
 
     // MARK: - Running the script
@@ -277,8 +277,9 @@ public struct RunScript: OperationDefinition {
     ///
     /// A second run of a script can have another effect, thus the model cannot
     /// run it again to read the rest. Thus the mark of a cut names the file
-    /// that has the full output, and the file stays until the release of the
-    /// tool context.
+    /// that has the full output, and the file stays until the host removes its
+    /// folder, or, with no folder of the host, until the release of the tool
+    /// context.
     ///
     /// - Parameters:
     ///   - result: The result with the full output.

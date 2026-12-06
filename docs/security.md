@@ -32,14 +32,19 @@
   instead of its output. For `run script` the caller can set the `timeout`
   parameter. A process that a command left in the background continues after
   the command ends.
-- **The tool deletes the output files.** The output of a command can have
-  secrets. The folder of the output files is in the temporary folder of the
-  user, with the mode 0700, and each file has the mode 0600. The package
-  deletes a file at once when the result has the full output, and after an
-  error or a cancel. When `run script` cuts the output, the result names the
-  file, and the file stays until the host releases the tool and each copy of
-  it. After a crash, or an exit that does not release the tool, the folder
-  `skill-output-<UUID>` stays, and this package does not delete it later.
+- **Each output file has an owner.** The output of a command can have secrets.
+  Each output file has the mode 0600, and a folder that this package makes has
+  the mode 0700. The package deletes a file at once when the result has the
+  full output, and after an error or a cancel. When `run script` cuts the
+  output, the result names the file, and the file stays:
+  - The host can give a folder for the session, with
+    `ToolContext.toolOutputFolder` of `FoundationModelsExtras`. The host removes
+    that folder. This package never does.
+  - With no folder of the host, the files are in the folder
+    `skill-output-<UUID>` in the temporary folder of the user. The package
+    deletes it when the host releases the tool and each copy of it. After a
+    crash, or an exit that does not release the tool, the folder stays, and this
+    package does not delete it later.
 - **Untrusted layers render untrusted.** Only the layer a host tags
   `.defaults` (shipped, consumer-controlled content) renders
   Stencil-trusted. Each user or project layer renders through the

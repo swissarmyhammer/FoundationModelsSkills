@@ -1,21 +1,51 @@
 import Foundation
 import FoundationModelsExtras
 
-/// A folder for the output files of processes, with a unique name in the
-/// temporary folder of the user.
+/// A folder for the output files of processes.
 ///
-/// The output of a script can have secrets, thus only the user can open the
-/// folder. The folder is on the disk from the first run. The release of this
-/// object deletes it with each file in it. After a crash, or an exit with no
-/// release, the folder stays, and no later run deletes it.
+/// The host gives the folder with `ToolContext.toolOutputFolder`, and removes
+/// it. With no folder of the host, the folder has a unique name in the
+/// temporary folder of the user, and the release of this object deletes it
+/// with each file in it. After a crash, or an exit with no release, that
+/// folder stays, and no later run deletes it.
+///
+/// The output of a script can have secrets, thus only the user can open a
+/// folder that this type makes. The folder is on the disk from the first run.
 internal final class ProcessOutputFolder: Sendable {
     /// The folder.
-    internal let url = FileManager.default.temporaryDirectory
-        .appendingPathComponent("skill-output-\(UUID().uuidString)", isDirectory: true)
+    internal let url: URL
+
+    /// Whether the release of this object deletes the folder.
+    private let isTemporary: Bool
 
     /// The mode of the folder: only the user can read it, write it and search
     /// it.
     private static let permissions = 0o700
+
+    /// Creates a temporary folder, which the release of this object deletes.
+    internal init() {
+        url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("skill-output-\(UUID().uuidString)", isDirectory: true)
+        isTemporary = true
+    }
+
+    /// Creates the view of a folder of the host, which only the host removes.
+    ///
+    /// - Parameter url: The folder of the host.
+    private init(ofHost url: URL) {
+        self.url = url
+        isTemporary = false
+    }
+
+    /// Gives the folder for a process of the current call.
+    ///
+    /// - Parameter fallback: The folder when the host gives none.
+    /// - Returns: The folder of the host, or `fallback`.
+    internal static func current(
+        otherwise fallback: @autoclosure () -> ProcessOutputFolder
+    ) -> ProcessOutputFolder {
+        ToolContext.current?.toolOutputFolder.map(ProcessOutputFolder.init(ofHost:)) ?? fallback()
+    }
 
     /// Makes the folder when it does not exist, and gives the path of a new
     /// file in it.
@@ -25,11 +55,12 @@ internal final class ProcessOutputFolder: Sendable {
     internal func makeFileURL() throws -> URL {
         try FileManager.default.createDirectory(
             at: url, withIntermediateDirectories: true, attributes: [.posixPermissions: Self.permissions])
-        return url.appendingPathComponent("\(UUID().uuidString).txt")
+        return url.appendingPathComponent("skill-output-\(UUID().uuidString).txt")
     }
 
-    /// Deletes the folder with each file in it.
+    /// Deletes a temporary folder with each file in it.
     deinit {
+        guard isTemporary else { return }
         try? FileManager.default.removeItem(at: url)
     }
 }

@@ -446,6 +446,27 @@ struct RunScriptTests {
         #expect(!FileManager.default.fileExists(atPath: folder.path), "the release of the context deletes the folder")
     }
 
+    /// With a folder of the host, the file is there, and the release of the
+    /// context does not delete it.
+    @Test func theFullOutputIsInTheFolderOfTheHost() async throws {
+        let root = try Self.makeWriterSkill()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let parent = try HotReloadTestSupport.makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: parent) }
+        let folder = parent.appendingPathComponent("session-output", isDirectory: true)
+
+        // The context goes away with the call.
+        let output = try await BudgetedCall.run(op: RunScript.opString, room: 700, outputFolder: folder) {
+            try await RunScript(id: "writer", path: "scripts/writer.sh").execute(in: Self.makeContext(roots: [root]))
+        }
+
+        let result = try #require(ResourceTestSupport.successResult(of: output))
+        let name = try #require(FileManager.default.contentsOfDirectory(atPath: folder.path).first)
+        #expect(result.output.last?.contains("\(folder.lastPathComponent)/\(name)") == true)
+        #expect(try Self.permissions(atPath: folder.path) == 0o700)
+        #expect(try Self.permissions(atPath: folder.appendingPathComponent(name).path) == 0o600)
+    }
+
     /// Reads the permission bits of a file or a folder.
     ///
     /// - Parameter path: The path.
