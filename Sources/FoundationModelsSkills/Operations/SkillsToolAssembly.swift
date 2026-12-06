@@ -1,7 +1,6 @@
 import FoundationModels
 import FoundationModelsExtras
 import FoundationModelsMetadataRegistry
-import Marketplace
 import Operations
 
 /// One-call factories that assemble the fused `skills` tool for a host.
@@ -88,47 +87,6 @@ extension SkillsTool {
             sandboxProbe: sandboxProbe)
     }
 
-    /// Builds the fused `skills` tool over `registry`, with a selection tier
-    /// over `model`. It does not read `marketplaces`.
-    ///
-    /// The `skills` tool and its endpoint have no marketplace list (D249). The
-    /// overload stays, thus a host that keeps a reference to this full name
-    /// still compiles.
-    ///
-    /// - Parameters:
-    ///   - registry: The registry every operation dereferences at dispatch
-    ///     time.
-    ///   - model: The model that answers each selection prompt.
-    ///   - embedder: The embedder of the index, or `nil`.
-    ///   - followReloads: Whether the tool follows `registry.onReload`
-    ///     itself.
-    ///   - catalogCharacterLimit: The most characters the catalog list of
-    ///     the tool description may have.
-    ///   - visibilityPredicate: Which catalog entries this tool presents.
-    ///   - sandboxProbe: The probe that tells if the process is sandboxed.
-    ///   - marketplaces: Not read.
-    /// - Returns: The fused `skills` tool.
-    /// - Throws: Whatever the overload with no `marketplaces:` throws.
-    @available(
-        *, deprecated,
-        message: "Omit `marketplaces`. Use the `marketplaces` tool and endpoint of FoundationModelsMarketplaces."
-    )
-    public static func make(
-        registry: SkillsRegistry,
-        model: any LanguageModel,
-        embedder: (any PooledEmbedding)? = nil,
-        followReloads: Bool = true,
-        catalogCharacterLimit: Int? = nil,
-        visibilityPredicate: @escaping @Sendable (SkillMetadata) -> Bool = { $0.isModelVisible },
-        sandboxProbe: SandboxProbe = .live,
-        marketplaces _: MarketplaceRegistry?
-    ) async throws -> SkillsCatalogTool {
-        try await make(
-            registry: registry, model: model, embedder: embedder, followReloads: followReloads,
-            catalogCharacterLimit: catalogCharacterLimit, visibilityPredicate: visibilityPredicate,
-            sandboxProbe: sandboxProbe)
-    }
-
     /// Builds the fused `skills` tool over `registry` with no model at all:
     /// keyword retrieval only.
     ///
@@ -183,45 +141,6 @@ extension SkillsTool {
             followReloads: followReloads,
             catalogCharacterLimit: catalogCharacterLimit,
             visibilityPredicate: visibilityPredicate,
-            sandboxProbe: sandboxProbe)
-    }
-
-    /// Builds the fused `skills` tool over `registry` with no model. It does
-    /// not read `marketplaces`.
-    ///
-    /// The `skills` tool and its endpoint have no marketplace list (D249). The
-    /// overload stays, thus a host that keeps a reference to this full name
-    /// still compiles.
-    ///
-    /// - Parameters:
-    ///   - registry: The registry every operation dereferences at dispatch
-    ///     time.
-    ///   - embedder: The embedder of the index, or `nil`.
-    ///   - followReloads: Whether the tool follows `registry.onReload`
-    ///     itself.
-    ///   - catalogCharacterLimit: The most characters the catalog list of
-    ///     the tool description may have.
-    ///   - visibilityPredicate: Which catalog entries this tool presents.
-    ///   - sandboxProbe: The probe that tells if the process is sandboxed.
-    ///   - marketplaces: Not read.
-    /// - Returns: The fused `skills` tool.
-    /// - Throws: Whatever the overload with no `marketplaces:` throws.
-    @available(
-        *, deprecated,
-        message: "Omit `marketplaces`. Use the `marketplaces` tool and endpoint of FoundationModelsMarketplaces."
-    )
-    public static func make(
-        registry: SkillsRegistry,
-        embedder: (any PooledEmbedding)? = nil,
-        followReloads: Bool = true,
-        catalogCharacterLimit: Int? = nil,
-        visibilityPredicate: @escaping @Sendable (SkillMetadata) -> Bool = { $0.isModelVisible },
-        sandboxProbe: SandboxProbe = .live,
-        marketplaces _: MarketplaceRegistry?
-    ) async throws -> SkillsCatalogTool {
-        try await make(
-            registry: registry, embedder: embedder, followReloads: followReloads,
-            catalogCharacterLimit: catalogCharacterLimit, visibilityPredicate: visibilityPredicate,
             sandboxProbe: sandboxProbe)
     }
 
