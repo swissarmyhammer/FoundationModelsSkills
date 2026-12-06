@@ -47,12 +47,6 @@ internal struct PlainTextOperations: Sendable {
         EnableSkill.opString,
         DisableSkill.opString,
         ListDiagnostics.opString,
-        AddMarketplace.opString,
-        EditMarketplace.opString,
-        RemoveMarketplace.opString,
-        ListMarketplace.opString,
-        ShowMarketplace.opString,
-        ResetMarketplace.opString,
     ]
 
     /// The tool that resolves a payload against the markers only.

@@ -96,13 +96,9 @@ write the registry reloads, thus `use skill` of a new skill works in the same
 session. The `defaults` and `marketplace` layers are read-only. See
 [`docs/operations.md`](docs/operations.md#write-a-skill).
 
-When the host gives a marketplace list (the `marketplaces:` argument of
-`SkillsTool.make(registry:)` or of `SkillsToolContext`), the
-model can also change it: `add marketplace`, `edit marketplace`,
-`remove marketplace`, `list marketplace`, `show marketplace` and
-`reset marketplace`. The
-`skills` GraphQL endpoint gives a client the same skill and marketplace
-changes as mutations. See
+The `skills` GraphQL endpoint gives a client the same skill changes as
+mutations. The `skills` tool has no marketplace operation: the `marketplaces`
+tool of FoundationModelsMarketplaces has them. See
 [`docs/operations.md`](docs/operations.md#change-the-marketplace-list).
 
 For each prompt, the selection tier makes a new `LanguageModelSession` on the

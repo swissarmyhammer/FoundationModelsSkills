@@ -74,9 +74,8 @@ public struct SkillsToolContext: Sendable {
     public let mode: ToolMode
 
     /// The marketplace list that the host keeps, or `nil` when the host
-    /// keeps none. With a list, the tool has the operations `add`, `edit`,
-    /// `remove`, `list` and `show marketplace`, and the `skills` endpoint
-    /// has the marketplace queries and mutations (D190).
+    /// keeps none. With a list, the `skills` endpoint has the marketplace
+    /// queries and mutations (D190). The tool has no marketplace operation.
     public let marketplaces: MarketplaceRegistry?
 
     /// The error of the initializer when its `mode` is not the mode of the
@@ -132,7 +131,7 @@ public struct SkillsToolContext: Sendable {
     ///     alive. Its board becomes `catalogNoticeBoard`. Defaults to `nil`,
     ///     which posts no notice.
     ///   - marketplaces: The marketplace list that the host keeps. Defaults
-    ///     to `nil`: the tool then has no marketplace operation.
+    ///     to `nil`: the `skills` endpoint then has an empty list.
     /// - Throws: `ToolModeError.openModeInSandbox` when `mode` is
     ///   `ToolMode.open` and `sandboxProbe` tells that the process is
     ///   sandboxed; `ModeMismatchError` when `mode` is not `registry.mode`.

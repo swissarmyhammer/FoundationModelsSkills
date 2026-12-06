@@ -175,10 +175,14 @@ public struct SkillsCatalogTool: Tool {
     ///
     /// - Parameter arguments: The payload of the model or the command line.
     /// - Returns: The plain text of a skill operation, the JSON output of a
-    ///   resource operation, or a corrective message.
+    ///   resource operation, or a corrective message. An op that names a
+    ///   marketplace gets the sentence of `MarketplaceOperationRefusal`.
     /// - Throws: Whatever `OperationTool.call(arguments:)` throws.
     public func call(arguments: GeneratedContent) async throws -> String {
-        try await dispatchAsPlainText(arguments, through: operationTool.call(arguments:))
+        if let refusal = MarketplaceOperationRefusal(arguments: arguments) {
+            return refusal.description
+        }
+        return try await dispatchAsPlainText(arguments, through: operationTool.call(arguments:))
     }
 
     /// Dispatches `arguments` with `dispatch`, and gives the answer as plain
@@ -242,8 +246,12 @@ extension SkillsCatalogTool: OperationDescribing {
     ///   of one operation.
     /// - Returns: The plain text of a skill operation, or the JSON output of
     ///   a resource operation.
-    /// - Throws: Whatever `OperationTool.perform(_:)` throws.
+    /// - Throws: `MarketplaceOperationRefusal` for an op that names a
+    ///   marketplace, or whatever `OperationTool.perform(_:)` throws.
     public func perform(_ arguments: GeneratedContent) async throws -> String {
-        try await dispatchAsPlainText(arguments, through: operationTool.perform)
+        if let refusal = MarketplaceOperationRefusal(arguments: arguments) {
+            throw refusal
+        }
+        return try await dispatchAsPlainText(arguments, through: operationTool.perform)
     }
 }

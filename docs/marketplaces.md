@@ -384,10 +384,9 @@ shadows a marketplace skill.
 
 A host that gives a `MarketplaceRegistry` of `FoundationModelsMarketplaces` in the
 `marketplaces:` argument of `SkillsTool.make(registry:)` or of
-`SkillsToolContext` lets the model and the clients change the
-list, one marketplace at a time (D190). The `skills` tool then has `add`,
-`edit`, `remove`, `list`, `show` and `reset marketplace`; see
-[`operations.md`](operations.md#change-the-marketplace-list). The `skills`
+`SkillsToolContext` lets the clients change the list, one marketplace at a time
+(D190). The model changes the list with the `marketplaces` tool of that package;
+see [`operations.md`](operations.md#change-the-marketplace-list). The `skills`
 GraphQL endpoint has `marketplaces`, `marketplace(id:)`, `addMarketplace`,
 `updateMarketplace`, `removeMarketplace`, `resetMarketplaces` and
 `marketplaceChanges(after:)`. A reset makes the list the default list of the

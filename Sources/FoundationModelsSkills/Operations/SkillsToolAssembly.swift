@@ -63,7 +63,7 @@ extension SkillsTool {
     ///     Defaults to `SandboxProbe.live`, which reads the current process.
     ///     A host or a test gives its own probe here.
     ///   - marketplaces: The marketplace list that the host keeps, or `nil`
-    ///     for none: the tool then has no marketplace operation. See
+    ///     for none: the `skills` endpoint then has an empty list. See
     ///     `SkillsToolContext.marketplaces`. It has no default, thus the
     ///     overload with no `marketplaces:` keeps its full name, which a
     ///     host can keep as a function reference.
@@ -114,7 +114,7 @@ extension SkillsTool {
     ///     the tool description may have.
     ///   - visibilityPredicate: Which catalog entries this tool presents.
     ///   - sandboxProbe: The probe that tells if the process is sandboxed.
-    /// - Returns: The fused `skills` tool, with no marketplace operation.
+    /// - Returns: The fused `skills` tool.
     /// - Throws: Whatever the overload with `marketplaces:` throws.
     public static func make(
         registry: SkillsRegistry,
@@ -164,7 +164,7 @@ extension SkillsTool {
     ///     Defaults to `SandboxProbe.live`, which reads the current process.
     ///     A host or a test gives its own probe here.
     ///   - marketplaces: The marketplace list that the host keeps, or `nil`
-    ///     for none: the tool then has no marketplace operation. See
+    ///     for none: the `skills` endpoint then has an empty list. See
     ///     `SkillsToolContext.marketplaces`. It has no default, thus the
     ///     overload with no `marketplaces:` keeps its full name, which a
     ///     host can keep as a function reference.
@@ -213,7 +213,7 @@ extension SkillsTool {
     ///     the tool description may have.
     ///   - visibilityPredicate: Which catalog entries this tool presents.
     ///   - sandboxProbe: The probe that tells if the process is sandboxed.
-    /// - Returns: The fused `skills` tool, with no marketplace operation.
+    /// - Returns: The fused `skills` tool.
     /// - Throws: Whatever the overload with `marketplaces:` throws.
     public static func make(
         registry: SkillsRegistry,

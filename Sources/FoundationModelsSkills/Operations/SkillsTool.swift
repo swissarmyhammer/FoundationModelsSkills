@@ -78,30 +78,18 @@ public enum SkillsTool {
         return try SkillsCatalogTool(
             context: context, name: toolName,
             description: SkillsToolDescription.make(catalog: catalog, characterLimit: catalogCharacterLimit),
-            operations: operations(for: context.mode, withMarketplaces: context.marketplaces != nil),
+            operations: operations(for: context.mode),
             resolver: makeResolver(), skillIDs: catalog.map(\.id),
             skillsGraph: SkillsGraph(registry: context.registry, marketplaces: context.marketplaces))
     }
 
     /// The operations of the tool in `mode`, in schema order.
     ///
-    /// - Parameters:
-    ///   - mode: The mode of the tools of the host.
-    ///   - withMarketplaces: Whether the host keeps a marketplace list.
-    /// - Returns: All the skill operations in `ToolMode.open`; each one but
-    ///   `RunScript` in `ToolMode.sandboxed`. With a marketplace list, also
-    ///   the six marketplace operations.
-    private static func operations(
-        for mode: ToolMode, withMarketplaces: Bool
-    ) -> [AnyOperation<SkillsToolContext>] {
+    /// - Parameter mode: The mode of the tools of the host.
+    /// - Returns: All the operations in `ToolMode.open`; each one but
+    ///   `RunScript` in `ToolMode.sandboxed`.
+    private static func operations(for mode: ToolMode) -> [AnyOperation<SkillsToolContext>] {
         let scriptOperations = mode == .open ? [AnyOperation(RunScript.self)] : []
-        let marketplaceOperations: [AnyOperation<SkillsToolContext>] =
-            withMarketplaces
-            ? [
-                AnyOperation(AddMarketplace.self), AnyOperation(EditMarketplace.self),
-                AnyOperation(RemoveMarketplace.self), AnyOperation(ListMarketplace.self),
-                AnyOperation(ShowMarketplace.self), AnyOperation(ResetMarketplace.self),
-            ] : []
         return [
             AnyOperation(SearchSkill.self),
             AnyOperation(ListSkill.self),
@@ -116,7 +104,7 @@ public enum SkillsTool {
             AnyOperation(EnableSkill.self),
             AnyOperation(DisableSkill.self),
             AnyOperation(ListDiagnostics.self),
-        ] + marketplaceOperations
+        ]
     }
 
     /// Builds the forgiving resolver `make(context:)` fuses the tool with.
@@ -128,15 +116,14 @@ public enum SkillsTool {
     /// "content": …}` fits only `edit skill`, and it runs `edit skill`. A model
     /// sends `{"id": "kanban"}` with no `op` to load a skill, and those keys
     /// fit `use skill`, `show skill`, `list resource`, `add skill`,
-    /// `edit skill`, `remove skill`, `enable skill`, `disable skill`, and the marketplace operations that
-    /// take an `id`. `defaultOp` settles that tie on
-    /// `use skill`.
+    /// `edit skill`, `remove skill`, `enable skill` and `disable skill`.
+    /// `defaultOp` settles that tie on `use skill`.
     ///
     /// The names and the aliases come from `NounAliasTable.skill`, the table
     /// that `SkillsGraph` reads too. The words as given win over an alias,
     /// and a noun matches in the singular and in the plural. Thus `read
-    /// resource` and `show marketplace` need no entry of their own, although
-    /// the resolver has a default alias for `read` and `show`.
+    /// resource` needs no entry of its own, although the resolver has a
+    /// default alias for `read`.
     ///
     /// - Returns: A resolver over the table of the noun `skill`, with
     ///   `nounAliases`, and with `use skill` as the op of an

@@ -4,10 +4,8 @@ import Marketplace
 /// The fields of one marketplace source as a client or the model gives
 /// them: each field is optional.
 ///
-/// The `skills` GraphQL endpoint (`addMarketplace`, `updateMarketplace`) and
-/// the `add marketplace` and `edit marketplace` operations of the `skills`
-/// tool use this one type, thus the two surfaces read the fields the same
-/// way (D190, D100). The `MarketplaceRegistry` of the `Marketplace` module then
+/// The `skills` GraphQL endpoint (`addMarketplace`, `updateMarketplace`)
+/// uses this type (D190, D100). The `MarketplaceRegistry` of the `Marketplace` module then
 /// checks, saves and announces the source.
 public struct MarketplaceSourceFields: Sendable, Equatable {
     /// The location, or `nil` for no change.

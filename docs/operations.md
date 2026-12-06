@@ -78,12 +78,6 @@ whole session:
 | `enable skill` | `id` (req) | Turns a skill on: writes `enabled: true` into its `SKILL.md`, in the writable layer of the highest precedence that holds the skill. The answer is one plain-text sentence that names the skill, the layer and the path of the file. |
 | `disable skill` | `id` (req) | Turns a skill off: writes `enabled: false`, with the same rules as `enable skill`. The files stay, and no model surface shows the skill. |
 | `list diagnostics` | — | Lists each finding of the load of the skills, one line each: the severity, the code, the id of the skill, the path of its `SKILL.md`, and the message. A skill that does not load is in the list too. See [The diagnostics](#the-diagnostics). |
-| `add marketplace` | `url` (req), `ref?`, `sha?`, `path?`, `alias?`, `skills?`, `autoUpdate?` | Adds a skill marketplace to the end of the list. The answer is one plain-text sentence that names the id and the URL. See [Change the marketplace list](#change-the-marketplace-list). |
-| `edit marketplace` | `id` (req), `url?`, `ref?`, `sha?`, `path?`, `alias?`, `skills?`, `allSkills?`, `autoUpdate?` | Changes the fields that the call gives, and keeps the marketplace in its place in the list. An empty text clears `ref`, `sha`, `path` or `alias`. `allSkills: true` takes all the skills again. `update marketplace` is the same operation. |
-| `remove marketplace` | `id` (req) | Removes one marketplace from the list. |
-| `list marketplace` | — | Gives one line for each marketplace: its id and its URL. |
-| `show marketplace` | `id` (req) | Gives each field of one marketplace, one line each. |
-| `reset marketplace` | — | Makes the list the default list of the host again. The answer is one plain-text sentence that names the id of each marketplace of the new list. `reset marketplaces` is the same operation. |
 
 ### The other names of an operation
 
@@ -261,26 +255,20 @@ The severity is `ERROR`, `WARNING` or `ADVISORY`. In Swift, `ERROR` is
 
 ## Change the marketplace list
 
-The six marketplace operations read and change the `MarketplaceRegistry` of
-`FoundationModelsMarketplaces` that the host gives in the `marketplaces:` argument of
-`SkillsTool.make(registry:)` or of `SkillsToolContext`.
-The tool has these operations only when the host gives a registry.
+The `skills` tool has no marketplace operation. The `marketplaces` tool of
+`FoundationModelsMarketplaces` has them (D249). An `op` of the `skills` tool
+that names a marketplace runs nothing, and its answer names that tool:
 
-- The id of a marketplace is its alias, or else its repository name.
-- A refusal of the registry is a corrective sentence: a duplicate id, an
-  unknown id, or a source that is not usable, for example an empty URL.
-- The registry saves the list and then sends a change. The registry does not
-  fetch the marketplace: the host makes a new `MarketplaceStore` from the
-  list on each change, and the skills of the marketplace load from that
-  store.
-- A reset asks the storage of the host for its default list
-  (`MarketplaceSourceStorage.resetSources()`). The registry sends one change
-  for each id that the reset removes, adds or changes.
-- The `skills` GraphQL endpoint has the same changes for a client:
-  `addMarketplace`, `updateMarketplace`, `removeMarketplace` and
-  `resetMarketplaces`, with the
-  queries `marketplaces` and `marketplace(id:)` and the subscription
-  `marketplaceChanges(after:)`.
+```text
+The `skills` tool has no operation `add marketplace`. Call the `marketplaces` tool to read or change a marketplace.
+```
+
+The `skills` GraphQL endpoint still has the marketplace fields for a client:
+`addMarketplace`, `updateMarketplace`, `removeMarketplace` and
+`resetMarketplaces`, with the queries `marketplaces` and `marketplace(id:)` and
+the subscription `marketplaceChanges(after:)`. They read and change the
+`MarketplaceRegistry` that the host gives in the `marketplaces:` argument of
+`SkillsTool.make(registry:)` or of `SkillsToolContext`.
 
 ## The `use skill` answer
 
@@ -415,13 +403,13 @@ match, the rendered body of that match in a `skill` field.
 
 ## Marketplaces
 
-The model surface holds no marketplace operation. A marketplace skill is an
+The `skills` tool holds no marketplace operation. A marketplace skill is an
 ordinary skill of the same catalog, thus `search skill`, `list skills`, and `use
 skill` show it with no change. A `search skill` or `list skills` line gives the
 id and the description only. The `/` command listing
 (`registry.commandListing()`) names the marketplace that the skill came from,
-for example `swissarmyhammer-skills@1a2b3c4`. The model cannot add, remove, pin,
-or update a marketplace: that work belongs to the host. See
+for example `swissarmyhammer-skills@1a2b3c4`. This tool cannot add, remove, pin,
+or update a marketplace: the `marketplaces` tool does that work. See
 [marketplaces.md](marketplaces.md).
 
 ## Verb aliases
@@ -446,8 +434,8 @@ required parameters.
 
 Each operation is inferable unless it opts out with `isInferable: false`. No
 operation of this tool opts out. Thus a call with no `op` can run an
-operation that writes (`add`, `edit` and `remove skill`, `run script`, and
-each marketplace operation), the same as an operation that only reads. When
+operation that writes (`add`, `edit` and `remove skill`, and `run script`),
+the same as an operation that only reads. When
 the keys fit several operations, `defaultOp` settles the tie: the tool sets
 `use skill` as the `defaultOp` of its resolver. A call with no `op` that fits
 no operation, or that fits several operations and not `use skill`, does not
@@ -455,8 +443,7 @@ run. Its answer tells the model to name the operation, and lists the
 operations that fit the keys and each valid operation.
 
 - `{"id": "kanban"}` fits `use skill`, `show skill`, `list resource`, `add`,
-  `edit`, `remove`, `enable` and `disable skill`. When the host gives a marketplace list, it also fits `show`, `edit` and
-  `remove marketplace`. `defaultOp` settles the tie on `use skill`, thus the
+  `edit`, `remove`, `enable` and `disable skill`. `defaultOp` settles the tie on `use skill`, thus the
   call loads the skill. In `ToolMode.open` the body of the skill can run its
   shell commands, the same as for a call that names `use skill`.
 - `{"id": "kanban", "layer": "project"}` fits `add skill`, `edit skill` and
@@ -465,8 +452,6 @@ operations that fit the keys and each valid operation.
   only `remove skill`, and it removed the skill.
 - `{"id": "kanban", "path": "notes.md", "content": "Text."}` fits only
   `edit skill`. It runs, and it writes the file.
-- `{"url": "github:acme/skills"}` fits only `add marketplace`. It runs, and
-  it adds the marketplace.
 - `{"id": "kanban", "arguments": []}` fits only `use skill`, and loads the
   skill with no arguments.
 - `{"arguments": {"op": "use skill", "id": "kanban"}}` is the same call as
