@@ -31,7 +31,7 @@ extension SearchMetadata {
     ///   - marketplaceID: The id of the marketplace, or `nil` for a local
     ///     skill.
     init(
-        ofSkill id: String, description: String, frontmatter: [String: FrontmatterValue], dates: SkillFileDates,
+        ofSkill id: String, description: String, frontmatter: [String: FrontmatterValue], dates: FileDates,
         layer: DotfolderStack.Source, isEnabled: Bool, marketplaceID: String?
     ) {
         var values = frontmatter.mapValues(MetadataValue.init)

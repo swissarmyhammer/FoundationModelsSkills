@@ -144,7 +144,7 @@ struct SkillQueryTests {
     /// A marketplace skill refers to its marketplace.
     @Test func aMarketplaceSkillRefersToItsMarketplace() {
         let metadata = SearchMetadata(
-            ofSkill: "a", description: "", frontmatter: [:], dates: SkillFileDates(of: URL(filePath: "/nosuchfile")),
+            ofSkill: "a", description: "", frontmatter: [:], dates: FileDates(of: URL(filePath: "/nosuchfile")),
             layer: .marketplace, isEnabled: true, marketplaceID: "shop")
 
         #expect(metadata.references == [MetadataReference(noun: "marketplace", id: "shop")])

@@ -788,7 +788,7 @@ public struct SkillsRegistry: Sendable {
         /// skill.
         let marketplace: MarketplaceProvenance?
         /// The dates of the winning `SKILL.md`, read with this generation.
-        let fileDates: SkillFileDates
+        let fileDates: FileDates
         let isModelVisible: Bool
         let isUserInvocable: Bool
         let isPreloaded: Bool
@@ -819,7 +819,7 @@ public struct SkillsRegistry: Sendable {
             self.winningLayer = winningLayer
             self.contributingDirectories = contributingDirectories
             self.marketplace = marketplace
-            fileDates = SkillFileDates(of: SkillDiscovery.skillFileURL(in: discovered.skillDirectory))
+            fileDates = FileDates(of: SkillDiscovery.skillFileURL(in: discovered.skillDirectory))
 
             let visibility = ResolvedVisibility(validated: validated)
             isModelVisible = visibility.isModelVisible
