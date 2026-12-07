@@ -321,7 +321,7 @@ public enum SkillValidator {
     // MARK: - description: / compatibility: character limits
 
     /// The spec's `description:` character limit.
-    private static let descriptionCharacterLimit = 1024
+    internal static let descriptionCharacterLimit = 1024
     /// The spec's `compatibility:` character limit.
     private static let compatibilityCharacterLimit = 500
 

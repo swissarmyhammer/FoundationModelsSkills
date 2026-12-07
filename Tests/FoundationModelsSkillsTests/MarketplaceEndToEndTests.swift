@@ -314,7 +314,7 @@ struct MarketplaceEndToEndTests {
 
             let searcher = MetadataSearcher(
                 items: registry.metadata().filter(\.isModelVisible),
-                weights: Weights(cosine: 0),
+                signals: [.bm25, .trigram],
                 embedder: FakeEmbedder(vectorLength: embeddingVectorLength))
             let agent = SkillSearchAgent(searcher: searcher)
             tool = try SkillsTool.make(

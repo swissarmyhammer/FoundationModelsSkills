@@ -68,7 +68,7 @@ final class FakeEmbedder: PooledEmbedding {
     /// - Returns: One all-zero vector of `vectorLength` values for each text.
     func embed(texts: [String]) async throws -> [[Float]] {
         if let gate { await gate.waitUntilOpen() }
-        counter.increment(by: texts.filter { !$0.hasPrefix(ReloadTestSupport.markerSkillID) }.count)
+        counter.increment(by: texts.filter { !$0.contains(ReloadTestSupport.markerSkillID) }.count)
         return texts.map { _ in [Float](repeating: 0, count: vectorLength) }
     }
 }

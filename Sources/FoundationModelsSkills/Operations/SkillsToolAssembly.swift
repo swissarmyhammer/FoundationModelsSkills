@@ -33,8 +33,8 @@ extension SkillsTool {
     /// every search that has words to rank, and the retrieval tier answers
     /// when the model fails.
     ///
-    /// This factory is `async` because a non-`nil` `embedder` embeds every
-    /// item's block while it builds the index.
+    /// This factory starts the embed of the skills, and does not wait for it. A
+    /// search before the end of the embed uses the words only.
     ///
     /// - Parameters:
     ///   - registry: The registry every operation dereferences at dispatch
@@ -42,8 +42,8 @@ extension SkillsTool {
     ///   - model: The FoundationModels model that answers each selection
     ///     prompt: for example `SystemLanguageModel.default`, or a
     ///     `PooledModel` of FoundationModelsExtras.
-    ///   - embedder: The embedder that embeds every item's block at build
-    ///     time, and the query at search time: for example a `PooledEmbedder`
+    ///   - embedder: The embedder that embeds the description and the body
+    ///     of each skill, and the query at search time: for example a `PooledEmbedder`
     ///     of FoundationModelsExtras. Defaults to `nil`, which leaves the
     ///     cosine signal out.
     ///   - followReloads: Whether the tool follows `registry.onReload`
@@ -94,15 +94,14 @@ extension SkillsTool {
     /// model, such as a command-line driver or a typeahead field, uses this
     /// one.
     ///
-    /// This factory is `async` for the same reason as the one above: a
-    /// non-`nil` `embedder` embeds every item's block while it builds the
-    /// index. A `nil` `embedder` leaves the search keyword-only.
+    /// This factory starts the embed of the skills, and does not wait for it. A
+    /// `nil` `embedder` leaves the search keyword-only.
     ///
     /// - Parameters:
     ///   - registry: The registry every operation dereferences at dispatch
     ///     time.
-    ///   - embedder: The embedder that embeds every item's block at build
-    ///     time, and the query at search time. Defaults to `nil`, which
+    ///   - embedder: The embedder that embeds the description and the body
+    ///     of each skill, and the query at search time. Defaults to `nil`, which
     ///     leaves the cosine signal out.
     ///   - followReloads: Whether the tool follows `registry.onReload`
     ///     itself. Defaults to `true`. See `assemble(registry:mode:embedder:
@@ -240,11 +239,11 @@ extension SkillsTool {
     ) async throws -> SkillsToolContext {
         let reloads = followReloads ? registry.onReload : nil
         let catalogReloads = registry.onReload
-        let index = await MetadataIndex.build(
-            items: registry.searchItems(),
-            embedder: embedder)
-        let searcher = MetadataSearcher(index: index, mode: mode, embedder: embedder, selection: selection)
+        let searcher = MetadataSearcher(
+            items: [SkillMetadata](), mode: mode, embedder: embedder, selection: selection)
         let agent = SkillSearchAgent(searcher: searcher, visibilityPredicate: visibilityPredicate)
+        // The update starts the embed and does not wait for it.
+        await agent.update(from: registry)
         let noticeFollower = SkillsCatalogNoticeFollower(
             reloads: catalogReloads, seed: registry.metadata(), visibilityPredicate: visibilityPredicate)
         return try SkillsToolContext(

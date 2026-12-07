@@ -1,22 +1,14 @@
 import FoundationModelsMetadataRegistry
 
-/// Conforms `SkillsRegistry`'s `SkillMetadata` row to
-/// `FoundationModelsMetadataRegistry`'s `SearchableMetadata` protocol, so a
-/// `MetadataSearcher<SkillMetadata>` can index and retrieve it directly
-///.
+/// Gives a skill to the search of the metadata registry.
 ///
-/// `SkillMetadata`'s own `id` already satisfies the protocol's stable-id
-/// requirement; only `renderBlock()` is new here.
+/// The search reads the id and the values of `searchMetadata` as short texts,
+/// and the description and the body as the long text.
 extension SkillMetadata: SearchableMetadata {
-    /// Renders this row to the text block `MetadataSearcher` tokenizes,
-    /// trigrams, and embeds: this row's id, its rendered description, and a
-    /// parameter summary line.
+    /// Renders the text that a selection model reads: the id, the description
+    /// and a line with the parameters. It never has the body.
     ///
-    /// Never a skill's full body -- `SkillMetadata` doesn't carry one in the
-    /// first place, so this block is body-free by construction, not by an
-    /// extra omission rule here.
-    ///
-    /// - Returns: The rendered search-surface text block.
+    /// - Returns: The text.
     public func renderBlock() -> String {
         var lines = [id]
         if !description.isEmpty {
@@ -26,5 +18,15 @@ extension SkillMetadata: SearchableMetadata {
             lines.append("Parameters: \(parameters.joined(separator: ", "))")
         }
         return lines.joined(separator: "\n")
+    }
+
+    /// Gives the body of the `SKILL.md` as it is in the file. A search renders
+    /// no body, thus it starts no command.
+    ///
+    /// - Parameter block: The text of `renderBlock()`, which has no body.
+    /// - Returns: The body. A value that a caller made has no body and can have
+    ///   no `searchMetadata`, thus it gives its description.
+    public func renderBody(from block: String) -> String? {
+        body ?? description
     }
 }

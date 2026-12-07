@@ -277,8 +277,7 @@ struct SkillsToolAssemblyTests {
     /// same factory with the double ranks the aligned skill first. Each
     /// other skill embeds orthogonally, and a zero cosine score is still a
     /// cosine rank, thus those skills follow it. Only the cosine signal can
-    /// make that difference, thus the `embedder:` parameter the `async`
-    /// signature exists for is honored.
+    /// make that difference, thus the factory uses its `embedder:` parameter.
     @Test func theEmbedderReachesTheSearcherAndItsCosineSignalRanksAMatch() async throws {
         let registry = Self.makeFixtureRegistry()
         let embedder = AxisAlignedEmbedder(
@@ -287,7 +286,11 @@ struct SkillsToolAssemblyTests {
         let withoutEmbedder = try await SkillsTool.make(registry: registry)
         let withEmbedder = try await SkillsTool.make(registry: registry, embedder: embedder)
         let keywordOnlyIDs = try await Self.searchIDs(through: withoutEmbedder, query: Self.cosineOnlyQuery)
-        let cosineIDs = try await Self.searchIDs(through: withEmbedder, query: Self.cosineOnlyQuery)
+        // The factory does not wait for the embed, thus the test searches until
+        // the vectors are there.
+        let cosineIDs = await ReloadTestSupport.poll(
+            { (try? await Self.searchIDs(through: withEmbedder, query: Self.cosineOnlyQuery)) ?? [] },
+            until: { !$0.isEmpty }, timeout: ReloadTestSupport.expectedSignalTimeout)
 
         #expect(keywordOnlyIDs.isEmpty)
         #expect(cosineIDs.first == Self.alignedSkillID)

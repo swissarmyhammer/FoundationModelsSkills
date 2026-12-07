@@ -55,8 +55,8 @@ struct SkillSearch: Sendable {
     ///   - text: The text of the query. The metadata registry reads it.
     ///   - limit: The most matches of the page.
     ///   - cursor: The text of the cursor of the page before, or `nil`.
-    ///   - hasSnippets: Whether each match has a snippet. The text of a skill
-    ///     in the index is short, thus a snippet can be the full text.
+    ///   - hasSnippets: Whether each match has a snippet: a part of the
+    ///     description and the body, not longer than a description can be.
     ///   - visibleIDs: The ids of the skills that the caller can see.
     /// - Returns: The page.
     /// - Throws: ``SkillSearchError``, or the error of a model that the mode
@@ -75,11 +75,15 @@ struct SkillSearch: Sendable {
             guard let place = SearchCursor(text) else { throw SkillSearchError.invalidCursor }
             return place
         }
-        await agent.updateKeywordIndex(from: registry)
-        let longest = hasSnippets ? registry.searchItems().map { $0.renderBlock().count }.max() : nil
+        await agent.update(from: registry)
+        // The Agent Skills specification limits a description to this count of
+        // characters. A snippet has the same limit, thus it can show a full
+        // description, but not a full body.
         do {
             return try await agent.page(
-                of: query, limit: limit, snippetLength: longest, cursor: place, visible: visibleIDs.contains)
+                of: query, limit: limit,
+                snippetLength: hasSnippets ? SkillValidator.descriptionCharacterLimit : nil, cursor: place,
+                visible: visibleIDs.contains)
         } catch is SearchCursorMismatch {
             throw SkillSearchError.invalidCursor
         }

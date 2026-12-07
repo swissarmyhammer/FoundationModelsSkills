@@ -8,7 +8,7 @@ import Tracing
 ///
 /// The metadata registry has the query syntax, the filter, the order and the
 /// cursor. The caller makes the `MetadataSearcher` and thus selects the mode,
-/// the selection model, the weights and the embedder. With the mode `.auto`, a
+/// the selection model, the signals and the embedder. With the mode `.auto`, a
 /// model that fails gives the order of the retrieval tier.
 ///
 /// The `skills` tool and the `skills` endpoint use one agent. Its index has
@@ -116,48 +116,25 @@ public struct SkillSearchAgent: Sendable {
         await searcher.update(items: items)
     }
 
-    /// Gives the skills that `registry` has now to the index, and waits for
-    /// the embedder.
+    /// Gives the skills that `registry` has now to the index. Each search that
+    /// starts after this call finds them. The call does not wait for the
+    /// embedder.
     ///
     /// - Parameter registry: The registry whose skills the index has.
     func update(from registry: SkillsRegistry) async {
         await searcher.update(from: registry)
     }
-
-    /// Gives the skills that `registry` has now to the index, and does not
-    /// wait for the embedder.
-    ///
-    /// When the call returns, a keyword search finds the new items. The
-    /// metadata registry embeds the new texts after that.
-    ///
-    /// - Parameter registry: The registry whose skills the index has.
-    func updateKeywordIndex(from registry: SkillsRegistry) async {
-        await searcher.updateKeywordIndex(from: registry)
-    }
 }
 
-/// The two functions read the skills on this actor, in the same step that
-/// changes the index. Thus, of two updates at the same time, the second one
-/// never puts older skills into the index.
 extension MetadataSearcher where Item == SkillMetadata {
     /// Replaces the items with the skills of `registry`.
+    ///
+    /// The function reads the skills on this actor, in the same step that
+    /// changes the index. Thus, of two updates at the same time, the second one
+    /// never puts older skills into the index.
     ///
     /// - Parameter registry: The registry to read.
     fileprivate func update(from registry: SkillsRegistry) async {
         await update(items: registry.searchItems())
-    }
-
-    /// Replaces the items with the skills of `registry`, and returns before
-    /// the embed of the new texts ends.
-    ///
-    /// `update(items:)` replaces the keyword index before it waits for the
-    /// first time, which is for the embedder. The task starts at once on this
-    /// actor and runs to that point before this function continues.
-    ///
-    /// - Parameter registry: The registry to read.
-    fileprivate func updateKeywordIndex(from registry: SkillsRegistry) {
-        let items = registry.searchItems()
-        guard self.items() != items else { return }
-        Task.immediate { await self.update(items: items) }
     }
 }

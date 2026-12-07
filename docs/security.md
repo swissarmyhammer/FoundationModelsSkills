@@ -74,7 +74,9 @@
 - **Server-side providers see the transcript.** A rendered skill body —
   with all environment variables exposed and shell output inlined — goes
   off-device if a session routes to a cloud provider. The search agent
-  sees only metadata, not rendered bodies. This limits exposure during
+  never sees a rendered body. A selection model gets only metadata. The
+  embedder of the host also gets the body as it is in the file, with no
+  environment values and no shell output. This limits exposure during
   discovery. A used skill's full rendered body goes to the provider. This
   is a deliberate, accepted trade for the on-device-Mac use case.
 - **Trust-gate untrusted project layers yourself.** A project `.skills/`

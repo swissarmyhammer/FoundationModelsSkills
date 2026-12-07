@@ -15,7 +15,7 @@
 // (`Sources/FoundationModelsMetadataRegistry/FoundationModelsRankerReexport.swift`),
 // thus the second line below gives a host the whole search and selection
 // seam: `MetadataSearcher`, `SearchMode`, `Match`, `SelectionConfig`,
-// `SelectionTierUnavailable`, and `SignalWeights`.
+// `SelectionTierUnavailable`, and `SearchSignal`.
 //
 // The selection model is a FoundationModels `LanguageModel`, for example
 // `SystemLanguageModel.default`. A host names that type through its own

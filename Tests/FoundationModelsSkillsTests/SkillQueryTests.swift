@@ -244,7 +244,7 @@ struct SkillQueryTests {
         let gate = EmbedGate()
         await gate.close()
         let searcher = MetadataSearcher(
-            items: registry.searchItems(), weights: Weights(cosine: 0),
+            items: registry.searchItems(), signals: [.bm25, .trigram],
             embedder: FakeEmbedder(vectorLength: 2, gate: gate))
         let context = try SkillsToolContext(
             registry: registry, searchAgent: SkillSearchAgent(searcher: searcher), mode: registry.mode)
@@ -254,6 +254,40 @@ struct SkillQueryTests {
         let text = try await SearchSkill(query: "bravo").execute(in: context).text
 
         #expect(SkillLineReader.ids(in: text) == ["bravo"])
+        await gate.open()
+    }
+
+    /// The rows of `onReload` are the rows of `metadata()`, with the metadata
+    /// and the body for the search. Thus a host that gives them to the index
+    /// does not change what a search finds.
+    @Test func aReloadPublishesTheRowsWithTheirSearchMetadata() async throws {
+        let root = try HotReloadTestSupport.makeTempDirectory()
+        defer { LayerFixtureSupport.removeDirectories([root]) }
+        let registry = SkillsRegistry(roots: [root], mode: .open)
+        var reloads = registry.onReload.makeAsyncIterator()
+        try ReloadTestSupport.writeSkillFile(id: "bravo", in: root)
+        registry.reload()
+
+        let rows = try #require(await reloads.next())
+
+        #expect(rows.map(\.id) == ["bravo"])
+        #expect(rows == registry.metadata())
+    }
+
+    /// The assembly of the tool does not wait for the embedder.
+    @Test func theAssemblyDoesNotWaitForTheEmbedder() async throws {
+        let root = try HotReloadTestSupport.makeTempDirectory()
+        defer { LayerFixtureSupport.removeDirectories([root]) }
+        try ReloadTestSupport.writeSkillFile(id: "bravo", in: root)
+        let gate = EmbedGate()
+        await gate.close()
+
+        let context = try await SkillsTool.makeContext(
+            registry: SkillsRegistry(roots: [root], mode: .open), mode: .retrieval,
+            embedder: FakeEmbedder(vectorLength: 2, gate: gate), selection: nil, followReloads: false,
+            visibilityPredicate: { $0.isModelVisible }, sandboxProbe: .fixed(false))
+
+        #expect(context.visibleSkills.map(\.id) == ["bravo"])
         await gate.open()
     }
 
@@ -280,6 +314,24 @@ struct SkillQueryTests {
         let page = try await fixture.page(query: "owner:ann release", first: 1)
 
         #expect(page.snippets.count == 1 && page.snippets.allSatisfy { $0.contains("release notes") })
+    }
+
+    /// A word that only the body of a skill has finds the skill, in the tool
+    /// and in the endpoint. The snippet has the word, and is not longer than a
+    /// description can be.
+    @Test func aWordOfTheBodyFindsTheSkill() async throws {
+        let filler = String(repeating: "Read the next line. ", count: SkillValidator.descriptionCharacterLimit)
+        let text = "---\nname: long\ndescription: Do a thing.\n---\n\(filler)Calibrate the zeppelin.\n"
+        let fixture = try await Fixture(files: Self.files.merging(["long": text]) { $1 })
+        defer { fixture.remove() }
+
+        let page = try await fixture.page(query: "zeppelin", first: Self.wholePage)
+        let answer = try await fixture.call(["query": "zeppelin"])
+
+        #expect(page.ids == ["long"])
+        #expect(SkillLineReader.ids(in: answer) == ["long"])
+        let snippet = try #require(page.snippets.first)
+        #expect(snippet.contains("zeppelin") && snippet.count <= SkillValidator.descriptionCharacterLimit)
     }
 
     /// With no `limit`, the pages fit in the text budget, and the cursors give

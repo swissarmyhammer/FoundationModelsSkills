@@ -42,17 +42,17 @@ struct HotReloadTests {
         let embedGate = EmbedGate()
         let embedder = FakeEmbedder(vectorLength: 2, gate: embedGate)
         let diagnostics = Recorder<MetadataDiagnostic>()
-        // `weights: cosine: 0` matters beyond "this scenario never asserts
+        // `signals:` with no cosine matters beyond "this scenario never asserts
         // on cosine ranking" (already true before this change): step 1
         // deliberately closes `embedGate` around a catalog-item re-embed to
         // observe it mid-flight, and a concurrent `search` call's own cosine
         // scoring would otherwise call `embedder.embed(texts:)` a *second* time
         // for the query -- on the same gate the test's own code is still
-        // awaiting the search to return before it can open. A nonzero
-        // cosine weight here would self-deadlock step 1 against itself.
+        // awaiting the search to return before it can open. The
+        // cosine signal here would self-deadlock step 1 against itself.
         let searcher = MetadataSearcher(
             items: registry.metadata().filter(\.isModelVisible),
-            weights: Weights(cosine: 0),
+            signals: [.bm25, .trigram],
             embedder: embedder,
             onDiagnostic: { diagnostics.record($0) }
         )
@@ -192,10 +192,9 @@ struct HotReloadTests {
 
     // MARK: - Step 2: edit
 
-    /// Edits `bravo`'s description (the text `renderBlock()` actually
-    /// indexes -- `SkillMetadata.renderBlock()` never includes a skill's
-    /// body) and `charlie`'s preloaded body, confirming only the changed
-    /// searcher-visible item re-embeds, then re-writes `bravo` with
+    /// Edits `bravo`'s description and `charlie`'s preloaded body, confirming
+    /// that only these two items re-embed, because the index has the
+    /// description and the body of each skill, then re-writes `bravo` with
     /// identical content, confirming that the rebuild finds the same catalog
     /// and gives no `update(items:)` call and zero further re-embeds.
     ///
@@ -220,11 +219,11 @@ struct HotReloadTests {
             body: "Preload payload v2 for charlie.")
         try await ReloadTestSupport.expectExactlyOneEvent(updates, since: baseline, of: registry, in: root)
         await Self.waitForEmbeddedTextCount(
-            embedder, atLeast: countBeforeEdit + 1, timeout: ReloadTestSupport.expectedSignalTimeout)
+            embedder, atLeast: countBeforeEdit + 2, timeout: ReloadTestSupport.expectedSignalTimeout)
         let countAfterRealEdit = embedder.embeddedTextCount
         #expect(
-            countAfterRealEdit == countBeforeEdit + 1,
-            "only the item with a new description should re-embed -- the body of charlie is not in the index"
+            countAfterRealEdit == countBeforeEdit + 2,
+            "only the item with a new description and the item with a new body should re-embed"
         )
 
         let preloadedAfterEdit = await registry.preloadedBodies()

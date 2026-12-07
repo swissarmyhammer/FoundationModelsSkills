@@ -138,6 +138,10 @@ The rules of a page:
   them when the page is empty.
 - A search finds the skills that the registry has at the time of the call. It
   does not wait for the embed of a new skill.
+- A search reads the id and the metadata of a skill, its description, and its
+  body as it is in the file. It renders no body, thus it starts no command.
+- A snippet of the endpoint is a part of the description and the body, with at
+  most 1024 characters.
 
 In the tool, the text of a wrong search starts with the same code as the error
 of the endpoint.

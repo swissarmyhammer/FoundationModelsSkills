@@ -59,6 +59,11 @@ public struct SkillMetadata: Sendable, Equatable {
     /// makes, until the caller sets it.
     public var searchMetadata = SearchMetadata()
 
+    /// The body of the `SKILL.md` as it is in the file, for the search only.
+    ///
+    /// `SkillsRegistry` fills it. It is `nil` in a value that a caller makes.
+    internal var body: String?
+
     /// Creates a `SkillMetadata` by directly assigning every field.
     ///
     /// - Parameters:
@@ -1410,6 +1415,7 @@ public struct SkillsRegistry: Sendable {
             ofSkill: entry.id, description: description, frontmatter: entry.frontmatter.values,
             dates: entry.fileDates, layer: entry.winningLayer.source, isEnabled: isEnabled,
             marketplaceID: entry.marketplace?.id)
+        row.body = entry.body
         return row
     }
 
@@ -1782,10 +1788,7 @@ public struct SkillsRegistry: Sendable {
     /// hold a skill that does not load, and the marketplace commit of each
     /// layer that they name.
     private struct CatalogFingerprint: Sendable, Equatable {
-        /// The `metadata()` rows, which `onReload` publishes, with no search
-        /// metadata. That metadata has the dates of the files, and a new date
-        /// of a file with the same text is not a change of the catalog. The
-        /// rest of it is in `contents`.
+        /// The `metadata()` rows, which `onReload` publishes.
         let metadata: [SkillMetadata]
 
         /// The `skillContents()` values, the skills that are off included.
@@ -1799,11 +1802,7 @@ public struct SkillsRegistry: Sendable {
         ///
         /// - Parameter registry: The registry to read.
         init(of registry: SkillsRegistry) {
-            metadata = registry.metadata().map { row in
-                var row = row
-                row.searchMetadata = SearchMetadata()
-                return row
-            }
+            metadata = registry.metadata()
             contents = registry.skillContents()
             diagnostics = registry.diagnostics
         }
@@ -1811,12 +1810,26 @@ public struct SkillsRegistry: Sendable {
         /// Tells if two fingerprints show the same catalog: the same
         /// metadata, the same skill contents, and the same diagnostics.
         ///
+        /// The search metadata has the dates of the files, and a new date of a
+        /// file with the same text is not a change of the catalog. Thus this
+        /// function does not compare it. The rest of it is in `contents`.
+        ///
         /// - Parameters:
         ///   - lhs: The first fingerprint.
         ///   - rhs: The second fingerprint.
         /// - Returns: `true` when all three parts are equal.
         static func == (lhs: CatalogFingerprint, rhs: CatalogFingerprint) -> Bool {
-            lhs.metadata == rhs.metadata && lhs.contents == rhs.contents && lhs.diagnostics == rhs.diagnostics
+            lhs.rowsWithNoSearchMetadata == rhs.rowsWithNoSearchMetadata && lhs.contents == rhs.contents
+                && lhs.diagnostics == rhs.diagnostics
+        }
+
+        /// The rows of `metadata`, each with no search metadata.
+        private var rowsWithNoSearchMetadata: [SkillMetadata] {
+            metadata.map { row in
+                var row = row
+                row.searchMetadata = SearchMetadata()
+                return row
+            }
         }
     }
 
