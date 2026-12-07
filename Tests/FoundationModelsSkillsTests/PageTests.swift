@@ -1,0 +1,192 @@
+import Foundation
+import FoundationModels
+import FoundationModelsExtras
+import Testing
+
+@testable import FoundationModelsSkills
+
+/// Each list and search of the tool gives pages of ``ListPaging/defaultSize`` items
+/// with a cursor.
+struct PageTests {
+    /// The count of skills of the fixture: more than two pages.
+    private static let skillCount = 23
+
+    /// The count of files of the skill `files`.
+    private static let fileCount = 23
+
+    /// The ids of the skills of the fixture, in id order.
+    private static let ids = (1...skillCount).map { String(format: "skill-%02d", $0) }
+
+    /// A registry with ``skillCount`` skills. The skill `skill-01` has
+    /// ``fileCount`` files.
+    private struct Fixture {
+        let root: URL
+        let context: SkillsToolContext
+
+        init() throws {
+            root = try HotReloadTestSupport.makeTempDirectory()
+            for id in PageTests.ids {
+                try ReloadTestSupport.writeSkillFile(id: id, in: root, extraFrontmatter: "tags: [paged]\n")
+            }
+            for id in PageTests.ids.prefix(PageTests.skillCount / 2) {
+                _ = try LayerFixtureSupport.writeTextFile(
+                    "---\nname: other-name\ndescription: Does it.\ntags: [paged]\n---\nDo it.\n", at: "\(id)/SKILL.md", in: root)
+            }
+            for number in 1...PageTests.fileCount {
+                _ = try LayerFixtureSupport.writeTextFile(
+                    "content", at: String(format: "skill-01/file-%02d.txt", number), in: root)
+            }
+            context = try FixtureLibrary.makeSkillsToolContext(registry: SkillsRegistry(roots: [root], mode: .open))
+        }
+
+        func remove() {
+            LayerFixtureSupport.removeDirectories([root])
+        }
+    }
+
+    /// Reads the cursor of the last line of an answer.
+    private static func cursor(in text: String) -> String? {
+        text.components(separatedBy: "this cursor: ").dropFirst().first.map { String($0.prefix { $0 != "]" }) }
+    }
+
+    /// Follows the cursors of an operation from the first page to the last.
+    ///
+    /// - Parameter page: Gives the text and the items of the page after a
+    ///   cursor.
+    /// - Returns: The items of each page.
+    private static func pages(
+        _ page: (String?) async throws -> (text: String, items: [String])
+    ) async throws -> [[String]] {
+        var pages: [[String]] = []
+        var cursor: String?
+        repeat {
+            let answer = try await page(cursor)
+            pages.append(answer.items)
+            cursor = Self.cursor(in: answer.text)
+        } while cursor != nil && pages.count <= Self.skillCount
+        return pages
+    }
+
+    // MARK: - The default page
+
+    @Test func listSkillsGivesPagesOfTenAndEachSkillOneTime() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+
+        let pages = try await Self.pages { cursor in
+            let text = try await ListSkill(filter: nil, limit: nil, cursor: cursor).execute(in: fixture.context)
+            return (text, SkillLineReader.ids(in: text))
+        }
+
+        #expect(pages.map { $0.count } == [10, 10, 3])
+        #expect(pages.flatMap { $0 } == Self.ids)
+    }
+
+    @Test func searchSkillsGivesPagesOfTenAndEachSkillOneTime() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+
+        let pages = try await Self.pages { cursor in
+            let text = try await SearchSkill(query: "#paged", limit: nil, cursor: cursor)
+                .execute(in: fixture.context).text
+            return (text, SkillLineReader.ids(in: text))
+        }
+
+        #expect(pages.map { $0.count } == [10, 10, 3])
+        #expect(pages.flatMap { $0 }.sorted() == Self.ids)
+    }
+
+    @Test func listResourceGivesPagesOfTenAndEachFileOneTime() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+
+        var pages: [[String]] = []
+        var cursor: String?
+        repeat {
+            guard case .success(let result) = try await ListResource(id: "skill-01", limit: nil, cursor: cursor)
+                .execute(in: fixture.context)
+            else { Issue.record("a page must be a success"); return }
+            #expect(result.total == Self.fileCount)
+            pages.append(result.resources.map(\.path))
+            cursor = result.nextCursor
+        } while cursor != nil && pages.count <= Self.fileCount
+
+        #expect(pages.map { $0.count } == [10, 10, 3])
+        #expect(pages.flatMap { $0 } == (1...Self.fileCount).map { String(format: "file-%02d.txt", $0) })
+    }
+
+    // MARK: - A wrong limit or cursor
+
+    @Test func aWrongLimitOrCursorGivesACode() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+
+        #expect(try await ListSkill(filter: nil, limit: 0, cursor: nil).execute(in: fixture.context)
+            .hasPrefix("INVALID_PAGE_SIZE: "))
+        #expect(try await ListSkill(filter: nil, limit: nil, cursor: "no").execute(in: fixture.context)
+            .hasPrefix("INVALID_CURSOR: "))
+        #expect(try await SearchSkill(query: "#paged", limit: 0, cursor: nil).execute(in: fixture.context).text
+            .hasPrefix("INVALID_PAGE_SIZE: "))
+        guard case .corrective(let text) = try await ListResource(id: "skill-01", limit: nil, cursor: "no")
+            .execute(in: fixture.context)
+        else { Issue.record("a wrong cursor must be a corrective"); return }
+        #expect(text.hasPrefix("INVALID_CURSOR: "))
+    }
+
+    /// The cursor names the last item. When that item is gone, the cursor is
+    /// not valid; when another item is gone, the next page does not move.
+    @Test func aCursorFollowsItsItem() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let first = try await ListSkill(filter: nil, limit: nil, cursor: nil).execute(in: fixture.context)
+        let cursor = try #require(Self.cursor(in: first))
+
+        try FileManager.default.removeItem(at: fixture.root.appendingPathComponent(Self.ids[0]))
+        fixture.context.registry.reload()
+        let second = try await ListSkill(filter: nil, limit: nil, cursor: cursor).execute(in: fixture.context)
+        #expect(SkillLineReader.ids(in: second).first == Self.ids[10])
+
+        try FileManager.default.removeItem(at: fixture.root.appendingPathComponent(Self.ids[9]))
+        fixture.context.registry.reload()
+        let gone = try await ListSkill(filter: nil, limit: nil, cursor: cursor).execute(in: fixture.context)
+        #expect(gone.hasPrefix("INVALID_CURSOR: "))
+    }
+
+    // MARK: - The text budget
+
+    /// A page that does not fit shows the skills that fit whole, and the
+    /// cursor gives the first skill that was cut.
+    @Test func aPageThatDoesNotFitGivesTheCursorOfTheFirstSkillThatWasCut() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let room = try await ListSkill(filter: nil, limit: 4, cursor: nil).execute(in: fixture.context).count
+
+        let pages = try await Self.pages { cursor in
+            let text = try await BudgetedCall.run(op: ListSkill.opString, room: room) {
+                try await ListSkill(filter: nil, limit: nil, cursor: cursor).execute(in: fixture.context)
+            }
+            #expect(text.count <= room && !text.contains("[cut: "))
+            return (text, SkillLineReader.ids(in: text))
+        }
+
+        #expect(pages.first.map { $0.count < ListPaging.defaultSize && !$0.isEmpty } == true)
+        #expect(pages.flatMap { $0 } == Self.ids)
+    }
+
+    /// A page always shows one item. When it does not fit, its text has the
+    /// mark of the cut, and the cursor follows it.
+    @Test func aFirstItemThatDoesNotFitIsCutAndTheCursorFollowsIt() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let room = try await ListSkill(filter: nil, limit: 1, cursor: nil).execute(in: fixture.context).count - 1
+
+        let text = try await BudgetedCall.run(op: ListSkill.opString, room: room) {
+            try await ListSkill(filter: nil, limit: nil, cursor: nil).execute(in: fixture.context)
+        }
+        let next = try await ListSkill(filter: nil, limit: 1, cursor: Self.cursor(in: text))
+            .execute(in: fixture.context)
+
+        #expect(text.count <= room && text.contains("[cut: "))
+        #expect(SkillLineReader.ids(in: next) == [Self.ids[1]])
+    }
+}

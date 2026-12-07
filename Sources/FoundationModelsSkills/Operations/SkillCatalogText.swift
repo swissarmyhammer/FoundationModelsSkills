@@ -1,3 +1,4 @@
+import FoundationModelsExtras
 import FoundationModelsMetadataRegistry
 import Operations
 
@@ -65,6 +66,82 @@ internal enum SkillCatalogText {
             return body
         }
         return heading + partBreak + body
+    }
+
+    /// Gives the text of one page of a list of skills, cut by
+    /// `Page.fitted(in:render:readingItem:)` when it does not fit in the text
+    /// budget of the call.
+    ///
+    /// - Parameters:
+    ///   - page: The page.
+    ///   - emptyMessage: The answer of a page with no skill.
+    ///   - nextLine: Gives the sentence that tells how to get the next page,
+    ///     from its cursor.
+    /// - Returns: The text.
+    /// - Throws: The error of the token counter of the host.
+    internal static func listPage(
+        _ page: Page<SkillMetadata>, emptyMessage: String, nextLine: (String) -> String
+    ) async throws -> String {
+        try await page.fitted(
+            in: ToolContext.current?.modelTextBudget,
+            render: { skills in
+                let listing = listing(skills, heading: nil, emptyMessage: emptyMessage)
+                let next =
+                    skills.count < page.items.count
+                    ? skills.last.map { PageCursor(id: $0.id, orderValue: nil).text } : page.nextCursor
+                return next.map { listing + partBreak + nextLine($0) } ?? listing
+            },
+            readingItem: { skill in "Call \(ShowSkill.opString) with the id `\(skill.id)` for the whole skill." }
+        ).text
+    }
+
+    /// Gives the text of one page of skills that fits in the text budget of the
+    /// call.
+    ///
+    /// When the whole page does not fit, `ModelText.fitted` finds the skills
+    /// whose lines it shows whole, and the page gets only those skills. The
+    /// cursor then gives the first skill that was cut. A page of one skill that
+    /// does not fit gets the mark of the cut, with the sentence of the next
+    /// page.
+    ///
+    /// - Parameters:
+    ///   - skills: The skills of the page, in order.
+    ///   - next: The cursor of the next page, or `nil` on the last page.
+    ///   - heading: The line before the skill lines, or `nil` for no line.
+    ///   - emptyMessage: The answer of a page with no skill.
+    ///   - nextLine: The sentence that tells how to get the next page.
+    ///   - shorter: Gives the first skills of the page, with the cursor that
+    ///     follows the last of them.
+    ///   - budget: The budget of the call, or `nil` for no budget.
+    /// - Returns: The text.
+    /// - Throws: The error of `shorter`, or of the token counter of the host.
+    internal static func fittedPage<Cursor>(
+        _ skills: [SkillMetadata], next: Cursor?, heading: String?, emptyMessage: String,
+        nextLine: (Cursor) -> String,
+        shorter: (Int) async throws -> (skills: [SkillMetadata], next: Cursor?),
+        budget: ModelTextBudget?
+    ) async throws -> String {
+        func text(_ skills: [SkillMetadata], _ next: Cursor?) -> String {
+            let listing = listing(skills, heading: heading, emptyMessage: emptyMessage)
+            return next.map { listing + partBreak + nextLine($0) } ?? listing
+        }
+        guard let first = skills.first else { return emptyMessage }
+        var page = (skills: skills, next: next)
+        let lines = skills.map { line(id: $0.id, description: oneLine($0.description)) }
+        let fixed = (heading.map { $0 + partBreak } ?? "") + partBreak + loadInstruction(exampleID: first.id)
+            + (next.map { partBreak + nextLine($0) } ?? "")
+        var shown = try await PageFit.shownCount(of: lines, separator: lineBreak, beside: fixed, in: budget)
+        while true {
+            if shown < skills.count {
+                page = try await shorter(shown)
+            }
+            let rest = page.next.map(nextLine) ?? "No more skills."
+            let fitted = try await ModelText.fitted(
+                text(page.skills, page.next), in: budget, readingRest: { _ in rest })
+            // The estimate can be too large: then the page has one skill less.
+            guard fitted.isCut, shown > 1 else { return fitted.text }
+            shown -= 1
+        }
     }
 
     /// Gives the answer of a search that matches no skill.

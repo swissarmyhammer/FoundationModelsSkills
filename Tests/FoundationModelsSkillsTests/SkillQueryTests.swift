@@ -411,8 +411,9 @@ struct SkillQueryTests {
         #expect(found.flatMap(\.self) == ids)
     }
 
-    /// With a `limit`, a text that does not fit has the mark of the cut.
-    @Test func aPageWithALimitThatDoesNotFitHasTheMarkOfTheCut() async throws {
+    /// With a `limit`, a page that does not fit shows the skills that fit
+    /// whole, and the cursor gives the first skill that was cut.
+    @Test func aPageWithALimitThatDoesNotFitGivesTheCursorOfTheFirstSkillCut() async throws {
         let fixture = try await Fixture(files: Self.manySkills)
         defer { fixture.remove() }
         let operation = SearchSkill(query: Self.manyQuery, limit: 4)
@@ -422,8 +423,12 @@ struct SkillQueryTests {
             try await operation.execute(in: fixture.context).text
         }
 
-        #expect(text.count <= room)
-        #expect(text.contains("[cut: ") && text.hasSuffix("Call search skills with a limit smaller than 4.]"))
+        let shown = SkillLineReader.ids(in: text)
+        let rest = try await SearchSkill(query: Self.manyQuery, limit: 6, cursor: Self.cursor(in: text))
+            .execute(in: fixture.context).text
+        #expect(text.count <= room && !text.contains("[cut: "))
+        #expect(shown.count < 4 && !shown.isEmpty)
+        #expect((shown + SkillLineReader.ids(in: rest)).sorted() == Self.manySkills.keys.sorted())
     }
 
     /// Skills with the same long description and the same tag.
@@ -519,7 +524,7 @@ struct SkillQueryTests {
 
 extension SearchSkillOutput {
     /// The text of the outcome, the one that the model reads.
-    fileprivate var text: String {
+    var text: String {
         switch self {
         case .success(let text), .corrective(let text): text
         }

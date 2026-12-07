@@ -19,7 +19,7 @@ enum SkillSearchError: CodedError, Equatable {
         switch self {
         case .invalidQuery: "INVALID_QUERY"
         case .invalidCursor: "INVALID_CURSOR"
-        case .invalidLimit: NounAliasTable.skill.errorCodes.invalid
+        case .invalidLimit: PageError.pageSizeBelowOne.code
         }
     }
 
@@ -28,7 +28,7 @@ enum SkillSearchError: CodedError, Equatable {
         switch self {
         case .invalidQuery(let reason): reason
         case .invalidCursor: "The cursor is not a cursor of this query. Search again with no cursor."
-        case .invalidLimit: "A page must have one item or more. Give 1 or a larger number."
+        case .invalidLimit: PageError.pageSizeBelowOne.message
         }
     }
 

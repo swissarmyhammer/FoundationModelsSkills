@@ -143,12 +143,27 @@ struct SkillsGraphSearchPage: Sendable {
     let unknownKeys: [String]
 }
 
+/// One page of `Query.skills`.
+struct SkillsGraphSkillPage: Sendable {
+    /// The skills of the page, in the order of the list.
+    let items: [SkillsGraphSkill]
+
+    /// The cursor of the next page, or `nil` on the last page.
+    let nextCursor: String?
+}
+
 // MARK: - Arguments
 
 /// The arguments of `Query.skills`.
 struct SkillsGraphSkillsArguments: Codable, Sendable {
-    /// The query of a search, or `nil` for each skill.
+    /// The query that each skill must pass, or `nil` for each skill.
     let filter: String?
+
+    /// The most skills of the page, or `nil` for `ListPaging.defaultSize`.
+    let first: Int?
+
+    /// The `nextCursor` of the page before, or `nil` for the first page.
+    let after: String?
 }
 
 /// The arguments of `Query.searchSkills`.
@@ -156,8 +171,8 @@ struct SkillsGraphSearchArguments: Codable, Sendable {
     /// The text of the query.
     let query: String
 
-    /// The most items of the page.
-    let first: Int
+    /// The most items of the page, or `nil` for `ListPaging.defaultSize`.
+    let first: Int?
 
     /// The `nextCursor` of the page before, or `nil` for the first page.
     let after: String?
@@ -237,16 +252,20 @@ struct SkillsGraphResolver: Sendable {
     /// - Returns: Each skill of the registry that passes the filter, the
     ///   skills that are off included, sorted by id. With no filter, each
     ///   skill.
-    /// - Throws: ``SkillSearchError`` for a filter that is not a query.
+    /// - Throws: ``SkillSearchError`` for a filter that is not a query, and
+    ///   `PageError` for a wrong `first` or `after`.
     func skills(
         context _: SkillsGraphContext, arguments: SkillsGraphSkillsArguments
-    ) async throws -> [SkillsGraphSkill] {
+    ) async throws -> SkillsGraphSkillPage {
+        let request = try PageRequest(size: arguments.first, cursor: arguments.after)
         let contents = registry.skillContents()
-        guard let filter = arguments.filter, !filter.isBlank else {
-            return contents.values.sorted { $0.record.id < $1.record.id }.map(SkillsGraphSkill.init)
+        var ids = contents.keys.sorted()
+        if let filter = arguments.filter, !filter.isBlank {
+            ids = try SkillFilter(filter).skills(of: registry.searchItems()).map(\.id)
         }
-        return try SkillFilter(filter).skills(of: registry.searchItems())
-            .compactMap { contents[$0.id].map(SkillsGraphSkill.init) }
+        let page = try ListPaging.page(of: ids, id: { $0 }, order: nil, request: request)
+        return SkillsGraphSkillPage(
+            items: page.items.compactMap { contents[$0].map(SkillsGraphSkill.init) }, nextCursor: page.nextCursor)
     }
 
     /// Resolves `Query.searchSkills`.
@@ -259,7 +278,7 @@ struct SkillsGraphResolver: Sendable {
     ) async throws -> SkillsGraphSearchPage {
         let contents = registry.skillContents()
         let page = try await search.page(
-            arguments.query, limit: arguments.first, cursor: arguments.after, hasSnippets: true,
+            arguments.query, limit: arguments.first ?? ListPaging.defaultSize, cursor: arguments.after, hasSnippets: true,
             visibleIDs: Set(contents.keys))
         return SkillsGraphSearchPage(
             items: page.hits.compactMap { hit in
@@ -352,6 +371,12 @@ struct SkillsGraphAPI: API {
                         .description("The parts of the searched text with the words of the query.")
                 }
                 .description("One skill that a search found.")
+                Type(SkillsGraphSkillPage.self, as: GraphQLPage.typeName(itemType: "Skill")) {
+                    Field(GraphQLPage.itemsField, at: \.items).description("The items of the page, in the order of the list.")
+                    Field(GraphQLPage.nextCursorField, at: \.nextCursor)
+                        .description("The cursor of the next page, for the argument after. Null on the last page.")
+                }
+                .description("One page of a list of Skill items.")
                 Type(SkillsGraphSearchPage.self, as: "SkillSearchPage") {
                     Field("items", at: \.items).description("The skills, the best match first.")
                     Field("nextCursor", at: \.nextCursor)
@@ -420,13 +445,17 @@ struct SkillsGraphAPI: API {
                     .description("The cursor of the newest change of the skills, for changes(after:).")
                 Field("skills", at: SkillsGraphResolver.skills) {
                     Argument("filter", at: \.filter).description(SearchQuery.syntaxSummary)
+                    Argument(GraphQLPage.firstArgument, at: \.first).defaultValue(ListPaging.defaultSize)
+                        .description(ListPaging.firstText)
+                    Argument(GraphQLPage.afterArgument, at: \.after).description(ListPaging.afterText)
                 }
                 .description(
-                    "Each skill of the folder, also the skills that are off, sorted by id. "
+                    "One page of the skills of the folder, also the skills that are off, sorted by id. "
                         + "With a filter, only the skills that pass it, in the same order.")
                 Field("searchSkills", at: SkillsGraphResolver.searchSkills) {
                     Argument("query", at: \.query).description(SearchQuery.syntaxSummary)
-                    Argument("first", at: \.first).description("The most items of the page.")
+                    Argument("first", at: \.first).defaultValue(ListPaging.defaultSize)
+                        .description(ListPaging.firstText)
                     Argument("after", at: \.after)
                         .description("The nextCursor of the page before. Omit it for the first page.")
                 }

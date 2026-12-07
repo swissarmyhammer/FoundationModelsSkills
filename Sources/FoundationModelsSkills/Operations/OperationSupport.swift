@@ -20,6 +20,12 @@ internal enum SharedParameterText {
         "The id of the skill, which is the name of its folder. "
         + "Only `show skill` works with no id: it then gives the list of the skills."
 
+    /// The text of `limit`, in each operation that gives a page.
+    internal static let limit = ListPaging.limitText
+
+    /// The text of `cursor`, in each operation that gives a page.
+    internal static let cursor = ListPaging.cursorText
+
     /// The text of `arguments`, in `use skill` and `run script`.
     internal static let arguments = "Positional arguments, for the text of the skill or for the script."
 }

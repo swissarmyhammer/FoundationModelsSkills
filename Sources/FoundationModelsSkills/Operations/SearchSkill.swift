@@ -37,8 +37,7 @@ public struct SearchSkill: OperationDefinition {
     /// The text of the query.
     public var query: String
 
-    /// The most matches to give, or `nil` for the matches that fit in the
-    /// text budget of the call.
+    /// The most matches to give, or `nil` for ``ListPaging/defaultSize``.
     public var limit: Int?
 
     /// The cursor that the page before gave, or `nil` for the first page.
@@ -49,8 +48,7 @@ public struct SearchSkill: OperationDefinition {
     ///
     /// - Parameters:
     ///   - query: The text of the query.
-    ///   - limit: The most matches to give, or `nil` for the matches that fit
-    ///     in the text budget of the call.
+    ///   - limit: The most matches to give, or `nil` for ``ListPaging/defaultSize``.
     public init(query: String, limit: Int? = nil) {
         self.init(query: query, limit: limit, cursor: nil)
     }
@@ -59,8 +57,7 @@ public struct SearchSkill: OperationDefinition {
     ///
     /// - Parameters:
     ///   - query: The text of the query.
-    ///   - limit: The most matches to give, or `nil` for the matches that fit
-    ///     in the text budget of the call.
+    ///   - limit: The most matches to give, or `nil` for ``ListPaging/defaultSize``.
     ///   - cursor: The cursor that the page before gave, or `nil`.
     public init(query: String, limit: Int?, cursor: String?) {
         self.query = query
@@ -92,11 +89,8 @@ public struct SearchSkill: OperationDefinition {
     public static let parameterMetadata: [ParamMeta] = [
         ParamMeta(name: queryKey, type: .string, required: true, description: SearchQuery.syntaxSummary),
         ParamMeta(
-            name: limitKey, type: .integer, required: false,
-            description: "The most matches to give. Omit it for the matches that fit."),
-        ParamMeta(
-            name: cursorKey, type: .string, required: false,
-            description: "The cursor that the page before gave. Omit it for the first page."),
+            name: limitKey, type: .integer, required: false, description: SharedParameterText.limit),
+        ParamMeta(name: cursorKey, type: .string, required: false, description: SharedParameterText.cursor),
     ]
 
     /// The `GeneratedContent` property name for `query`.
@@ -150,37 +144,16 @@ public struct SearchSkill: OperationDefinition {
         }
     }
 
-    /// The matches of one answer, and the rest of what the registry gave.
-    private struct Page {
-        /// The matches, the best one first.
-        let hits: [SearchHit<SkillMetadata>]
-
-        /// The cursor of the next page, or `nil` on the last page.
-        let next: SearchCursor?
-
-        /// The metadata keys of the query that no visible skill has.
-        let unknownKeys: [String]
-
-        /// Makes the page of one or two pages of the registry.
-        ///
-        /// - Parameters:
-        ///   - page: The page, whose cursor is the cursor of the answer.
-        ///   - first: The matches that come before `page`. Defaults to none.
-        init(_ page: SearchPage<SkillMetadata>, after first: [SearchHit<SkillMetadata>] = []) {
-            hits = first + page.hits
-            next = page.next
-            unknownKeys = page.unknownKeys
-        }
-    }
-
-    /// The parts that a step of a binary search divides its range into.
-    private static let halves = 2
-
     /// Gives the text of the page.
     ///
-    /// With a `limit`, the page has that count. With no `limit`, it has the
-    /// most matches that fit in the text budget of the call. A text that does
-    /// not fit even so gets the cut and the mark of `ModelText`.
+    /// The page has `limit` matches, or ``ListPaging/defaultSize``. When its text does
+    /// not fit in the text budget of the call, it has the matches that fit
+    /// whole, and the cursor gives the first match that was cut.
+    ///
+    /// Two searches make a page: one for the first match and one for the rest,
+    /// after the cursor of the first. Only the first search can ask a model,
+    /// thus the search for a shorter page starts at that cursor and keeps the
+    /// order that the model gave.
     ///
     /// - Parameters:
     ///   - skills: The skills that the caller can see.
@@ -189,82 +162,32 @@ public struct SearchSkill: OperationDefinition {
     /// - Throws: ``SkillSearchError``, the error of the search, or the error
     ///   of the token counter.
     private func answer(over skills: [SkillMetadata], with search: SkillSearch) async throws -> String {
+        let count = limit ?? ListPaging.defaultSize
+        guard count > 0 else { throw SkillSearchError.invalidLimit }
         let visibleIDs = Set(skills.map(\.id))
-        let budget = ToolContext.current?.modelTextBudget
-        let page: Page
-        if limit == nil, let budget, let room = await budget.tokensForOneResult() {
-            page = try await longestPage(
-                fits: { try await budget.countTokens(text(of: $0, from: skills)) <= room },
-                search: { try await search.page(query, limit: $0, cursor: $1, visibleIDs: visibleIDs) })
-        } else {
-            page = Page(try await search.page(query, limit: limit ?? .max, cursor: cursor, visibleIDs: visibleIDs))
+        func page(_ count: Int, after cursor: String?) async throws -> SearchPage<SkillMetadata> {
+            try await search.page(query, limit: count, cursor: cursor, visibleIDs: visibleIDs)
         }
-        let rest = readingRest(of: page)
-        return try await ModelText.fitted(text(of: page, from: skills), in: budget, readingRest: { _ in rest }).text
-    }
-
-    /// Finds the longest page that fits.
-    ///
-    /// Only the first search can ask a model: the cursor of a page keeps the
-    /// order that the model gave, and each later search starts at that cursor.
-    ///
-    /// - Parameters:
-    ///   - fits: Whether the text of a page fits.
-    ///   - search: Gives the page with at most a count of matches, after a
-    ///     cursor.
-    /// - Returns: The page. It has one match when no page fits.
-    /// - Throws: Whatever `fits` or `search` throws.
-    private func longestPage(
-        fits: (Page) async throws -> Bool,
-        search: (_ limit: Int, _ cursor: String?) async throws -> SearchPage<SkillMetadata>
-    ) async throws -> Page {
-        let first = try await search(1, cursor)
-        var best = Page(first)
-        guard let next = first.next?.description else { return best }
-        let whole = Page(try await search(.max, next), after: first.hits)
-        if try await fits(whole) { return whole }
-        var low = 1
-        var high = whole.hits.count - first.hits.count - 1
-        while low <= high {
-            let middle = low + (high - low) / Self.halves
-            let candidate = Page(try await search(middle, next), after: first.hits)
-            if try await fits(candidate) {
-                best = candidate
-                low = middle + 1
-            } else {
-                high = middle - 1
-            }
+        let first = try await page(1, after: cursor)
+        var hits = first.hits
+        var next = first.next
+        if count > 1, let afterFirst = first.next?.description {
+            let rest = try await page(count - 1, after: afterFirst)
+            hits += rest.hits
+            next = rest.next
         }
-        return best
-    }
-
-    /// Gives the full text of a page.
-    ///
-    /// - Parameters:
-    ///   - page: The page.
-    ///   - skills: The skills that the caller can see.
-    /// - Returns: The lines of the matches and the load instruction, and the
-    ///   cursor when more skills match; or one line for no match.
-    private func text(of page: Page, from skills: [SkillMetadata]) -> String {
-        let listing = SkillCatalogText.listing(
-            skills.matching(page.hits), heading: "Skills that match \"\(query)\":",
-            emptyMessage: SkillCatalogText.noMatch(message: Self.noMatchMessage, unknownKeys: page.unknownKeys))
-        guard let next = page.next else { return listing }
-        return listing + SkillCatalogText.partBreak + "More skills match. " + Self.nextPageInstruction(cursor: next)
-    }
-
-    /// Gives the sentence that tells the model how to continue after a cut.
-    ///
-    /// - Parameter page: The page that the cut divides.
-    /// - Returns: The sentence.
-    private func readingRest(of page: Page) -> String {
-        if page.hits.count > 1 {
-            "Call \(Self.opString) with a limit smaller than \(page.hits.count)."
-        } else if let next = page.next {
-            Self.nextPageInstruction(cursor: next)
-        } else {
-            "No more skills match."
-        }
+        return try await SkillCatalogText.fittedPage(
+            skills.matching(hits), next: next, heading: "Skills that match \"\(query)\":",
+            emptyMessage: SkillCatalogText.noMatch(message: Self.noMatchMessage, unknownKeys: first.unknownKeys),
+            nextLine: { "More skills match. " + Self.nextPageInstruction(cursor: $0) },
+            shorter: { shown in
+                guard shown > 1, let afterFirst = first.next?.description else {
+                    return (skills.matching(Array(hits.prefix(shown))), first.next)
+                }
+                let rest = try await page(shown - 1, after: afterFirst)
+                return (skills.matching(first.hits + rest.hits), rest.next)
+            },
+            budget: ToolContext.current?.modelTextBudget)
     }
 
     /// Gives the sentence that tells the model how to get the next page.

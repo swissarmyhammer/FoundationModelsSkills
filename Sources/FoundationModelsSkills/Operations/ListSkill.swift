@@ -1,4 +1,5 @@
 import Foundation
+import FoundationModelsExtras
 import FoundationModels
 import FoundationModelsMetadataRegistry
 import Operations
@@ -6,8 +7,9 @@ import Operations
 /// Lists the calling context's visible skill catalog, optionally filtered.
 ///
 /// The answer is plain text: one `- <id>: <description>` line for each skill
-/// in catalog order, and then the same load instruction as `search skills`
-/// (`SkillCatalogText`). With a `filter`, the list has only the skills that pass
+/// of the page, in id order, and then the same load instruction as `search
+/// skills` (`SkillCatalogText`). A page has ``ListPaging/defaultSize`` skills with no
+/// `limit`, and the last line gives the cursor when more skills exist. With a `filter`, the list has only the skills that pass
 /// it (`SkillFilter`), in the same order, and a filter that matches nothing
 /// gives the line "No skill matches this filter.". Which entries count as visible is
 /// `context.visibilityPredicate`'s call, not this operation's -- model
@@ -26,13 +28,33 @@ public struct ListSkill: OperationDefinition {
     /// whole catalog.
     public var filter: String?
 
+    /// The most skills of the page, or `nil` for ``ListPaging/defaultSize``.
+    public var limit: Int?
+
+    /// The cursor that the page before gave, or `nil` for the first page.
+    public var cursor: String?
+
     /// Creates a `ListSkill` operation by directly assigning its parameters,
     /// bypassing `GeneratedContent` decoding.
     ///
     /// - Parameter filter: The query that each skill must pass, or `nil` for
     ///   the whole catalog.
     public init(filter: String? = nil) {
+        self.init(filter: filter, limit: nil, cursor: nil)
+    }
+
+    /// Creates a `ListSkill` operation for one page.
+    ///
+    /// - Parameters:
+    ///   - filter: The query that each skill must pass, or `nil` for the
+    ///     whole catalog.
+    ///   - limit: The most skills of the page, or `nil` for
+    ///     ``ListPaging/defaultSize``.
+    ///   - cursor: The cursor that the page before gave, or `nil`.
+    public init(filter: String?, limit: Int?, cursor: String?) {
         self.filter = filter
+        self.limit = limit
+        self.cursor = cursor
     }
 
     /// The action this operation performs: `"list"`.
@@ -53,11 +75,13 @@ public struct ListSkill: OperationDefinition {
     public static let isReadOnly = true
 
     /// This operation's parameters, as the resolver and schema fusion need
-    /// them: an optional `filter`.
+    /// them: `filter`, `limit` and `cursor`, all optional.
     public static let parameterMetadata: [ParamMeta] = [
         ParamMeta(
             name: filterKey, type: .string, required: false,
-            description: SearchQuery.syntaxSummary)
+            description: SearchQuery.syntaxSummary),
+        ParamMeta(name: limitKey, type: .integer, required: false, description: SharedParameterText.limit),
+        ParamMeta(name: cursorKey, type: .string, required: false, description: SharedParameterText.cursor),
     ]
 
     /// The `GeneratedContent` property name for `filter`.
@@ -67,6 +91,12 @@ public struct ListSkill: OperationDefinition {
     /// out of sync.
     private static let filterKey = "filter"
 
+    /// The `GeneratedContent` property name for `limit`.
+    private static let limitKey = "limit"
+
+    /// The `GeneratedContent` property name for `cursor`.
+    private static let cursorKey = "cursor"
+
     /// Decodes a `ListSkill` from a resolved `GeneratedContent` payload.
     ///
     /// - Parameter content: The payload to decode, already resolved to this
@@ -75,40 +105,72 @@ public struct ListSkill: OperationDefinition {
     ///   mistyped `filter`.
     public init(_ content: GeneratedContent) throws {
         filter = try content.value(String?.self, forProperty: Self.filterKey)
+        limit = try content.value(Int?.self, forProperty: Self.limitKey)
+        cursor = try content.value(String?.self, forProperty: Self.cursorKey)
     }
 
     /// This operation's parameters re-encoded as `GeneratedContent`, e.g. for
     /// the CLI driver's round trip back to the model-facing payload shape.
     public var generatedContent: GeneratedContent {
-        guard let filter else { return GeneratedContent(properties: [:]) }
-        return GeneratedContent(properties: [Self.filterKey: filter])
+        GeneratedContentBuilder.make(
+            required: [], optional: [(Self.filterKey, filter), (Self.limitKey, limit), (Self.cursorKey, cursor)])
     }
 
-    /// Lists `context`'s visible catalog, or the skills that pass `filter`.
+    /// Lists one page of `context`'s visible catalog, or of the skills that
+    /// pass `filter`.
     ///
     /// - Parameter context: The shared context supplying the registry
     ///   and which entries `context.visibilityPredicate` accepts.
-    /// - Returns: The plain text of the skills, with the load instruction, or
-    ///   one line when there is no skill, or the corrective text of a filter
-    ///   that is not a query.
-    /// - Throws: The error of the search.
+    /// - Returns: The plain text of the page, with the load instruction, or
+    ///   one line when there is no skill, or the corrective text of a wrong
+    ///   filter, `limit` or `cursor`.
+    /// - Throws: The error of the token counter of the host.
     public func execute(in context: SkillsToolContext) async throws -> String {
         let skills = context.visibleSkills
-        guard let filter, !filter.isBlank, !skills.isEmpty else {
-            return SkillCatalogText.listing(
-                skills, heading: nil, emptyMessage: SkillCatalogText.emptyCatalogMessage)
-        }
+        guard !skills.isEmpty else { return SkillCatalogText.emptyCatalogMessage }
         do {
-            let test = try SkillFilter(filter)
-            let matches = test.skills(of: skills)
-            let unknownKeys = matches.isEmpty ? test.unknownKeys(in: skills) : []
-            return SkillCatalogText.listing(
-                matches, heading: nil,
-                emptyMessage: SkillCatalogText.noMatch(message: Self.noMatchMessage, unknownKeys: unknownKeys))
+            return try await answer(over: skills)
         } catch let error as SkillSearchError {
             return error.plainText
+        } catch let error as PageError {
+            return "\(error.code): \(error.message)"
         }
     }
+
+    /// Gives the text of the page.
+    ///
+    /// - Parameter skills: The skills that the caller can see, in id order.
+    /// - Returns: The text.
+    /// - Throws: ``SkillSearchError``, `PageError`, or the error of the token
+    ///   counter.
+    private func answer(over skills: [SkillMetadata]) async throws -> String {
+        let request = try PageRequest(size: limit, cursor: cursor)
+        var matches = skills
+        var emptyMessage = cursor == nil ? SkillCatalogText.emptyCatalogMessage : Self.noMoreMessage
+        if let filter, !filter.isBlank {
+            let test = try SkillFilter(filter)
+            matches = test.skills(of: skills)
+            if matches.isEmpty {
+                return SkillCatalogText.noMatch(
+                    message: Self.noMatchMessage, unknownKeys: test.unknownKeys(in: skills))
+            }
+            emptyMessage = Self.noMoreMessage
+        }
+        let page = try ListPaging.page(of: matches, id: \.id, order: nil, request: request)
+        return try await SkillCatalogText.listPage(page, emptyMessage: emptyMessage, nextLine: nextPageInstruction)
+    }
+
+    /// Gives the sentence that tells the model how to get the next page.
+    ///
+    /// - Parameter cursor: The cursor of the next page.
+    /// - Returns: The sentence.
+    private func nextPageInstruction(cursor: String) -> String {
+        let filterText = filter.map { _ in " with the same filter and" } ?? " with"
+        return "More skills exist. For the next page, call \(Self.opString)\(filterText) this cursor: \(cursor)"
+    }
+
+    /// The answer of a cursor after the last skill.
+    private static let noMoreMessage = "No more skills."
 
     /// The answer of a filter that matches no visible skill.
     private static let noMatchMessage = "No skill matches this filter."

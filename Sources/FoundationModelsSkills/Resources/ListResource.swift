@@ -1,18 +1,20 @@
 import Foundation
 import FoundationModels
+import FoundationModelsExtras
 import Operations
 
 /// The outcome of a `list resource` operation: either the resource listing
 /// or a corrective message.
 ///
-/// An unknown, stale, or model-hidden `id` is the one condition
-/// `ListResource.execute(in:)` fails correctively on.
+/// `ListResource.execute(in:)` fails correctively on an unknown, stale, or
+/// model-hidden `id`, and on a wrong `limit` or `cursor`.
 public typealias ListResourceOutput = CorrectiveOutcome<ListResourceResult>
 
 /// Lists every file of the combined view of a skill except `SKILL.md`.
 ///
 /// A passive, ungated read: every file of the layer directories of the skill,
-/// sorted by path, with the count in `total`. The list has no row limit.
+/// sorted by path, with the count in `total`. A page has ``ListPaging/defaultSize``
+/// rows with no `limit`, and `nextCursor` when more rows exist.
 /// Hidden files (any path component starting with `.`) are silently
 /// skipped, and the combined view itself leaves out a file that resolves
 /// outside its own layer directory -- `ReadResource`'s `path` parameter is
@@ -29,12 +31,31 @@ public struct ListResource: OperationDefinition {
     /// The skill id whose resources to list.
     public var id: String
 
+    /// The most rows of the page, or `nil` for ``ListPaging/defaultSize``.
+    public var limit: Int?
+
+    /// The cursor that the page before gave, or `nil` for the first page.
+    public var cursor: String?
+
     /// Creates a `ListResource` operation by directly assigning its
     /// parameter, bypassing `GeneratedContent` decoding.
     ///
     /// - Parameter id: The skill id whose resources to list.
     public init(id: String) {
+        self.init(id: id, limit: nil, cursor: nil)
+    }
+
+    /// Creates a `ListResource` operation for one page.
+    ///
+    /// - Parameters:
+    ///   - id: The skill id whose resources to list.
+    ///   - limit: The most rows of the page, or `nil` for
+    ///     ``ListPaging/defaultSize``.
+    ///   - cursor: The cursor that the page before gave, or `nil`.
+    public init(id: String, limit: Int?, cursor: String?) {
         self.id = id
+        self.limit = limit
+        self.cursor = cursor
     }
 
     /// The action this operation performs: `"list"`.
@@ -54,7 +75,9 @@ public struct ListResource: OperationDefinition {
     /// This operation's parameters, as the resolver and schema fusion need
     /// them: `id` (required).
     public static let parameterMetadata: [ParamMeta] = [
-        ParamMeta(name: idKey, type: .string, required: true, description: SharedParameterText.id)
+        ParamMeta(name: idKey, type: .string, required: true, description: SharedParameterText.id),
+        ParamMeta(name: limitKey, type: .integer, required: false, description: SharedParameterText.limit),
+        ParamMeta(name: cursorKey, type: .string, required: false, description: SharedParameterText.cursor),
     ]
 
     /// The `GeneratedContent` property name for `id`.
@@ -64,6 +87,12 @@ public struct ListResource: OperationDefinition {
     /// out of sync.
     private static let idKey = "id"
 
+    /// The `GeneratedContent` property name for `limit`.
+    private static let limitKey = "limit"
+
+    /// The `GeneratedContent` property name for `cursor`.
+    private static let cursorKey = "cursor"
+
     /// Decodes a `ListResource` from a resolved `GeneratedContent` payload.
     ///
     /// - Parameter content: The payload to decode, already resolved to this
@@ -72,12 +101,15 @@ public struct ListResource: OperationDefinition {
     ///   missing or mistyped `id`.
     public init(_ content: GeneratedContent) throws {
         id = try content.value(String.self, forProperty: Self.idKey)
+        limit = try content.value(Int?.self, forProperty: Self.limitKey)
+        cursor = try content.value(String?.self, forProperty: Self.cursorKey)
     }
 
     /// This operation's parameters re-encoded as `GeneratedContent`, e.g. for
     /// the CLI driver's round trip back to the model-facing payload shape.
     public var generatedContent: GeneratedContent {
-        GeneratedContent(properties: [Self.idKey: id])
+        GeneratedContentBuilder.make(
+            required: [(Self.idKey, id)], optional: [(Self.limitKey, limit), (Self.cursorKey, cursor)])
     }
 
     /// The skill definition file every listing excludes.
@@ -96,15 +128,55 @@ public struct ListResource: OperationDefinition {
     ///
     /// - Parameter context: The shared context supplying the model-visible
     ///   registry.
-    /// - Returns: `.success(_:)` carrying the listing on success;
-    ///   `.corrective(_:)` for an unknown, stale, or model-hidden id.
-    /// - Throws: Nothing; the signature carries `throws` to satisfy the
-    ///   `OperationDefinition` protocol requirement.
+    /// - Returns: `.success(_:)` carrying one page of the listing;
+    ///   `.corrective(_:)` for an unknown, stale, or model-hidden id, or for a
+    ///   wrong `limit` or `cursor`.
+    /// - Throws: The error of the token counter of the host.
     public func execute(in context: SkillsToolContext) async throws -> ListResourceOutput {
-        await ResourceIDLookup.withResolvedOverlay(id: id, context: context) { overlay in
-            let rows = Self.listedRows(in: overlay)
-            return .success(ListResourceResult(id: id, resources: rows, total: rows.count))
+        let request: PageRequest
+        do {
+            request = try PageRequest(size: limit, cursor: cursor)
+        } catch {
+            return .corrective("\(error.code): \(error.message)")
         }
+        return try await ResourceIDLookup.withResolvedOverlay(id: id, context: context) { overlay in
+            let rows = Self.listedRows(in: overlay)
+            let page: Page<ResourceRow>
+            do throws(PageError) {
+                page = try ListPaging.page(of: rows, id: \.path, order: nil, request: request)
+            } catch {
+                return .corrective("\(error.code): \(error.message)")
+            }
+            return .success(try await Self.fitted(page, id: id, total: rows.count))
+        }
+    }
+
+    /// Gives the result of the first rows of a page whose JSON fits in the
+    /// text budget of the call, with `Page.fitted(in:render:readingItem:)`.
+    /// The cursor then follows the last row that stays.
+    ///
+    /// - Parameters:
+    ///   - page: The page.
+    ///   - id: The id of the skill.
+    ///   - total: The count of the rows.
+    /// - Returns: The result.
+    /// - Throws: An error of the JSON encoder, or of the token counter.
+    private static func fitted(
+        _ page: Page<ResourceRow>, id: String, total: Int
+    ) async throws -> ListResourceResult {
+        func result(_ rows: [ResourceRow]) -> ListResourceResult {
+            let next =
+                rows.count < page.items.count
+                ? rows.last.map { PageCursor(id: $0.path, orderValue: nil).text } : page.nextCursor
+            return ListResourceResult(id: id, resources: rows, total: total, nextCursor: next)
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let fitted = try await page.fitted(
+            in: ToolContext.current?.modelTextBudget,
+            render: { rows in (try? encoder.encode(result(rows))).map { String(decoding: $0, as: UTF8.self) } ?? "" },
+            readingItem: { row in "Call \(ReadResource.opString) with the path `\(row.path)`." })
+        return result(Array(page.items.prefix(fitted.itemCount)))
     }
 
     /// One row for each file of the combined view that a listing shows,

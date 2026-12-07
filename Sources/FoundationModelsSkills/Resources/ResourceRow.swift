@@ -29,29 +29,43 @@ public struct ResourceRow: Encodable, Sendable, Equatable {
     }
 }
 
-/// The result of a `list resource` operation: every resource row under a
-/// skill's directory, up to the 100-row cap.
+/// The result of a `list resource` operation: one page of the resource rows
+/// of a skill.
 public struct ListResourceResult: Encodable, Sendable, Equatable {
     /// The listed skill's canonical id.
     public let id: String
 
-    /// The matching rows, sorted by path, capped at 100.
+    /// The rows of the page, sorted by path.
     public let resources: [ResourceRow]
 
-    /// The real count of matching rows, which may exceed
-    /// `resources.count` when the 100-row cap truncated the listing.
+    /// The count of the rows of each page together.
     public let total: Int
+
+    /// The cursor of the next page, or `nil` on the last page.
+    public let nextCursor: String?
 
     /// Creates a `ListResourceResult` by directly assigning every field.
     ///
     /// - Parameters:
     ///   - id: The listed skill's canonical id.
-    ///   - resources: The matching rows, sorted by path, capped at 100.
-    ///   - total: The real count of matching rows.
+    ///   - resources: The rows, sorted by path.
+    ///   - total: The count of the rows.
     public init(id: String, resources: [ResourceRow], total: Int) {
+        self.init(id: id, resources: resources, total: total, nextCursor: nil)
+    }
+
+    /// Creates the result of one page.
+    ///
+    /// - Parameters:
+    ///   - id: The listed skill's canonical id.
+    ///   - resources: The rows of the page, sorted by path.
+    ///   - total: The count of the rows of each page together.
+    ///   - nextCursor: The cursor of the next page, or `nil` on the last page.
+    public init(id: String, resources: [ResourceRow], total: Int, nextCursor: String?) {
         self.id = id
         self.resources = resources
         self.total = total
+        self.nextCursor = nextCursor
     }
 }
 

@@ -443,13 +443,15 @@ struct ResourceOpsTests {
         }
 
         let tool = try Self.makeTool(roots: [root])
-        let arguments = GeneratedContent(properties: ["op": "list resource", "id": "many-files"])
+        let arguments = GeneratedContent(
+            properties: ["op": "list resource", "id": "many-files", "limit": 150])
 
         let json = try await tool.call(arguments: arguments)
 
         #expect(json.contains("\"total\":150"))
         // The `"path":` key appears exactly one time for each row.
         #expect(json.components(separatedBy: "\"path\":").count - 1 == 150)
+        #expect(!json.contains("nextCursor"))
     }
 
     // MARK: - Hidden files skipped

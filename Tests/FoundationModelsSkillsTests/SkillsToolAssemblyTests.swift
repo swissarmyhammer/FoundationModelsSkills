@@ -324,10 +324,10 @@ struct SkillsToolAssemblyTests {
     /// operation name.
     private static let expectedParameterNames: [String: [String]] = [
         "search skills": ["query", "limit", "cursor"],
-        "list skills": ["filter"],
+        "list skills": ["filter", "limit", "cursor"],
         "use skill": ["id", "arguments"],
         "show skill": ["id"],
-        "list resource": ["id"],
+        "list resource": ["id", "limit", "cursor"],
         "read resource": ["id", "path", "start", "end"],
         "run script": ["id", "path", "arguments", "timeout"],
         "add skill": ["id", "description", "body", "content", "enabled", "layer"],
@@ -335,7 +335,7 @@ struct SkillsToolAssemblyTests {
         "remove skill": ["id", "layer"],
         "enable skill": ["id"],
         "disable skill": ["id"],
-        "list diagnostics": [],
+        "list diagnostics": ["limit", "cursor"],
     ]
 
     @Test func theMarketplaceSourceTextLeavesTheOperationNamesAndParametersAlone() async throws {
