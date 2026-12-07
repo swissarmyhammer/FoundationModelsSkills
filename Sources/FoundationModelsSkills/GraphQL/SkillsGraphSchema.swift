@@ -282,7 +282,7 @@ struct SkillsGraphResolver: Sendable {
     /// - Parameter arguments: The id of the skill.
     /// - Returns: The skill, or `nil` when no skill has the id.
     func skill(context _: SkillsGraphContext, arguments: SkillsGraphSkillArguments) -> SkillsGraphSkill? {
-        registry.skillContents()[arguments.id.text].map(SkillsGraphSkill.init)
+        skill(id: arguments.id.text)
     }
 
     /// Resolves `Query.diagnostics`.

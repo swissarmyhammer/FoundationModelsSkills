@@ -235,7 +235,7 @@ extension SkillsGraphResolver {
     ///
     /// - Parameter id: The id of the skill.
     /// - Returns: The skill, or `nil` when no skill loads for the id.
-    private func skill(id: String) -> SkillsGraphSkill? {
+    func skill(id: String) -> SkillsGraphSkill? {
         registry.skillContents()[id].map(SkillsGraphSkill.init)
     }
 
