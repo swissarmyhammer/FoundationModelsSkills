@@ -114,15 +114,10 @@ struct SkillFilter: Sendable {
     /// Gives the keys of the filter that no skill has, for a list with no
     /// skill.
     ///
-    /// Only a page of the metadata registry has these keys, thus this function
-    /// makes one search with words only.
-    ///
     /// - Parameter skills: The skills of the list before the filter.
     /// - Returns: The keys.
-    /// - Throws: The error of the search.
-    func unknownKeys(in skills: [SkillMetadata]) async throws -> [String] {
-        try await MetadataSearcher(items: skills, mode: .retrieval, signals: [.bm25])
-            .search(query: query, limit: 1, snippetLength: nil).unknownKeys
+    func unknownKeys(in skills: [SkillMetadata]) -> [String] {
+        query.unknownKeys(in: skills)
     }
 }
 

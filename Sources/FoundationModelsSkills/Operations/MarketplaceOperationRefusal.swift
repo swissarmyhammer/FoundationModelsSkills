@@ -18,7 +18,7 @@ internal struct MarketplaceOperationRefusal: Error, Equatable, CustomStringConve
 
     /// The word that makes an op a marketplace op. No operation of the
     /// `skills` tool has it in its verb or in its noun, thus each spelling
-    /// (`add marketplace`, `marketplaces_list`, `resetMarketplaces`) is one.
+    /// (`add marketplace`, `marketplaces_list`, `removeMarketplace`) is one.
     private static let marketplaceWord = "marketplace"
 
     /// The key of the op in a payload.

@@ -18,7 +18,7 @@ struct MarketplaceOperationRefusalTests {
     /// spellings.
     private static let marketplaceOps = [
         "add marketplace", "edit marketplace", "remove marketplace", "list marketplace", "show marketplace",
-        "reset marketplace", "update marketplaces", "list_marketplaces", "marketplace-show", "resetMarketplaces",
+        "update marketplaces", "list_marketplaces", "marketplace-show", "removeMarketplace",
         "ADD MARKETPLACE",
     ]
 

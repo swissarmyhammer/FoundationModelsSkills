@@ -101,7 +101,7 @@ public struct ListSkill: OperationDefinition {
         do {
             let test = try SkillFilter(filter)
             let matches = test.skills(of: skills)
-            let unknownKeys = matches.isEmpty ? try await test.unknownKeys(in: skills) : []
+            let unknownKeys = matches.isEmpty ? test.unknownKeys(in: skills) : []
             return SkillCatalogText.listing(
                 matches, heading: nil,
                 emptyMessage: SkillCatalogText.noMatch(message: Self.noMatchMessage, unknownKeys: unknownKeys))
