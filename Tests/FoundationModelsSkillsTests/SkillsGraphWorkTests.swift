@@ -185,8 +185,9 @@ struct SkillsGraphWorkTests {
     ///
     /// OPEN POINT, with the coordinator: in the sandboxed mode `use skill`
     /// only reads, and the check refuses a read-only operation on the
-    /// mutation `useSkill`. The decision is "one mutation in both modes";
-    /// the test states that one problem until the coordinator decides.
+    /// mutation `useSkill`, which is one mutation in both modes. The
+    /// sandboxed case is a known issue until the coordinator decides: it
+    /// records the problem, and it fails when the problem is gone.
     @Test(arguments: [ToolMode.open, .sandboxed])
     func eachOperationHasItsField(mode: ToolMode) throws {
         let fixture = try Fixture(mode: mode)
@@ -195,7 +196,10 @@ struct SkillsGraphWorkTests {
         let problems = GraphQLCatalogConformance.operationFieldProblems(
             tool: fixture.tool, endpoint: fixture.graph, exceptions: Self.operationsWithNoField)
 
-        let openPoint = "The operation use skill only reads, but its field Mutation.useSkill is a mutation."
-        #expect(problems == (mode == .sandboxed ? [openPoint] : []))
+        withKnownIssue("A read-only use skill on the mutation useSkill (open point with the coordinator)") {
+            #expect(problems == [])
+        } when: {
+            mode == .sandboxed
+        }
     }
 }

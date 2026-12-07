@@ -80,13 +80,8 @@ public struct RunScript: OperationDefinition {
     /// This operation's parameters, as the resolver and schema fusion need
     /// them: `id`/`path` (required), `arguments`/`timeout` (optional).
     public static let parameterMetadata: [ParamMeta] = [
-        ParamMeta(
-            name: idKey, type: .string, required: true, description: SharedParameterText.id,
-            aliases: NounAliasTable.skillAliases(ofParameter: idKey)),
-        ParamMeta(
-            name: pathKey, type: .string, required: true,
-            description: ResourcePathRules.pathParameterDescription,
-            aliases: NounAliasTable.skillAliases(ofParameter: pathKey)),
+        SkillFileParameter.id(key: idKey),
+        SkillFileParameter.path(key: pathKey),
         ParamMeta(
             name: argumentsKey, type: .array(of: .string), required: false,
             description: SharedParameterText.arguments),

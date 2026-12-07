@@ -75,15 +75,9 @@ public struct ListResource: OperationDefinition {
     /// This operation's parameters, as the resolver and schema fusion need
     /// them: `id` (required).
     public static let parameterMetadata: [ParamMeta] = [
-        ParamMeta(
-            name: idKey, type: .string, required: true, description: SharedParameterText.id,
-            aliases: NounAliasTable.skillAliases(ofParameter: idKey)),
-        ParamMeta(
-            name: limitKey, type: .integer, required: false, description: SharedParameterText.limit,
-            aliases: [GraphQLPage.firstArgument]),
-        ParamMeta(
-            name: cursorKey, type: .string, required: false, description: SharedParameterText.cursor,
-            aliases: [GraphQLPage.afterArgument]),
+        SkillFileParameter.id(key: idKey),
+        PageParameter.limitMeta,
+        PageParameter.cursorMeta,
     ]
 
     /// The `GeneratedContent` property name for `id`.
@@ -94,10 +88,10 @@ public struct ListResource: OperationDefinition {
     private static let idKey = "id"
 
     /// The `GeneratedContent` property name for `limit`.
-    private static let limitKey = "limit"
+    private static let limitKey = PageParameter.limit
 
     /// The `GeneratedContent` property name for `cursor`.
-    private static let cursorKey = "cursor"
+    private static let cursorKey = PageParameter.cursor
 
     /// Decodes a `ListResource` from a resolved `GeneratedContent` payload.
     ///

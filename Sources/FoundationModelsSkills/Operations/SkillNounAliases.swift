@@ -12,12 +12,6 @@ extension NounAliasTable {
     /// to a skill: `discover` for `search`, and `call` and `invoke` for `use`.
     ///
     /// `run` is not an alias of `use`: it is the verb of `run script`.
-    /// The tool name of the page size of `list resource`.
-    private static let listResourceLimitName = "limit"
-
-    /// The tool name of the cursor of `list resource`.
-    private static let listResourceCursorName = "cursor"
-
     /// The aliases that ``skill`` gives a parameter of a skill operation,
     /// for example `name`, `skillName`, `skillId` and `skillID` for `id`.
     ///
@@ -40,9 +34,8 @@ extension NounAliasTable {
         // `listResources` gives a page, thus its arguments `first` and
         // `after` take the names of the tool, `limit` and `cursor`, as the
         // list and the search of a skill do.
-        table.arguments["Query.listResources"] = [
-            GraphQLPage.firstArgument: [listResourceLimitName], GraphQLPage.afterArgument: [listResourceCursorName],
-        ]
+        table.arguments["Query.listResources"] = Dictionary(
+            uniqueKeysWithValues: PageParameter.renames.map { tool, endpoint in (endpoint, [tool]) })
         // The root fields of the work verbs and of the files of a skill are
         // fields of the noun too, thus the aliases of `id` reach their
         // arguments and their `input` fields. They have no other name.

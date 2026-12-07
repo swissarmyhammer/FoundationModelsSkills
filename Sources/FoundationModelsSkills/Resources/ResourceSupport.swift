@@ -1,4 +1,6 @@
 import Foundation
+import FoundationModelsExtras
+import Operations
 
 /// The shared noun both resource operations (`ListResource`, `ReadResource`)
 /// act on.
@@ -219,5 +221,32 @@ internal enum ResourceIDLookup {
     /// - Returns: The overlay over the layer directories of the skill.
     internal static func overlay(id: String, context: SkillsToolContext) -> SkillOverlay {
         SkillOverlay(directories: context.registry.contributingDirectories(id: id).map(\.directory))
+    }
+}
+
+/// The `id` and `path` parameters of the operations of the files of a skill:
+/// `list resource`, `read resource` and `run script`. The three declare them
+/// here, thus they cannot differ on the type, the text or the aliases.
+internal enum SkillFileParameter {
+    /// The `id` parameter: the id of the skill, with the aliases of the id
+    /// of a skill (`NounAliasTable.skillAliases(ofParameter:)`).
+    ///
+    /// - Parameter key: The name of the parameter.
+    /// - Returns: The parameter.
+    internal static func id(key: String) -> ParamMeta {
+        ParamMeta(
+            name: key, type: .string, required: true, description: SharedParameterText.id,
+            aliases: NounAliasTable.skillAliases(ofParameter: key))
+    }
+
+    /// The `path` parameter: a path of a file of the skill, with the aliases
+    /// of the path of a skill.
+    ///
+    /// - Parameter key: The name of the parameter.
+    /// - Returns: The parameter.
+    internal static func path(key: String) -> ParamMeta {
+        ParamMeta(
+            name: key, type: .string, required: true, description: ResourcePathRules.pathParameterDescription,
+            aliases: NounAliasTable.skillAliases(ofParameter: key))
     }
 }

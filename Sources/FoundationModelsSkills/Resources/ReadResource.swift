@@ -97,13 +97,8 @@ public struct ReadResource: OperationDefinition {
     /// This operation's parameters, as the resolver and schema fusion need
     /// them: `id`/`path` (required), `start`/`end` (optional).
     public static let parameterMetadata: [ParamMeta] = [
-        ParamMeta(
-            name: idKey, type: .string, required: true, description: SharedParameterText.id,
-            aliases: NounAliasTable.skillAliases(ofParameter: idKey)),
-        ParamMeta(
-            name: pathKey, type: .string, required: true,
-            description: ResourcePathRules.pathParameterDescription,
-            aliases: NounAliasTable.skillAliases(ofParameter: pathKey)),
+        SkillFileParameter.id(key: idKey),
+        SkillFileParameter.path(key: pathKey),
         ParamMeta(
             name: startKey, type: .integer, required: false,
             description: "The first line to return (1-based). Defaults to 1."),

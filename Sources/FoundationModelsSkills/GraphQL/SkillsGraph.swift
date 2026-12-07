@@ -119,9 +119,9 @@ public final class SkillsGraph: GraphQLEndpoint {
     ///   the registry (`ToolMode.validate(probe:)`).
     convenience init(registry: SkillsRegistry, changeLog: ChangeLog<ChangedIDs>) throws {
         let agent = SkillSearchAgent(searcher: MetadataSearcher(items: registry.searchItems(), mode: .retrieval))
+        let context = try SkillsToolContext(registry: registry, searchAgent: agent, mode: registry.mode)
         try self.init(
-            context: SkillsToolContext(registry: registry, searchAgent: agent, mode: registry.mode),
-            changeLog: changeLog)
+            context: context, descriptors: SkillsTool.operationDescriptors(for: context), changeLog: changeLog)
     }
 
     /// Makes the endpoint over the context of a `skills` tool, thus the tool
@@ -132,15 +132,17 @@ public final class SkillsGraph: GraphQLEndpoint {
     /// - Parameters:
     ///   - context: The context of the tool, with the registry whose skills
     ///     the endpoint gives and its search.
+    ///   - descriptors: The operations of the tool, which the field marks
+    ///     name.
     ///   - changeLog: The change log of the endpoint. The endpoint is its one
     ///     writer.
     /// - Throws: An error of the schema builder.
-    init(context: SkillsToolContext, changeLog: ChangeLog<ChangedIDs>) throws {
+    init(context: SkillsToolContext, descriptors: [OperationDescriptor], changeLog: ChangeLog<ChangedIDs>) throws {
         api = try SkillsGraphAPI(
             resolver: SkillsGraphResolver(
                 registry: context.registry, search: context.search, toolContext: context, changeLog: changeLog))
         feed = SkillChangeFeed(registry: context.registry, changeLog: changeLog)
-        fieldMarks = Self.fieldMarks(descriptors: try SkillsTool.operationDescriptors(for: context))
+        fieldMarks = Self.fieldMarks(descriptors: descriptors)
     }
 
     /// The root field of each operation of the tool, by the op of the
@@ -162,7 +164,7 @@ public final class SkillsGraph: GraphQLEndpoint {
 
     /// The names of the page parameters: `limit` and `cursor` in the tool,
     /// `first` and `after` in the endpoint.
-    private static let pageRenames = ["limit": GraphQLPage.firstArgument, "cursor": GraphQLPage.afterArgument]
+    private static let pageRenames = PageParameter.renames
 
     /// The root fields that run no operation of the tool. An external viewer
     /// can select them: they only read.

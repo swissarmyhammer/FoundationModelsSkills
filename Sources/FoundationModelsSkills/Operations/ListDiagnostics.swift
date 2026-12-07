@@ -67,19 +67,15 @@ public struct ListDiagnostics: OperationDefinition {
     /// operations of a skill. The noun of this operation is `diagnostics`,
     /// which no table of the tool has, thus the operation declares them.
     public static let parameterMetadata: [ParamMeta] = [
-        ParamMeta(
-            name: limitKey, type: .integer, required: false, description: SharedParameterText.limit,
-            aliases: [GraphQLPage.firstArgument]),
-        ParamMeta(
-            name: cursorKey, type: .string, required: false, description: SharedParameterText.cursor,
-            aliases: [GraphQLPage.afterArgument]),
+        PageParameter.limitMeta,
+        PageParameter.cursorMeta,
     ]
 
     /// The `GeneratedContent` property name for `limit`.
-    private static let limitKey = "limit"
+    private static let limitKey = PageParameter.limit
 
     /// The `GeneratedContent` property name for `cursor`.
-    private static let cursorKey = "cursor"
+    private static let cursorKey = PageParameter.cursor
 
     /// The answer when the load found nothing.
     private static let emptyMessage = "The load of the skills found no problem."

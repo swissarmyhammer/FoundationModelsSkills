@@ -74,12 +74,16 @@ public enum SkillsTool {
             description: SkillsToolDescription.make(catalog: catalog, characterLimit: catalogCharacterLimit),
             operations: operations(for: context.mode),
             resolver: makeResolver(), skillIDs: catalog.map(\.id),
-            skillsGraph: SkillsGraph(context: context, changeLog: ChangeLog()))
+            skillsGraph: { descriptors in
+                try SkillsGraph(context: context, descriptors: descriptors, changeLog: ChangeLog())
+            })
     }
 
     /// The descriptors of the operations of the tool in the mode of
     /// `context`, with the facts of each operation and the aliases of its
-    /// parameters. The `skills` endpoint names them in its field marks.
+    /// parameters, for an endpoint that a caller makes with no tool
+    /// (`SkillsGraph(registry:)`). `make(context:)` gives its endpoint the
+    /// descriptors of its own schema fusion.
     ///
     /// - Parameter context: The context of the tool.
     /// - Returns: The descriptors, in schema order.

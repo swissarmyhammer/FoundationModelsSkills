@@ -75,7 +75,7 @@ struct SkillsGraphTests {
         #expect(problems.isEmpty)
     }
 
-    /// The endpoint is `skills`, version `2`, of the session folder scope.
+    /// The endpoint is `skills`, version `3`, of the session folder scope.
     @Test func theEndpointHasItsNameVersionAndScope() throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
@@ -106,8 +106,9 @@ struct SkillsGraphTests {
     }
 
     /// The app edits skills in place (D190), thus the schema has the three
-    /// skill mutations. The `marketplaces` endpoint has the marketplace
-    /// mutations (D249).
+    /// skill writes, and the two work verbs `useSkill` and `runScript` (the
+    /// fixture is in the open mode). The `marketplaces` endpoint has the
+    /// marketplace mutations (D249).
     @Test func theSchemaHasOnlyTheSkillMutations() throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
