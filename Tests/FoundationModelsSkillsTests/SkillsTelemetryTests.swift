@@ -145,6 +145,27 @@ struct SkillsTelemetryTests {
 
     // MARK: - Support
 
+    /// A preloaded body that does not render gives its raw text and one
+    /// warning, which has the type of the error and no content.
+    @Test func aPreloadedBodyThatDoesNotRenderGivesOneWarning() async throws {
+        let root = try HotReloadTestSupport.makeTempDirectory()
+        defer { LayerFixtureSupport.removeDirectories([root]) }
+        let body = "Secret {{ working_directory | uppercase }}."
+        try ReloadTestSupport.writeSkillFile(id: "broken", in: root, extraFrontmatter: "preload: true\n", body: body)
+        let capture = TelemetryRecording()
+        let registry = SkillsRegistry(
+            layers: [DotfolderStack.Layer(source: .project, root: root)], mode: .open, policy: RenderPolicy(),
+            watch: false, telemetry: capture.telemetry)
+
+        let preloaded = await registry.preloadedBodies()
+
+        #expect(preloaded.contains(body))
+        let warnings = capture.logs.recorded.filter { $0.level == .warning }
+        #expect(warnings.count == 1)
+        #expect(warnings.first?.metadata[SkillsTracing.MetadataKey.errorType] != nil)
+        #expect(!warnings.contains { $0.holds("Secret") || $0.holds("uppercase") })
+    }
+
     /// Makes a registry over the fixture library, with a static catalog.
     ///
     /// - Parameter telemetry: The telemetry of the registry.

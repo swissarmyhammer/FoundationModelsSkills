@@ -274,6 +274,7 @@ The severity is `ERROR`, `WARNING` or `ADVISORY`. In Swift, `ERROR` is
 | `MISSING_DESCRIPTION` | `WARNING` | There is no `description`. The model cannot see the skill. |
 | `LONG_DESCRIPTION` | `WARNING` | The `description` is longer than 1024 characters. |
 | `LONG_COMPATIBILITY` | `WARNING` | The `compatibility` is longer than 500 characters. |
+| `FAILED_RENDER` | `WARNING` | The template of the `description`, of a `metadata` value or of a preloaded body does not render. The message names the text and the cause. A reader gets the raw text. |
 | `RETIRED_PARTIAL` | `WARNING` | `partial: true` is retired. The skill is hidden. |
 | `EMPTY_COMPATIBILITY` | `ADVISORY` | The `compatibility` is empty. |
 | `HIDDEN_COPY` | `ADVISORY` | A lower layer holds the same id. |
@@ -284,6 +285,8 @@ The severity is `ERROR`, `WARNING` or `ADVISORY`. In Swift, `ERROR` is
 
 - A skill that does not load, or that is hidden, has no `Skill` object. Thus
   only the `diagnostics` query and `list diagnostics` give its findings.
+- The check of a preloaded body starts no command. A command that does not
+  start gives a log record when the body is preloaded, and no finding.
 - A skill that is off gives no finding, except `INVALID_ENABLED`.
 - A change of the diagnostics of a skill is a change of the skill: `changes`
   gives its id in `changed`.

@@ -59,6 +59,13 @@ extension SkillDiagnostic {
         /// the wrong type.
         case decodeNote = "DECODE_NOTE"
 
+        // MARK: The render
+
+        /// The template of the description, of a `metadata` value or of a
+        /// preloaded body does not render. The skill loads, and a reader gets
+        /// the raw text.
+        case failedRender = "FAILED_RENDER"
+
         // MARK: The body
 
         /// The body has more lines than the recommended limit.

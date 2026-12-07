@@ -30,6 +30,10 @@ struct SkillDiagnosticCodeTests {
     /// A `SKILL.md` whose `enabled` value is not a bool.
     private static let invalidEnabledText = text("description: Greets a person.\nenabled: perhaps")
 
+    /// A template that does not render: the render of an untrusted layer
+    /// refuses the filter.
+    private static let brokenTemplate = "Greets {{ working_directory | uppercase }}."
+
     /// The number of lines of a body that is over the limit of 500 lines.
     private static let longBodyLineCount = 600
 
@@ -90,6 +94,7 @@ struct SkillDiagnosticCodeTests {
         CodeCase(
             code: .decodeNote, severity: .advisory,
             text: text("description: Greets a person.\nmetadata:\n  preload: \"true\"")),
+        CodeCase(code: .failedRender, severity: .warning, text: text("description: \(brokenTemplate)")),
         CodeCase(
             code: .longBody, severity: .advisory,
             text: text(
@@ -140,6 +145,48 @@ struct SkillDiagnosticCodeTests {
         #expect(diagnostics.map(\.code) == [.hiddenCopy])
         #expect(diagnostics.map(\.catalogDiagnostic.severity) == [.advisory])
         #expect(diagnostics.map(\.path) == [fixture.skillFile(inLayer: 1).path])
+    }
+
+    // MARK: - A text that does not render
+
+    /// Each text that does not render gives one finding, which names the text,
+    /// the cause, and the raw text that a reader gets.
+    @Test(arguments: [
+        ("description", text("description: \(brokenTemplate)")),
+        ("metadata.note", text("description: Greets.\nmetadata:\n  note: \(brokenTemplate)")),
+        ("metadata.deep.notes", text("description: Greets.\nmetadata:\n  deep:\n    notes: [Fine, \"\(brokenTemplate)\"]")),
+        ("body", text("description: Greets.\npreload: true", body: brokenTemplate)),
+    ])
+    func aTextThatDoesNotRenderGivesAFinding(field: String, text: String) async throws {
+        let fixture = try Fixture(texts: [text])
+        defer { fixture.remove() }
+
+        let findings = fixture.registry.diagnostics
+        let contents = fixture.registry.skillContents()
+
+        #expect(findings.map(\.code) == [.failedRender])
+        let message = try #require(findings.first?.message)
+        #expect(message.hasPrefix("`\(field)` does not render, and its raw text is used: "))
+        #expect(message.contains("uppercase"), "the message must have the cause: \(message)")
+        #expect(contents[Self.skillID]?.diagnostics.map(\.code) == ["FAILED_RENDER"])
+        #expect(try await fixture.call(op: "list diagnostics").contains("WARNING FAILED_RENDER `\(Self.skillID)`"))
+    }
+
+    /// The check of a preloaded body starts no command, and does not read the
+    /// text of a command as a template. A body that is not preloaded has no
+    /// check, because `use skill` gives its error to the caller.
+    @Test(arguments: [
+        text("description: Greets.\npreload: true", body: "Now: !`touch ran; echo '{{ a | uppercase }}'`"),
+        text("description: Greets.\npreload: true", body: "```!\ntouch ran; echo '{{ a | uppercase }}'\n```"),
+        text("description: Greets.", body: brokenTemplate),
+    ])
+    func theCheckOfABodyReadsOnlyThePreloadedTemplate(text: String) throws {
+        let fixture = try Fixture(texts: [text])
+        defer { fixture.remove() }
+
+        #expect(fixture.registry.diagnostics.isEmpty)
+        let marker = fixture.skillFile(inLayer: 0).deletingLastPathComponent().appendingPathComponent("ran")
+        #expect(!FileManager.default.fileExists(atPath: marker.path))
     }
 
     /// The tests of this suite give each code, thus a new code needs a case.

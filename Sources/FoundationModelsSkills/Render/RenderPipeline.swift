@@ -313,6 +313,21 @@ public struct RenderPipeline: Sendable {
         try run(passes: [argumentSubstitution, stencil], request: request)
     }
 
+    /// Checks that the template of a body renders, and starts no process.
+    ///
+    /// Runs passes 1 and 3. A command of the body does not run, and pass 3
+    /// does not read its text (`ShellInjection.skippingCommands(in:)`). Thus
+    /// the load of a catalog can do this check. It does not find a failure of a
+    /// command.
+    ///
+    /// - Parameter request: The render request of the body.
+    /// - Throws: Any error thrown by passes 1 and 3.
+    func checkBody(_ request: RenderRequest) throws {
+        let substituted = try argumentSubstitution.render(QuarantinedText(original: request.text), request: request)
+        let checked = (shellInjection as? ShellInjection)?.skippingCommands(in: substituted) ?? substituted
+        _ = try stencil.render(checked, request: request)
+    }
+
     /// Runs `passes` once each, in order.
     ///
     /// Threads each pass's output through to the next as input -- the

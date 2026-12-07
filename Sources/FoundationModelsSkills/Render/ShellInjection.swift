@@ -117,8 +117,69 @@ public struct ShellInjection: ShellRenderPass {
         })
     }
 
-    /// Scans one `.original` span's `text` left to right for every recognized injection,
-    /// building the span list that replaces it.
+    /// Gives `text` with a quarantined placeholder for each injection site, and starts no process.
+    ///
+    /// The check of a preloaded body uses it: Stencil then reads the same template text as in a
+    /// render, and not the text of a command. In `ToolMode.sandboxed`, `text` stays unchanged, as
+    /// in a render.
+    ///
+    /// - Parameter text: The output of pass 1.
+    /// - Returns: The text for the check of pass 3.
+    func skippingCommands(in text: QuarantinedText) -> QuarantinedText {
+        guard mode == .open else { return text }
+        return text.mappingOriginalSpans { spanText, precedingCharacter in
+            var builder = SpanBuilder()
+            for part in Self.parts(of: spanText, precededBy: precedingCharacter) {
+                switch part {
+                case .literal(let literal): builder.appendOriginal(literal)
+                case .command: builder.appendQuarantined(Self.skippedCommandPlaceholder)
+                }
+            }
+            return builder.finish()
+        }
+    }
+
+    /// The text in place of a command that `skippingCommands(in:)` does not start. It is not empty,
+    /// because an empty span is no span, and a command inside an open Stencil delimiter must fail.
+    private static let skippedCommandPlaceholder = " "
+
+    /// One part of a scanned span.
+    private enum Part {
+        /// Text with no injection.
+        case literal(Substring)
+
+        /// The command of one injection site.
+        case command(String)
+    }
+
+    /// Runs each command of one `.original` span, and builds the span list that replaces the span.
+    ///
+    /// - Parameters:
+    ///   - text: One `.original` span's text to scan.
+    ///   - precedingCharacter: The character immediately before `text` in the flattened text,
+    ///     or `nil` when `text` starts the flattened text.
+    ///   - request: The render request this pass runs under.
+    /// - Returns: The spans that replace `text`: literal runs as `.original`, every command's
+    ///   output (or the marker that stands in its place) as its own `.quarantined` span.
+    /// - Throws: Whatever `run(command:workingDirectory:policy:)` throws.
+    private static func injectedSpans(
+        in text: String, precededBy precedingCharacter: Character?, request: RenderRequest
+    ) async throws -> [QuarantinedText.Span] {
+        var builder = SpanBuilder()
+        for part in parts(of: text, precededBy: precedingCharacter) {
+            switch part {
+            case .literal(let literal):
+                builder.appendOriginal(literal)
+            case .command(let command):
+                builder.appendQuarantined(
+                    try await run(
+                        command: command, workingDirectory: request.skillDirectory, policy: request.policy))
+            }
+        }
+        return builder.finish()
+    }
+
+    /// Scans one `.original` span's `text` left to right for every recognized injection.
     ///
     /// The scan runs over `precedingCharacter` + `text`, with the match range restricted to
     /// `text` itself: the carried character is visible to the grammar's lookbehind and
@@ -133,30 +194,21 @@ public struct ShellInjection: ShellRenderPass {
     ///   - text: One `.original` span's text to scan.
     ///   - precedingCharacter: The character immediately before `text` in the flattened text,
     ///     or `nil` when `text` starts the flattened text.
-    ///   - request: The render request this pass runs under.
-    /// - Returns: The spans that replace `text`: literal runs as `.original`, every command's
-    ///   output (or the marker that stands in its place) as its own `.quarantined` span.
-    /// - Throws: Whatever `run(command:workingDirectory:policy:)` throws.
-    private static func injectedSpans(
-        in text: String, precededBy precedingCharacter: Character?, request: RenderRequest
-    ) async throws -> [QuarantinedText.Span] {
+    /// - Returns: The parts of `text`, in order.
+    private static func parts(of text: String, precededBy precedingCharacter: Character?) -> [Part] {
         let scanned = precedingCharacter.map { String($0) + text } ?? text
         let contentStart = precedingCharacter == nil ? scanned.startIndex : scanned.index(after: scanned.startIndex)
-        var builder = SpanBuilder()
+        var parts: [Part] = []
         var lastEnd = contentStart
         let contentRange = NSRange(contentStart..<scanned.endIndex, in: scanned)
 
-        for match in Self.injectionPattern.matches(in: scanned, options: Self.spanScanOptions, range: contentRange) {
+        for match in injectionPattern.matches(in: scanned, options: spanScanOptions, range: contentRange) {
             guard let matchRange = Range(match.range, in: scanned) else { continue }
-            builder.appendOriginal(scanned[lastEnd..<matchRange.lowerBound])
+            parts.append(.literal(scanned[lastEnd..<matchRange.lowerBound]))
+            parts.append(.command(command(from: match, in: scanned)))
             lastEnd = matchRange.upperBound
-            let command = Self.command(from: match, in: scanned)
-            builder.appendQuarantined(
-                try await Self.run(
-                    command: command, workingDirectory: request.skillDirectory, policy: request.policy))
         }
-        builder.appendOriginal(scanned[lastEnd...])
-        return builder.finish()
+        return parts + [.literal(scanned[lastEnd...])]
     }
 
     // MARK: - Injection classification
@@ -206,7 +258,7 @@ public struct ShellInjection: ShellRenderPass {
             #"(?<![^\s])!`(?<\#(GroupName.inlineCommand)>[^`\n]+)`|^```!\n(?<\#(GroupName.fencedCommand)>[\s\S]*?)\n```[ \t]*$"#,
         options: [.anchorsMatchLines])
 
-    /// The matching options `injectedSpans(in:precededBy:request:)` scans each span under.
+    /// The matching options `parts(of:precededBy:)` scans each span under.
     ///
     /// `.withTransparentBounds` lets the inline form's lookbehind see the carried preceding
     /// character outside the match range; `.withoutAnchoringBounds` stops `^` from matching at

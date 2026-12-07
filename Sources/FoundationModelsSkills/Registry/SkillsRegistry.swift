@@ -195,15 +195,16 @@ public struct SkillsRegistry: Sendable {
     /// change the mode after the pipeline captured it.
     public let mode: ToolMode
 
-    /// Every diagnostic `SkillValidator` raised while building this
-    /// registry's current catalog generation, each carrying the winning
-    /// root's provenance.
+    /// Every diagnostic of this registry's current catalog generation, each
+    /// carrying the winning root's provenance, sorted by the id of the skill:
+    /// the findings of `SkillValidator`, and one finding for each text that
+    /// does not render with the template values of this registry.
     ///
     /// Reflects the same catalog generation `metadata()`,
     /// `commandListing()`, and `preloadedBodies()` currently read --
     /// refreshed after every rebuild, same as they are.
     public var diagnostics: [SkillDiagnostic] {
-        catalogBox.snapshot.diagnostics
+        diagnostics(of: catalogBox.snapshot)
     }
 
     /// A fresh subscription to this registry's refreshed metadata list, one
@@ -787,6 +788,8 @@ public struct SkillsRegistry: Sendable {
         /// The marketplace `winningLayer` came from, or `nil` for a local
         /// skill.
         let marketplace: MarketplaceProvenance?
+        /// The winning layer, as a diagnostic of this skill gives it.
+        let provenance: SkillDiagnostic.Provenance
         /// The dates of the winning `SKILL.md`, read with this generation.
         let fileDates: FileDates
         let isModelVisible: Bool
@@ -819,6 +822,7 @@ public struct SkillsRegistry: Sendable {
             self.winningLayer = winningLayer
             self.contributingDirectories = contributingDirectories
             self.marketplace = marketplace
+            provenance = SkillDiagnostic.Provenance(discovered: discovered, marketplace: marketplace)
             fileDates = FileDates(of: SkillDiscovery.skillFileURL(in: discovered.skillDirectory))
 
             let visibility = ResolvedVisibility(validated: validated)
@@ -886,7 +890,8 @@ public struct SkillsRegistry: Sendable {
         /// The skills that are off, keyed by id.
         let disabled: [String: CatalogEntry]
 
-        /// Every diagnostic the build raised.
+        /// Every diagnostic the build raised. `diagnostics(of:)` adds the
+        /// findings of the render, which the build does not do.
         let diagnostics: [SkillDiagnostic]
     }
 
@@ -1140,7 +1145,8 @@ public struct SkillsRegistry: Sendable {
     /// than answer one specific, actionable call -- so a render failure
     /// here is absorbed rather than propagated, matching this package's
     /// lenient, never-fatal-in-isolation posture elsewhere (`SkillValidator`,
-    /// `FrontmatterDecoder`).
+    /// `FrontmatterDecoder`). The failure is a `FAILED_RENDER` finding of
+    /// `diagnostics`.
     ///
     /// - Parameters:
     ///   - text: The `description`/`metadata.*` source text to render.
@@ -1185,6 +1191,83 @@ public struct SkillsRegistry: Sendable {
             return .dictionary(mapping.mapValues { renderedMetadataValue(value: $0, entry: entry) })
         case .int, .double, .bool, .null:
             return value
+        }
+    }
+
+    // MARK: - The findings of the render
+
+    /// Gives each finding of a generation, sorted by the id of the skill. The
+    /// findings of one skill keep their order, with the render last.
+    ///
+    /// - Parameter generation: The catalog generation.
+    /// - Returns: The findings of the build and of the render.
+    private func diagnostics(of generation: CatalogGeneration) -> [SkillDiagnostic] {
+        let findings = generation.diagnostics + generation.catalog.values.flatMap(renderDiagnostics(of:))
+        return findings.enumerated()
+            .sorted { ($0.element.skillID, $0.offset) < ($1.element.skillID, $1.offset) }
+            .map(\.element)
+    }
+
+    /// Renders each text of a skill that has a raw text as its fallback, and
+    /// gives one finding for each failure. It starts no process.
+    ///
+    /// A body that is not preloaded has no fallback: `call(id:arguments:)`
+    /// throws its error to the caller.
+    ///
+    /// - Parameter entry: The skill.
+    /// - Returns: The findings, in the order description, metadata, body.
+    private func renderDiagnostics(of entry: CatalogEntry) -> [SkillDiagnostic] {
+        let description = entry.frontmatter.description.map { [(field: "description", text: $0)] } ?? []
+        let metadata = Self.texts(in: .dictionary(entry.frontmatter.metadata), field: "metadata")
+        var findings = (description + metadata).compactMap { field, text in
+            renderDiagnostic(of: field, in: entry) {
+                _ = try pipeline.renderMetadata(renderRequest(text: text, entry: entry))
+            }
+        }
+        if entry.isPreloaded {
+            findings += [renderDiagnostic(of: "body", in: entry) { try pipeline.checkBody(bodyRequest(for: entry)) }]
+                .compactMap(\.self)
+        }
+        return findings
+    }
+
+    /// Gives the finding of one render.
+    ///
+    /// - Parameters:
+    ///   - field: The name of the text in the `SKILL.md`.
+    ///   - entry: The skill.
+    ///   - render: The render of the text.
+    /// - Returns: The finding, or `nil` when the text renders.
+    private func renderDiagnostic(
+        of field: String, in entry: CatalogEntry, render: () throws -> Void
+    ) -> SkillDiagnostic? {
+        do {
+            try render()
+            return nil
+        } catch {
+            return SkillDiagnostic(
+                code: .failedRender, severity: .warning, skillID: entry.id, provenance: entry.provenance,
+                message: "`\(field)` does not render, and its raw text is used: \(error)")
+        }
+    }
+
+    /// Gives each text of a frontmatter value, at each depth, with its name.
+    ///
+    /// - Parameters:
+    ///   - value: The value.
+    ///   - field: The name of the value.
+    /// - Returns: The texts. The keys of a map are in order. An element of a
+    ///   list has the name of the list.
+    private static func texts(in value: FrontmatterValue, field: String) -> [(field: String, text: String)] {
+        switch value {
+        case .string(let text):
+            [(field, text)]
+        case .array(let items):
+            items.flatMap { texts(in: $0, field: field) }
+        case .dictionary(let map):
+            map.sorted { $0.key < $1.key }.flatMap { texts(in: $0.value, field: "\(field).\($0.key)") }
+        case .int, .double, .bool, .null:
+            []
         }
     }
 
@@ -1311,7 +1394,7 @@ public struct SkillsRegistry: Sendable {
     /// - Returns: One `SkillContent` per skill, keyed by its id.
     internal func skillContents() -> [String: SkillContent] {
         let generation = catalogBox.snapshot
-        let diagnostics = Dictionary(grouping: generation.diagnostics, by: \.skillID)
+        let diagnostics = Dictionary(grouping: diagnostics(of: generation), by: \.skillID)
             .mapValues { findings in findings.map(\.catalogDiagnostic) }
         let enabled = generation.catalog.values.map { entry in
             content(of: entry, isEnabled: true, diagnostics: diagnostics[entry.id] ?? [])
@@ -1411,12 +1494,30 @@ public struct SkillsRegistry: Sendable {
     /// `renderedMetadataText(text:entry:)` uses, since `preloadedBodies()`
     /// is not declared `throws` either.
     ///
+    /// A template that does not render is also a `FAILED_RENDER` finding of
+    /// `diagnostics`. A command that does not start shows only here, thus this
+    /// method writes a warning with the type of the error.
+    ///
     /// - Parameter entry: The catalog entry whose body to render.
     /// - Returns: The rendered body, or the unrendered body on render
     ///   failure.
     private func renderedBody(for entry: CatalogEntry) async -> String {
-        let request = renderRequest(text: entry.body, entry: entry, argumentNames: entry.frontmatter.arguments)
-        return (try? await pipeline.renderBody(request)) ?? entry.body
+        do {
+            return try await pipeline.renderBody(bodyRequest(for: entry))
+        } catch {
+            telemetry.logger(label: SkillsTracing.LoggerLabel.registry).warning(
+                "A preloaded body does not render, and its raw text is used.",
+                metadata: [SkillsTracing.MetadataKey.errorType: "\(String(reflecting: type(of: error)))"])
+            return entry.body
+        }
+    }
+
+    /// The render request of a preloaded body, which has no arguments.
+    ///
+    /// - Parameter entry: The skill.
+    /// - Returns: The request.
+    private func bodyRequest(for entry: CatalogEntry) -> RenderRequest {
+        renderRequest(text: entry.body, entry: entry, argumentNames: entry.frontmatter.arguments)
     }
 
     // MARK: - call(id:arguments:)
