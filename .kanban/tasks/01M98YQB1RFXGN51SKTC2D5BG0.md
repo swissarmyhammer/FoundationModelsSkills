@@ -12,8 +12,26 @@ comments:
       - no wait (real watcher only as a value): MarketplaceLocalSourceTests, ReadmeExampleTests, StopWatchingTests
     - the waits use `ReloadTestSupport.expectedSignalTimeout` / `poll` / `expectEvent`.
   timestamp: 2026-12-07T19:22:34.942585+00:00
-position_column: todo
-position_ordinal: '8380'
+- actor: claude-code
+  id: 01m99087dhabdc9w25wwnhnvm0
+  text: 'SkillsRegistryReloadTests moved: 19 tests pass with GivenWatch / reload() and no time. ReloadTestSupport needs `@testable import FoundationModelsSkills` (the working tree did not build: `watchBatchesRead` and `reloadPublicationCount` are internal). Fan-out and late-subscriber tests now release the registry and count every value of each stream (the release ends each stream), so the counts are exact with no wait. Burst test: readers loop with `Task.yield()` until an `Atomic<Bool>` set by the writer; the yield keeps 8 readers from taking every pool thread from the writer.'
+  timestamp: 2026-12-07T19:38:51.185233+00:00
+- actor: claude-code
+  id: 01m990f0tcpmkva6xr4ykkanbf
+  text: 'HotReloadTests moved (2 tests pass). The embed waits needed no Sources change: `MetadataSearcher.waitForEmbeddings()` (public, FoundationModelsMetadataRegistry) returns when the catch-up is done, and `.embedCatchUp` is reported before the embedder call, so after it the diagnostic and the embed count are final. `EmbedGate.waitUntilBlocked()` (test support) resumes when an embed blocks. New `ReloadTestSupport.SearchAgentFeed` forwards `onReload` values to `SkillSearchAgent.update(items:)` in the test task (replaces the background `forward` task + tally).'
+  timestamp: 2026-12-07T19:42:33.804415+00:00
+- actor: claude-code
+  id: 01m990x7w22ejyk9mpf8fe5mvs
+  text: |-
+    ### implement — changed
+    - evidence: `/tmp/sah-build scripts/watch-tests.sh` → "Test run with 1021 tests in 89 suites passed". 16 test files changed (see git status); Sources untouched by this step.
+    - moved off the real watcher / time: SkillsRegistryReloadTests, HotReloadTests, MarketplaceLocalSourceTests, MarketplaceRegistryTests, SkillEnablementWriteTests, SkillWriterTests, MarketplaceEndToEndTests (settle/forward), SkillsGraphTests (newestCursor → first `changes` response, shared `GraphQLTestSupport.firstResponse`), StopWatchingTests, ReadmeExampleTests.
+    - removed from ReloadTestSupport: folderWatcher, EventTally, tally x2, forward, newestCursor, expectEvent, expectExactlyOneEvent, expectNoEvent, markerSkillID, settle, expectMarker, waitForAControlWatcher. FakeEmbedder no longer filters the marker skill.
+    - still on time: `ReloadTestSupport.poll` + `expectedSignalTimeout` for SkillsToolAssemblyTests.theEmbedderReachesTheSearcherAndItsCosineSignalRanksAMatch (the factory's searcher is private in SkillSearchAgent; a signal needs a Sources change, e.g. an internal `waitForEmbeddings()` on SkillSearchAgent). `.timeLimit(.minutes(1))` stays in RunScriptTests (2), ShellInjectionTests (3), EventBroadcasterTests (1), SkillsCatalogToolEndpointTests (1): not folder-watch waits; each is a hang guard or part of a process-timeout proof. IntegrationTests/HotReloadLiveTests keeps a real FolderWatcher (live-model integration package, out of the unit target).
+    - next: review
+  timestamp: 2026-12-07T19:50:19.778812+00:00
+position_column: doing
+position_ordinal: '80'
 title: The tests that wait on a real watch use GivenFolderEvents
 ---
 ## Context

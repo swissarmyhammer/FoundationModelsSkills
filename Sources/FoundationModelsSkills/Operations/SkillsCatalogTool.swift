@@ -81,6 +81,12 @@ public struct SkillsCatalogTool: Tool {
     /// `with(templateContext:)` copies with a registry view.
     private let context: SkillsToolContext
 
+    /// The search agent of the tool. Internal, for `@testable` access only:
+    /// a test waits for its embed.
+    var searchAgent: SkillSearchAgent {
+        context.searchAgent
+    }
+
     /// The resolver of `operationTool`, which `with(templateContext:)`
     /// gives to the tool of each run.
     private let resolver: OperationResolver

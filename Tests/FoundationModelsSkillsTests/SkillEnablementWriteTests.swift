@@ -192,16 +192,13 @@ struct SkillEnablementWriteTests {
         let fixture = try Fixture()
         defer { fixture.remove() }
         try fixture.writeSkill(in: .user)
-        let tally = ReloadTestSupport.EventTally()
-        let subscription = ReloadTestSupport.tally(fixture.registry.onReload, into: tally)
-        defer { subscription.cancel() }
+        let baseline = fixture.registry.reloadPublicationCount
 
         _ = try await fixture.update("description: \"Says goodbye.\", enabled: false")
 
         let text = try fixture.text(in: .user)
         #expect(text.contains("Says goodbye.") && text.contains("enabled: false"))
-        try await ReloadTestSupport.expectExactlyOneEvent(
-            tally, of: fixture.registry, in: fixture.root(of: .user))
+        ReloadTestSupport.expectPublications(baseline + 1, of: fixture.registry)
     }
 
     /// `disable skill` gives a change with the id in `changed`.

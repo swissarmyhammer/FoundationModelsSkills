@@ -356,9 +356,7 @@ struct SkillsGraphChangesTests {
         /// - Throws: An error of the endpoint, or a failure of `#require`
         ///   when the stream ends with no response.
         func firstResponse(of query: String) async throws -> String {
-            let stream = try await graph.subscribe(query: query, variables: [:], operationName: nil, viewer: nil)
-            var iterator = stream.makeAsyncIterator()
-            return try #require(try await iterator.next())
+            try await GraphQLTestSupport.firstResponse(of: query, in: graph)
         }
     }
 

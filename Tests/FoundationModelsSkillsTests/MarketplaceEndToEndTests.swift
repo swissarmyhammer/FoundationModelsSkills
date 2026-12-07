@@ -167,14 +167,10 @@ struct MarketplaceEndToEndTests {
 
         let events = await fixture.store.update()
         #expect(events == [.updated(id: marketplaceAID, from: first, to: second)])
-        let tallies = [fixture.reloads, fixture.searcherUpdates]
-        for tally in tallies {
-            await ReloadTestSupport.expectEvent(tally)
-        }
-        try await ReloadTestSupport.settle(tallies, of: fixture.registry, in: fixture.cache.localRoot)
-        for tally in tallies {
-            #expect(await tally.count == 1)
-        }
+        // The rebuild of a marketplace update runs in the task of the
+        // registry, thus the feed waits for its `onReload` value.
+        try await fixture.feed.forwardNext()
+        ReloadTestSupport.expectPublications(1, of: fixture.registry)
 
         let useJSON = try await fixture.tool.call(
             arguments: GeneratedContent(properties: ["op": "use skill", "id": alphaID]))
@@ -242,8 +238,8 @@ struct MarketplaceEndToEndTests {
     /// both, and the registry, the search agent, and the fused tool that
     /// read them.
     ///
-    /// The subscriptions start after ``MarketplaceStore/start()``, thus each
-    /// tally counts only what the update cycle publishes.
+    /// The feed of the agent subscribes after ``MarketplaceStore/start()``,
+    /// thus it gets only what the update cycle publishes.
     private final class Fixture {
         /// Marketplace A, which ships `alpha`, `beta`, and one untrusted
         /// skill.
@@ -269,18 +265,16 @@ struct MarketplaceEndToEndTests {
         /// The fused `skills` tool over ``registry``.
         let tool: SkillsCatalogTool
 
-        /// Counts each `onReload` publication of ``registry``.
-        let reloads = ReloadTestSupport.EventTally()
-
-        /// Counts each forwarded `SkillSearchAgent.update(items:)` call.
-        let searcherUpdates = ReloadTestSupport.EventTally()
+        /// Gives each `onReload` value of ``registry`` to the search agent
+        /// (`SkillSearchAgent.update(items:)`).
+        var feed: ReloadTestSupport.SearchAgentFeed
 
         /// Records each event of the store.
         let events = MarketplaceEventLog()
 
-        /// The task of each subscription that ``cancelSubscriptions()``
-        /// ends.
-        private let subscriptions: [Task<Void, Never>]
+        /// The task that follows the events of the store, which
+        /// ``cancelSubscriptions()`` ends.
+        private let eventSubscription: Task<Void, Never>
 
         /// The store of ``cache``.
         var store: MarketplaceStore { cache.store }
@@ -319,18 +313,13 @@ struct MarketplaceEndToEndTests {
             let agent = SkillSearchAgent(searcher: searcher)
             tool = try SkillsTool.make(
                 context: try SkillsToolContext(registry: registry, searchAgent: agent, mode: registry.mode))
-            subscriptions = [
-                eventTask,
-                ReloadTestSupport.tally(registry.onReload, into: reloads),
-                ReloadTestSupport.forward(registry.onReload, to: agent, recordingInto: searcherUpdates),
-            ]
+            feed = ReloadTestSupport.SearchAgentFeed(from: registry, to: agent)
+            eventSubscription = eventTask
         }
 
-        /// Ends every subscription task.
+        /// Ends the task that follows the events of the store.
         func cancelSubscriptions() {
-            for subscription in subscriptions {
-                subscription.cancel()
-            }
+            eventSubscription.cancel()
         }
 
         /// The whole tree of marketplace A, with one body for `alpha`.

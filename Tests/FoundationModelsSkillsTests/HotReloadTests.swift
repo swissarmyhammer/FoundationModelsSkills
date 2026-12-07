@@ -1,9 +1,10 @@
 import Foundation
 import FoundationModels
 import FoundationModelsMetadataRegistry
-import FoundationModelsSkills
 import Operations
 import Testing
+
+@testable import FoundationModelsSkills
 
 /// The explicit, named hot-reload end-to-end case (an acceptance criterion,
 /// not incidental coverage).
@@ -25,10 +26,12 @@ import Testing
 /// each skill, thus `charlie` is in it too, and a search of the model does not
 /// give it. An edit of its body does not change the text of the index.
 ///
-/// The count-only event tally, generic polling, "exactly one event" wait,
-/// and `SKILL.md` fixture-writing helpers all live in shared
-/// `ReloadTestSupport`, not reimplemented here -- `SkillsRegistryReloadTests`
-/// waits on the identical reload signal shape.
+/// The registry watches the root with the events that the test gives
+/// (`ReloadTestSupport.GivenWatch`). Each step gives the event of its
+/// changes, waits for the signal that the registry read the batch, and then
+/// gives each published value to the agent (`ReloadTestSupport.SearchAgentFeed`).
+/// The embed catch-up gives its own signals: `EmbedGate.waitUntilBlocked()`
+/// and `MetadataSearcher.waitForEmbeddings()`. No step waits for a time.
 struct HotReloadTests {
     // MARK: - The five hot-reload steps, in one deterministic scenario
 
@@ -38,7 +41,8 @@ struct HotReloadTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: "alpha", in: root, descriptionSuffix: "v1")
 
-        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher)
+        let watch = ReloadTestSupport.GivenWatch()
+        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: watch.watcher)
         let embedGate = EmbedGate()
         let embedder = FakeEmbedder(vectorLength: 2, gate: embedGate)
         let diagnostics = Recorder<MetadataDiagnostic>()
@@ -57,22 +61,20 @@ struct HotReloadTests {
             onDiagnostic: { diagnostics.record($0) }
         )
         let agent = SkillSearchAgent(searcher: searcher)
-        let updates = ReloadTestSupport.EventTally()
-        let subscription = Self.subscribe(registry, forwardingTo: agent, recordingInto: updates)
-        defer { subscription.cancel() }
+        var scenario = Scenario(
+            root: root, watch: watch, feed: ReloadTestSupport.SearchAgentFeed(from: registry, to: agent))
+        await watch.makeLive(root, of: registry)
 
         let tool = try SkillsTool.make(
             context: try SkillsToolContext(registry: registry, searchAgent: agent, mode: registry.mode))
         let schemaBefore = String(describing: tool.parameters)
 
         let preloadedAfterAdd = try await Self.stepOneAdd(
-            root: root, registry: registry, updates: updates, diagnostics: diagnostics, embedGate: embedGate,
-            tool: tool)
+            scenario: &scenario, searcher: searcher, diagnostics: diagnostics, embedGate: embedGate, tool: tool)
         let preloadedAfterEdit = try await Self.stepTwoEdit(
-            root: root, registry: registry, updates: updates, embedder: embedder)
-        let preloadedAfterRemove = try await Self.stepThreeRemove(
-            root: root, registry: registry, updates: updates, tool: tool)
-        try await Self.stepFourVisibilityFlip(root: root, registry: registry, updates: updates, tool: tool)
+            scenario: &scenario, searcher: searcher, embedder: embedder)
+        let preloadedAfterRemove = try await Self.stepThreeRemove(scenario: &scenario, tool: tool)
+        try await Self.stepFourVisibilityFlip(scenario: &scenario, tool: tool)
         try await Self.stepFivePreloadAndListing(
             registry: registry, tool: tool, schemaBefore: schemaBefore, preloadedAfterAdd: preloadedAfterAdd,
             preloadedAfterEdit: preloadedAfterEdit, preloadedAfterRemove: preloadedAfterRemove)
@@ -94,23 +96,24 @@ struct HotReloadTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: "alpha", in: root, descriptionSuffix: "v1")
 
-        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher)
+        let watch = ReloadTestSupport.GivenWatch()
+        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: watch.watcher)
         let model = ScriptedLanguageModel(#"{"ids":["alpha"]}"#, #"{"ids":["bravo"]}"#)
         let searcher = MetadataSearcher(
             items: registry.metadata().filter(\.isModelVisible), mode: .selection,
             selection: SelectionConfig(model: model))
         let agent = SkillSearchAgent(searcher: searcher)
+        var scenario = Scenario(
+            root: root, watch: watch, feed: ReloadTestSupport.SearchAgentFeed(from: registry, to: agent))
+        await watch.makeLive(root, of: registry)
 
         let preReloadMatches = try await agent.search(query: "anything", limit: 5)
         #expect(preReloadMatches.map(\.id) == ["alpha"])
         #expect(model.calls.count == 1)
 
-        let updates = ReloadTestSupport.EventTally()
-        let subscription = Self.subscribe(registry, forwardingTo: agent, recordingInto: updates)
-        defer { subscription.cancel() }
-
         try ReloadTestSupport.writeSkillFile(id: "bravo", in: root, descriptionSuffix: "v1")
-        try await ReloadTestSupport.expectExactlyOneEvent(updates, since: 0, of: registry, in: root)
+        try await scenario.readChanges()
+        ReloadTestSupport.expectPublications(1, of: registry)
 
         let postReloadMatches = try await agent.search(query: "anything", limit: 5)
         #expect(postReloadMatches.map(\.id) == ["bravo"])
@@ -132,19 +135,18 @@ struct HotReloadTests {
     ///
     /// The pending window is made deterministic by `embedGate`: closed
     /// before the write, so `FakeEmbedder.embed(texts:)` blocks the very first
-    /// time `MetadataSearcher.update(items:)` reaches it --
-    /// `waitUntilBlockedOrTimeout(_:timeout:)` confirms that block has
-    /// genuinely started (proving the synchronous
-    /// keyword/trigram rebuild already happened, per `update(items:)`'s own
-    /// documented ordering) before this method's own search runs
-    /// concurrently against the same actor, which Swift's actor reentrancy
-    /// permits precisely because `update(items:)` is suspended, not
-    /// synchronously blocking the actor.
+    /// time the catch-up of `MetadataSearcher.update(items:)` reaches it --
+    /// `EmbedGate.waitUntilBlocked()` returns when that block has genuinely
+    /// started. `update(items:)` returned before, thus the keyword/trigram
+    /// rebuild already happened, per `update(items:)`'s own documented
+    /// ordering. This method's own search then runs while the embed is still
+    /// pending. After the gate opens, `MetadataSearcher.waitForEmbeddings()`
+    /// returns when the catch-up is done, thus its diagnostic is recorded.
     ///
     /// - Parameters:
-    ///   - root: The watched temp root.
-    ///   - registry: The registry under test.
-    ///   - updates: Tallies every forwarded `update(items:)` call.
+    ///   - scenario: The registry, its watch, and the feed of the agent.
+    ///   - searcher: The searcher of the agent, which signals the end of
+    ///     the catch-up.
     ///   - diagnostics: Tallies every `MetadataDiagnostic` the searcher emits.
     ///   - embedGate: Gates `FakeEmbedder.embed(texts:)` to make the pending
     ///     window deterministic.
@@ -153,19 +155,20 @@ struct HotReloadTests {
     ///   step's reload settles -- `charlie`'s v1 body should already be
     ///   present.
     private static func stepOneAdd(
-        root: URL, registry: SkillsRegistry, updates: ReloadTestSupport.EventTally,
+        scenario: inout Scenario, searcher: MetadataSearcher<SkillMetadata>,
         diagnostics: Recorder<MetadataDiagnostic>, embedGate: EmbedGate, tool: SkillsCatalogTool
     ) async throws -> String {
+        let baseline = scenario.registry.reloadPublicationCount
         await embedGate.close()
-        try ReloadTestSupport.writeSkillFile(id: "bravo", in: root, descriptionSuffix: "v1")
+        try ReloadTestSupport.writeSkillFile(id: "bravo", in: scenario.root, descriptionSuffix: "v1")
         try ReloadTestSupport.writeSkillFile(
-            id: "charlie", in: root, descriptionSuffix: "v1",
+            id: "charlie", in: scenario.root, descriptionSuffix: "v1",
             extraFrontmatter: "preload: true\ndisable-model-invocation: true\n",
             body: "Preload payload v1 for charlie.")
+        try await scenario.readChanges()
+        ReloadTestSupport.expectPublications(baseline + 1, of: scenario.registry)
 
-        let blocked = await Self.waitUntilBlockedOrTimeout(
-            embedGate, timeout: ReloadTestSupport.expectedSignalTimeout)
-        #expect(blocked, "expected the embed catch-up to have started (and be blocked on the gate) by now")
+        await embedGate.waitUntilBlocked()
 
         let searchAnswer = try await tool.call(
             arguments: GeneratedContent(properties: ["op": "search skills", "query": "bravo"]))
@@ -174,14 +177,12 @@ struct HotReloadTests {
             "keyword/trigram search must succeed on a newly added item while its embed catch-up is still pending")
 
         // This read uses no embedder, thus the closed gate does not hold it.
-        let preloadedAfterAdd = await registry.preloadedBodies()
+        let preloadedAfterAdd = await scenario.registry.preloadedBodies()
 
         await embedGate.open()
-        try await ReloadTestSupport.expectExactlyOneEvent(updates, since: 0, of: registry, in: root)
+        await searcher.waitForEmbeddings()
 
-        let caughtUp = await Self.waitForDiagnostic(
-            diagnostics, timeout: ReloadTestSupport.expectedSignalTimeout
-        ) { diagnostic in
+        let caughtUp = diagnostics.recorded.contains { diagnostic in
             if case .embedCatchUp(_, let total) = diagnostic { return total == 3 }
             return false
         }
@@ -198,43 +199,46 @@ struct HotReloadTests {
     /// identical content, confirming that the rebuild finds the same catalog
     /// and gives no `update(items:)` call and zero further re-embeds.
     ///
+    /// `MetadataSearcher.update(items:)` returns before the re-embed, thus
+    /// the step waits for `MetadataSearcher.waitForEmbeddings()` before it
+    /// reads the count of the embedder.
+    ///
     /// - Parameters:
-    ///   - root: The watched temp root.
-    ///   - registry: The registry under test.
-    ///   - updates: Tallies every forwarded `update(items:)` call.
+    ///   - scenario: The registry, its watch, and the feed of the agent.
+    ///   - searcher: The searcher of the agent, which signals the end of
+    ///     the re-embed.
     ///   - embedder: The counting embedder to assert re-embed counts against.
     /// - Returns: `registry.preloadedBodies()`, captured right after this
     ///   step's reload settles -- `charlie`'s v2 body should have replaced
     ///   v1.
     private static func stepTwoEdit(
-        root: URL, registry: SkillsRegistry, updates: ReloadTestSupport.EventTally, embedder: FakeEmbedder
+        scenario: inout Scenario, searcher: MetadataSearcher<SkillMetadata>, embedder: FakeEmbedder
     ) async throws -> String {
-        let baseline = await updates.count
+        let baseline = scenario.registry.reloadPublicationCount
         let countBeforeEdit = embedder.embeddedTextCount
 
-        try ReloadTestSupport.writeSkillFile(id: "bravo", in: root, descriptionSuffix: "v2")
+        try ReloadTestSupport.writeSkillFile(id: "bravo", in: scenario.root, descriptionSuffix: "v2")
         try ReloadTestSupport.writeSkillFile(
-            id: "charlie", in: root, descriptionSuffix: "v1",
+            id: "charlie", in: scenario.root, descriptionSuffix: "v1",
             extraFrontmatter: "preload: true\ndisable-model-invocation: true\n",
             body: "Preload payload v2 for charlie.")
-        try await ReloadTestSupport.expectExactlyOneEvent(updates, since: baseline, of: registry, in: root)
-        await Self.waitForEmbeddedTextCount(
-            embedder, atLeast: countBeforeEdit + 2, timeout: ReloadTestSupport.expectedSignalTimeout)
+        try await scenario.readChanges()
+        ReloadTestSupport.expectPublications(baseline + 1, of: scenario.registry)
+        await searcher.waitForEmbeddings()
         let countAfterRealEdit = embedder.embeddedTextCount
         #expect(
             countAfterRealEdit == countBeforeEdit + 2,
             "only the item with a new description and the item with a new body should re-embed"
         )
 
-        let preloadedAfterEdit = await registry.preloadedBodies()
+        let preloadedAfterEdit = await scenario.registry.preloadedBodies()
         #expect(preloadedAfterEdit.contains("Preload payload v2 for charlie."))
         #expect(!preloadedAfterEdit.contains("Preload payload v1 for charlie."))
 
-        let secondBaseline = await updates.count
-        try ReloadTestSupport.writeSkillFile(id: "bravo", in: root, descriptionSuffix: "v2")
-        try await ReloadTestSupport.expectNoEvent(updates, since: secondBaseline, of: registry, in: root)
-        // No async catch-up follows a no-op touch, so there is nothing to
-        // poll for: the wait above ends after the searcher got each update.
+        try ReloadTestSupport.writeSkillFile(id: "bravo", in: scenario.root, descriptionSuffix: "v2")
+        try await scenario.readChanges()
+        ReloadTestSupport.expectPublications(baseline + 1, of: scenario.registry)
+        await searcher.waitForEmbeddings()
         #expect(embedder.embeddedTextCount == countAfterRealEdit, "a no-op touch (unchanged content) must not re-embed")
 
         return preloadedAfterEdit
@@ -248,22 +252,16 @@ struct HotReloadTests {
     /// preloaded body no longer survives in `preloadedBodies()`.
     ///
     /// - Parameters:
-    ///   - root: The watched temp root.
-    ///   - registry: The registry under test.
-    ///   - updates: Tallies every forwarded `update(items:)` call.
+    ///   - scenario: The registry, its watch, and the feed of the agent.
     ///   - tool: The fused `skills` tool to dispatch through.
     /// - Returns: `registry.preloadedBodies()`, captured right after this
     ///   step's reload settles -- `charlie`'s body should be entirely gone.
-    private static func stepThreeRemove(
-        root: URL, registry: SkillsRegistry, updates: ReloadTestSupport.EventTally,
-        tool: SkillsCatalogTool
-    )
-        async throws -> String
-    {
-        let baseline = await updates.count
-        try FileManager.default.removeItem(at: root.appendingPathComponent("alpha", isDirectory: true))
-        try FileManager.default.removeItem(at: root.appendingPathComponent("charlie", isDirectory: true))
-        try await ReloadTestSupport.expectExactlyOneEvent(updates, since: baseline, of: registry, in: root)
+    private static func stepThreeRemove(scenario: inout Scenario, tool: SkillsCatalogTool) async throws -> String {
+        let baseline = scenario.registry.reloadPublicationCount
+        try FileManager.default.removeItem(at: scenario.root.appendingPathComponent("alpha", isDirectory: true))
+        try FileManager.default.removeItem(at: scenario.root.appendingPathComponent("charlie", isDirectory: true))
+        try await scenario.readChanges()
+        ReloadTestSupport.expectPublications(baseline + 1, of: scenario.registry)
 
         let searchAnswer = try await tool.call(
             arguments: GeneratedContent(properties: ["op": "search skills", "query": "alpha"]))
@@ -279,7 +277,7 @@ struct HotReloadTests {
         #expect(useAnswer.contains("not currently usable"))
         #expect(useAnswer.contains("bravo"), "the corrective should name the closest still-usable id")
 
-        let preloadedAfterRemove = await registry.preloadedBodies()
+        let preloadedAfterRemove = await scenario.registry.preloadedBodies()
         #expect(
             !preloadedAfterRemove.contains("Preload payload"),
             "a removed preload: true skill's body must never survive in preloadedBodies()")
@@ -295,17 +293,15 @@ struct HotReloadTests {
     /// though it still exists on disk.
     ///
     /// - Parameters:
-    ///   - root: The watched temp root.
-    ///   - registry: The registry under test.
-    ///   - updates: Tallies every forwarded `update(items:)` call.
+    ///   - scenario: The registry, its watch, and the feed of the agent.
     ///   - tool: The fused `skills` tool to dispatch through.
-    private static func stepFourVisibilityFlip(
-        root: URL, registry: SkillsRegistry, updates: ReloadTestSupport.EventTally, tool: SkillsCatalogTool
-    ) async throws {
-        let baseline = await updates.count
+    private static func stepFourVisibilityFlip(scenario: inout Scenario, tool: SkillsCatalogTool) async throws {
+        let baseline = scenario.registry.reloadPublicationCount
         try ReloadTestSupport.writeSkillFile(
-            id: "bravo", in: root, descriptionSuffix: "v2", extraFrontmatter: "disable-model-invocation: true\n")
-        try await ReloadTestSupport.expectExactlyOneEvent(updates, since: baseline, of: registry, in: root)
+            id: "bravo", in: scenario.root, descriptionSuffix: "v2",
+            extraFrontmatter: "disable-model-invocation: true\n")
+        try await scenario.readChanges()
+        ReloadTestSupport.expectPublications(baseline + 1, of: scenario.registry)
 
         let searchAnswer = try await tool.call(
             arguments: GeneratedContent(properties: ["op": "search skills", "query": "bravo"]))
@@ -368,84 +364,35 @@ struct HotReloadTests {
         #expect(schemaAfter == schemaBefore, "a hot reload must never change the fused tool's schema")
     }
 
-    // MARK: - Update-call subscription
+    // MARK: - The scenario
 
-    /// Starts a background task that iterates `registry.onReload`,
-    /// forwarding each published metadata list into `agent.update(items:)`
-    /// and tallying the forward into `recorder` -- the wiring a real host is
-    /// responsible for, exercised here end to end.
-    ///
-    /// The stream is subscribed on the caller's thread, before the task is
-    /// created. A subscription made inside the task registers only when the
-    /// task first runs, and under a loaded cooperative pool that can be
-    /// later than the watcher's first publication -- the publication is
-    /// then lost, and every wait on it times out.
-    ///
-    /// - Parameters:
-    ///   - registry: The registry whose `onReload` stream to subscribe to.
-    ///   - agent: The search agent each publication is forwarded to.
-    ///   - recorder: The recorder each forward is tallied into.
-    /// - Returns: The subscription task; the caller cancels it once done
-    ///   observing.
-    private static func subscribe(
-        _ registry: SkillsRegistry, forwardingTo agent: SkillSearchAgent,
-        recordingInto recorder: ReloadTestSupport.EventTally
-    ) -> Task<Void, Never> {
-        ReloadTestSupport.forward(registry.onReload, to: agent, recordingInto: recorder)
-    }
+    /// The watched root of a scenario, the watch that gives its events, and
+    /// the feed that gives each `onReload` value of the registry to the
+    /// search agent -- the wiring a real host is responsible for, exercised
+    /// here end to end.
+    private struct Scenario {
+        /// The watched temp root.
+        let root: URL
 
-    // MARK: - Diagnostic polling
+        /// The watch of `root`, with the events that the test gives.
+        let watch: ReloadTestSupport.GivenWatch
 
-    /// Polls `recorder` until some recorded diagnostic satisfies `matches`,
-    /// or `timeout` elapses.
-    ///
-    /// - Parameters:
-    ///   - recorder: The recorder to poll.
-    ///   - timeout: How long to keep polling before giving up.
-    ///   - matches: The predicate a recorded diagnostic must satisfy.
-    /// - Returns: `true` if a matching diagnostic was observed before
-    ///   `timeout`; `false` otherwise.
-    private static func waitForDiagnostic(
-        _ recorder: Recorder<MetadataDiagnostic>, timeout: Duration,
-        matching matches: @escaping (MetadataDiagnostic) -> Bool
-    ) async -> Bool {
-        await ReloadTestSupport.poll(
-            { recorder.recorded.contains(where: matches) }, until: { $0 }, timeout: timeout)
-    }
+        /// Gives each `onReload` value of the registry to the agent.
+        var feed: ReloadTestSupport.SearchAgentFeed
 
-    /// Polls `embedder`'s embedded-text count until it reaches `target` or
-    /// `timeout` elapses -- the async re-embed catch-up this test's step 2
-    /// waits for is not signaled by `update(items:)` itself (which returns
-    /// once the synchronous keyword/trigram rebuild completes, before the
-    /// embed call finishes).
-    ///
-    /// - Parameters:
-    ///   - embedder: The counting embedder to poll.
-    ///   - target: The embedded-text count to wait for.
-    ///   - timeout: How long to keep polling before giving up.
-    private static func waitForEmbeddedTextCount(_ embedder: FakeEmbedder, atLeast target: Int, timeout: Duration)
-        async
-    {
-        _ = await ReloadTestSupport.poll({ embedder.embeddedTextCount }, until: { $0 >= target }, timeout: timeout)
-    }
+        /// The registry under test.
+        var registry: SkillsRegistry { feed.registry }
 
-    /// Polls `gate.isBlocked` until it is `true` or `timeout` elapses, so a
-    /// step waiting for the embed catch-up to have genuinely started never
-    /// hangs forever if that assumption ever stops holding (e.g. a future
-    /// upstream change makes `MetadataSearcher.update(items:)` skip the
-    /// embedder entirely, or the reload publication never arrives).
-    ///
-    /// A poll, not a suspended continuation raced against a sleep: a task
-    /// group waits for every child before it returns, and a child parked on
-    /// a continuation nothing resumes ignores cancellation. That shape kept
-    /// the whole test process alive after the timeout won.
-    ///
-    /// - Parameters:
-    ///   - gate: The gate to wait on.
-    ///   - timeout: How long to wait before giving up.
-    /// - Returns: `true` if `gate` reported a blocked `embed(texts:)` call
-    ///   before `timeout`; `false` otherwise.
-    private static func waitUntilBlockedOrTimeout(_ gate: EmbedGate, timeout: Duration) async -> Bool {
-        await ReloadTestSupport.poll({ await gate.isBlocked }, until: { $0 }, timeout: timeout)
+        /// Gives the event of the changes below `root`, waits until the
+        /// registry read the batch, and gives each value that the rebuild
+        /// published to the agent. When the call returns, the agent has the
+        /// new catalog.
+        ///
+        /// - Throws: A failure of `#require` when the stream of the registry
+        ///   ended.
+        mutating func readChanges() async throws {
+            await watch.read(changeAt: root, of: registry)
+            try await feed.forwardEachPublication()
+        }
     }
 }

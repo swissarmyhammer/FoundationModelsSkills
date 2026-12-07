@@ -234,17 +234,14 @@ struct SkillWriterTests {
         #expect(fixture.registry.metadata().map(\.id) == [Self.skillName])
     }
 
-    @Test func addPublishesExactlyOneReload() async throws {
+    @Test func addPublishesExactlyOneReload() throws {
         let fixture = try WriterFixture()
         defer { fixture.remove() }
-        let tally = ReloadTestSupport.EventTally()
-        let subscription = ReloadTestSupport.tally(fixture.registry.onReload, into: tally)
-        defer { subscription.cancel() }
+        let baseline = fixture.registry.reloadPublicationCount
 
         _ = try fixture.writer.add(name: Self.skillName, skillMarkdown: Self.markdown())
 
-        try await ReloadTestSupport.expectExactlyOneEvent(
-            tally, of: fixture.registry, in: fixture.root(of: .user))
+        ReloadTestSupport.expectPublications(baseline + 1, of: fixture.registry)
     }
 
     // MARK: - edit
@@ -451,20 +448,17 @@ struct SkillWriterTests {
         #expect(Self.description(of: Self.skillName, in: fixture.registry)?.contains("after") == true)
     }
 
-    @Test func editPublishesExactlyOneReload() async throws {
+    @Test func editPublishesExactlyOneReload() throws {
         let fixture = try WriterFixture()
         defer { fixture.remove() }
         try fixture.writeSkill(Self.skillName, in: .user, descriptionSuffix: "before")
         fixture.registry.reload()
-        let tally = ReloadTestSupport.EventTally()
-        let subscription = ReloadTestSupport.tally(fixture.registry.onReload, into: tally)
-        defer { subscription.cancel() }
+        let baseline = fixture.registry.reloadPublicationCount
 
         _ = try fixture.writer.edit(
             name: Self.skillName, path: Self.skillFileName, content: Self.markdown(descriptionSuffix: "after"))
 
-        try await ReloadTestSupport.expectExactlyOneEvent(
-            tally, of: fixture.registry, in: fixture.root(of: .user))
+        ReloadTestSupport.expectPublications(baseline + 1, of: fixture.registry)
     }
 
     // MARK: - remove
@@ -573,19 +567,16 @@ struct SkillWriterTests {
         #expect(fixture.registry.metadata().isEmpty)
     }
 
-    @Test func removePublishesExactlyOneReload() async throws {
+    @Test func removePublishesExactlyOneReload() throws {
         let fixture = try WriterFixture()
         defer { fixture.remove() }
         try fixture.writeSkill(Self.skillName, in: .user)
         fixture.registry.reload()
-        let tally = ReloadTestSupport.EventTally()
-        let subscription = ReloadTestSupport.tally(fixture.registry.onReload, into: tally)
-        defer { subscription.cancel() }
+        let baseline = fixture.registry.reloadPublicationCount
 
         _ = try fixture.writer.remove(name: Self.skillName)
 
-        try await ReloadTestSupport.expectExactlyOneEvent(
-            tally, of: fixture.registry, in: fixture.root(of: .user))
+        ReloadTestSupport.expectPublications(baseline + 1, of: fixture.registry)
     }
 
     // MARK: - The defaults layer is never written

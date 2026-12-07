@@ -3,8 +3,9 @@ import FoundationModelsExtras
 import FoundationModelsMetadataRegistry
 import Synchronization
 
-/// The fixture-directory helper of `HotReloadTests`, which drives a real,
-/// watched temporary `.skills` root. The live-model twin,
+/// The fixture-directory helper of `HotReloadTests`, which drives a
+/// temporary `.skills` root on the disk. The test gives the events of its
+/// watch (`ReloadTestSupport.GivenWatch`). The live-model twin,
 /// `HotReloadLiveTests`, is in the nested `IntegrationTests` package and has
 /// its own copy of this helper (`TemporaryDirectory`).
 enum HotReloadTestSupport {
@@ -59,7 +60,7 @@ final class FakeEmbedder: PooledEmbedding {
     }
 
     /// The total number of texts passed to `embed(texts:)` across every call
-    /// so far, without the marker skill of `ReloadTestSupport.settle`.
+    /// so far.
     var embeddedTextCount: Int { counter.count }
 
     /// Gives one all-zero vector for each text, and counts the texts.
@@ -68,7 +69,7 @@ final class FakeEmbedder: PooledEmbedding {
     /// - Returns: One all-zero vector of `vectorLength` values for each text.
     func embed(texts: [String]) async throws -> [[Float]] {
         if let gate { await gate.waitUntilOpen() }
-        counter.increment(by: texts.filter { !$0.contains(ReloadTestSupport.markerSkillID) }.count)
+        counter.increment(by: texts.count)
         return texts.map { _ in [Float](repeating: 0, count: vectorLength) }
     }
 }
@@ -110,10 +111,11 @@ actor EmbedGate {
     /// What to resume when ``open()`` runs.
     private var openWaiters: [CheckedContinuation<Void, Never>] = []
 
+    /// What to resume when an `embed(texts:)` call blocks on this gate.
+    private var blockedWaiters: [CheckedContinuation<Void, Never>] = []
+
     /// Whether some `embed(texts:)` call is currently blocked on this gate.
-    /// A test polls it, so no caller ever suspends on a continuation this
-    /// gate might never resume.
-    private(set) var isBlocked = false
+    private var isBlocked = false
 
     /// Closes the gate: every subsequent `embed(texts:)` call blocks in
     /// ``waitUntilOpen()`` until ``open()`` runs.
@@ -133,13 +135,28 @@ actor EmbedGate {
     }
 
     /// Called by ``FakeEmbedder/embed(texts:)``: returns immediately while the
-    /// gate is open; otherwise marks the gate blocked (so a poll of
-    /// ``isBlocked`` observes it) and suspends until ``open()`` runs.
+    /// gate is open; otherwise marks the gate blocked, resumes each
+    /// ``waitUntilBlocked()``, and suspends until ``open()`` runs.
     func waitUntilOpen() async {
         if isOpen {
             return
         }
         isBlocked = true
+        let waiting = blockedWaiters
+        blockedWaiters = []
+        for continuation in waiting { continuation.resume() }
         await withCheckedContinuation { openWaiters.append($0) }
+    }
+
+    /// Returns when an `embed(texts:)` call is blocked on this gate: at
+    /// once when a call is blocked now, otherwise when the next call blocks.
+    ///
+    /// The wait has no time limit. A test calls it only after an action that
+    /// starts an embed while the gate is closed.
+    func waitUntilBlocked() async {
+        if isBlocked {
+            return
+        }
+        await withCheckedContinuation { blockedWaiters.append($0) }
     }
 }

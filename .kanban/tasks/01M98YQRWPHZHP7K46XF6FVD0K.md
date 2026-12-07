@@ -1,6 +1,16 @@
 ---
 assignees:
 - claude-code
+comments:
+- actor: claude-code
+  id: 01m990x9dkghjdpj7e43g9qtc4
+  text: |-
+    ### unblocked — Extras main e806ba2 (coordinator, 2026-12-07)
+    - API: `FrontmatterValue` (`.scalar`, `.text` block literal, `.list`, `.boolean`, `.integer`), `FrontmatterChange` (`.set(key, value)`, `.remove(key)`), `FrontmatterLineEdit.edited(_ fileText:, changes:, body:) throws(FrontmatterEditError) -> String` (`body: nil` keeps the body byte for byte), `FrontmatterEditError` (`flowMapping`, `notParsable`, `checkFailed(key:)`; `nestedKey` goes away next: top-level keys only).
+    - Work: `SkillFileText.changed` uses it: `.set("enabled", .boolean(x))`; `.scalar` or `.text` for `description`; `.list` for a list. No `Yams.serialize` of the whole frontmatter stays. When the edit throws, `edit skill` refuses with a corrective that says why and what the person can do (no silent rebuild).
+    - Test: an edit of one key leaves each other byte as it was (comments, quotes, key order, unknown keys, blank lines, CRLF).
+    - Order: after the two suites left on card 01M98YQB1RFXGN51SKTC2D5BG0.
+  timestamp: 2026-12-07T19:50:21.363582+00:00
 position_column: todo
 position_ordinal: '8480'
 title: An edit of one frontmatter key leaves each other byte as it was

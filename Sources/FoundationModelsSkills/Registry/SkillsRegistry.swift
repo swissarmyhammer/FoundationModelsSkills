@@ -236,6 +236,16 @@ public struct SkillsRegistry: Sendable {
         reloadBroadcaster.subscribe()
     }
 
+    /// The number of `onReload` values that this registry published.
+    /// Internal, for `@testable` access only: a rebuild publishes before it
+    /// returns, thus the count is final after a `reload()`, and after the
+    /// signal of a batch of the watch (`watchBatchesRead`). A test counts the
+    /// publications with no task and no wait for a time. `0` for a read-only
+    /// view.
+    var reloadPublicationCount: Int {
+        reloadCoordinator?.publicationCount ?? 0
+    }
+
     /// One value after the rebuild of each batch of the folder watch, also
     /// a rebuild that finds the same catalog. Internal, for `@testable`
     /// access only: a test knows that a batch was read with no wait for a
@@ -1811,6 +1821,12 @@ public struct SkillsRegistry: Sendable {
         /// one at construction, or the one of the last publication.
         private let published: Mutex<CatalogFingerprint>
 
+        /// The number of `onReload` values that this rebuilder published.
+        /// A rebuild publishes before it returns, thus the count is final
+        /// when a `reload()` returns or when the watch signals that a batch
+        /// was read.
+        let publicationCount = Mutex(0)
+
         /// Creates a `CatalogRebuilder`, and reads the fingerprint of the
         /// catalog that `catalogBox` holds now.
         ///
@@ -1843,6 +1859,7 @@ public struct SkillsRegistry: Sendable {
                 guard next != current else { return }
                 current = next
                 broadcaster.publish(next.metadata)
+                publicationCount.withLock { $0 += 1 }
             }
         }
     }
@@ -2016,6 +2033,11 @@ public struct SkillsRegistry: Sendable {
         /// Runs one rebuild now, on the caller's thread.
         func reload() {
             rebuilder.rebuild()
+        }
+
+        /// The number of `onReload` values that the rebuilds published.
+        var publicationCount: Int {
+            rebuilder.publicationCount.withLock { $0 }
         }
 
         /// Stops the watch, cancels the marketplace-update task, and

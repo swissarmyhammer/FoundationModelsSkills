@@ -50,7 +50,7 @@ struct ReadmeExampleTests {
         let projectDirectory = FixtureLibrary.url(relativePath: "project")
         let shippedSkillsURL = FixtureLibrary.url(relativePath: "defaults")
         let userConfigURL = FixtureLibrary.url(relativePath: "user")
-        let hostFolderWatcher = ReloadTestSupport.folderWatcher
+        let hostFolderWatcher = ReloadTestSupport.GivenWatch().watcher
 
         // The README usage block starts here.
         // The host selects the layer roots. The usual way is a "skills" dotfolder stack:

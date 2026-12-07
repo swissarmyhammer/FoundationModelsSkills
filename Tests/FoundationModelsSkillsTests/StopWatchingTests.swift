@@ -5,8 +5,9 @@ import Testing
 
 /// Tests of `SkillsRegistry.stopWatching()`.
 ///
-/// Each wait is on a condition: a value of `onReload` that names the new
-/// skill. No test waits on a clock.
+/// Each registry watches with the events that the test gives
+/// (`ReloadTestSupport.GivenWatch`). Each wait is on a signal of the
+/// registry. No test waits on a clock.
 struct StopWatchingTests {
     /// Gives the ids of a catalog.
     private static func ids(_ metadata: [SkillMetadata]) -> [String] {
@@ -21,8 +22,12 @@ struct StopWatchingTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: "alpha", in: root)
 
-        let stopped = SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher)
-        let control = SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher)
+        let stoppedWatch = ReloadTestSupport.GivenWatch()
+        let controlWatch = ReloadTestSupport.GivenWatch()
+        let stopped = SkillsRegistry(roots: [root], mode: .open, folderWatcher: stoppedWatch.watcher)
+        let control = SkillsRegistry(roots: [root], mode: .open, folderWatcher: controlWatch.watcher)
+        await stoppedWatch.makeLive(root, of: stopped)
+        await controlWatch.makeLive(root, of: control)
         #expect(stopped.isFollowingChanges)
         #expect(control.isFollowingChanges)
 
@@ -31,14 +36,15 @@ struct StopWatchingTests {
         let before = Self.ids(stopped.metadata())
         #expect(before == ["alpha"])
 
-        let controlReloads = control.onReload
+        // The stop waited for the end of the watch, thus the event of the
+        // stopped watch reaches no rebuild.
         try ReloadTestSupport.writeSkillFile(id: "bravo", in: root)
-        for await metadata in controlReloads where Self.ids(metadata).contains("bravo") {
-            break
-        }
+        stoppedWatch.events.give(changeAt: root)
+        await controlWatch.read(changeAt: root, of: control)
 
         #expect(Self.ids(control.metadata()) == ["alpha", "bravo"])
         #expect(Self.ids(stopped.metadata()) == before)
+        ReloadTestSupport.expectPublications(0, of: stopped)
         #expect(!stopped.isFollowingChanges)
     }
 
@@ -51,7 +57,9 @@ struct StopWatchingTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: "alpha", in: root)
 
-        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher)
+        let watch = ReloadTestSupport.GivenWatch()
+        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: watch.watcher)
+        await watch.makeLive(root, of: registry)
         await registry.stopWatching()
         await registry.stopWatching()
         #expect(!registry.isFollowingChanges)

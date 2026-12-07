@@ -266,10 +266,11 @@ struct SkillsGraphTests {
         /// the `changes` subscription for the conformance check.
         ///
         /// The probe resumes after the cursor of now. One reload that adds
-        /// ``SkillsGraphTests/addedSkillID`` then follows that cursor, and the
-        /// wait for the root `cursor` to move puts its change in the buffer
-        /// of the change log, thus the first response of the subscription
-        /// comes at once.
+        /// ``SkillsGraphTests/addedSkillID`` then follows that cursor. The
+        /// reload of the provider runs in the task of the registry, thus the
+        /// function waits for the first response of a `changes` subscription
+        /// after that cursor. The change is then in the buffer of the change
+        /// log, thus the first response of the probe comes at once.
         ///
         /// - Returns: The probe, which expects the rewrite from the alias to
         ///   `changes`.
@@ -279,7 +280,8 @@ struct SkillsGraphTests {
             let start = try await cursor()
             try Self.writeSkill(id: SkillsGraphTests.addedSkillID, extraFrontmatter: "", in: root)
             provider.publish(layers: [])
-            try await ReloadTestSupport.newestCursor(after: start, reading: cursor)
+            _ = try await GraphQLTestSupport.firstResponse(
+                of: "subscription { changes(after: \"\(start)\") { cursor } }", in: graph)
             return GraphQLAliasProbe(
                 query: "subscription($after: String) { \(SkillsGraphTests.changesAlias)(after: $after) { cursor } }",
                 variables: ["after": .string(start)],

@@ -106,13 +106,13 @@ struct MarketplaceRegistryTests {
         let bodyBefore = try await registry.call(id: Self.sharedSkillID)
         #expect(bodyBefore.contains("second marketplace body"))
 
-        let stream = registry.onReload
-        let tally = ReloadTestSupport.EventTally()
-        let subscription = ReloadTestSupport.tally(stream, into: tally)
-        defer { subscription.cancel() }
+        var published = registry.onReload.makeAsyncIterator()
 
+        // The rebuild of a provider update runs in the task of the
+        // registry, thus the test waits for its `onReload` value.
         try fixture.publishSecondMarketplaceUpdate(body: "second marketplace body v2", sha: "sha-second-2")
-        try await ReloadTestSupport.expectExactlyOneEvent(tally, of: registry, in: fixture.localRoot)
+        _ = try #require(await published.next())
+        ReloadTestSupport.expectPublications(1, of: registry)
 
         let bodyAfter = try await registry.call(id: Self.sharedSkillID)
         #expect(bodyAfter.contains("second marketplace body v2"))

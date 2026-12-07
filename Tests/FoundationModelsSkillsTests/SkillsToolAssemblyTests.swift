@@ -1,7 +1,7 @@
 import Foundation
 import FoundationModels
 import FoundationModelsExtras
-import FoundationModelsSkills
+@testable import FoundationModelsSkills
 import Operations
 import Testing
 
@@ -286,11 +286,10 @@ struct SkillsToolAssemblyTests {
         let withoutEmbedder = try await SkillsTool.make(registry: registry)
         let withEmbedder = try await SkillsTool.make(registry: registry, embedder: embedder)
         let keywordOnlyIDs = try await Self.searchIDs(through: withoutEmbedder, query: Self.cosineOnlyQuery)
-        // The factory does not wait for the embed, thus the test searches until
-        // the vectors are there.
-        let cosineIDs = await ReloadTestSupport.poll(
-            { (try? await Self.searchIDs(through: withEmbedder, query: Self.cosineOnlyQuery)) ?? [] },
-            until: { !$0.isEmpty }, timeout: ReloadTestSupport.expectedSignalTimeout)
+        // The factory does not wait for the embed, thus the test waits for it
+        // before the search.
+        await withEmbedder.searchAgent.waitForEmbeddings()
+        let cosineIDs = try await Self.searchIDs(through: withEmbedder, query: Self.cosineOnlyQuery)
 
         #expect(keywordOnlyIDs.isEmpty)
         #expect(cosineIDs.first == Self.alignedSkillID)

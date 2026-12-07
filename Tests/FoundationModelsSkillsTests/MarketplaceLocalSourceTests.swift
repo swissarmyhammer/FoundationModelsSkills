@@ -63,21 +63,25 @@ struct MarketplaceLocalSourceTests {
 
     // MARK: - The watched file:// root
 
+    /// The roots that the registry of `anEditUnderALocalFolderSourceGivesExactlyOneReload`
+    /// watches: the root of the local folder source and the local project
+    /// root of the fixture.
+    private static let watchedRootCount = 2
+
     @Test func anEditUnderALocalFolderSourceGivesExactlyOneReload() async throws {
         let folder = try Self.makeLocalMarketplace(body: "local folder body")
         defer { try? FileManager.default.removeItem(at: folder) }
         let fixture = try MarketplaceStoreFixture(
             sources: [MarketplaceSource(Self.url(ofFolder: folder))])
-        let registry = fixture.makeRegistry(folderWatcher: ReloadTestSupport.folderWatcher)
-        let stream = registry.onReload
-        let tally = ReloadTestSupport.EventTally()
-        let subscription = ReloadTestSupport.tally(stream, into: tally)
-        defer { subscription.cancel() }
+        let watch = ReloadTestSupport.GivenWatch()
+        let registry = fixture.makeRegistry(folderWatcher: watch.watcher)
+        try await watch.makeLive(rootCount: Self.watchedRootCount, of: registry)
 
         let skills = folder.appendingPathComponent("skills", isDirectory: true)
         try ReloadTestSupport.writeSkillFile(id: Self.skillID, in: skills, body: "local folder body v2")
 
-        try await ReloadTestSupport.expectExactlyOneEvent(tally, of: registry, in: skills)
+        await watch.read(changeAt: skills, of: registry)
+        ReloadTestSupport.expectPublications(1, of: registry)
         #expect(try await registry.call(id: Self.skillID).contains("local folder body v2"))
     }
 

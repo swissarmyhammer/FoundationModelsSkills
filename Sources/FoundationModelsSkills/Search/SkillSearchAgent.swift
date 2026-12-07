@@ -107,6 +107,13 @@ public struct SkillSearchAgent: Sendable {
         }
     }
 
+    /// Returns when the searcher embedded each item that it has now.
+    /// Internal, for `@testable` access only: a test of the cosine signal
+    /// waits for the embed, with no wait for a time.
+    func waitForEmbeddings() async {
+        await searcher.waitForEmbeddings()
+    }
+
     /// Replaces the items of the index. The same items cause no work.
     ///
     /// - Parameter items: Each skill, also the skills that a caller cannot

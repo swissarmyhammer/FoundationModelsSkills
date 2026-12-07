@@ -1,24 +1,21 @@
 import FolderWatch
 import FolderWatchTestSupport
 import Foundation
-import FoundationModelsExtras
-import FoundationModelsSkills
 import Testing
 
-/// Shared reload/watcher test-support helpers for `HotReloadTests` and
-/// `SkillsRegistryReloadTests`: the count-only event tally, the forwarding
-/// of one reload stream into a search agent, the generic deadline-polling
-/// loop, the "exactly one event" assertion, and the `SKILL.md` fixture-writing helpers -- each
-/// previously reimplemented in parallel across the two files (review
-/// findings, 2026-07-29 21:57).
+@testable import FoundationModelsSkills
+
+/// Shared reload/watcher test-support helpers: the watch over the events
+/// that the test gives (`GivenWatch`), the count of the `onReload`
+/// publications, the feed of a search agent, and the `SKILL.md`
+/// fixture-writing helpers -- each previously reimplemented in parallel
+/// across `HotReloadTests` and `SkillsRegistryReloadTests` (review findings,
+/// 2026-07-29 21:57). No helper waits for a time, except the generic
+/// polling loop, which one suite keeps for an embed that gives no signal.
 ///
 /// The marketplace suites also use the `SKILL.md` helpers, so that the test
 /// target has one builder of `SKILL.md` text.
 enum ReloadTestSupport {
-    /// The one real folder watcher of the tests, as a host has one, with the
-    /// measured default grouping latency of FolderWatch.
-    static let folderWatcher = FolderWatcher()
-
     /// A folder watcher whose events the test gives (`GivenFolderEvents`),
     /// with a clock that the test owns: no real FSEvents stream and no wait
     /// for a time.
@@ -41,283 +38,131 @@ enum ReloadTestSupport {
             _ = await events.nextMarker()
             events.give(markerOf: root)
         }
-    }
 
-    // MARK: - Event tally
-
-    /// Counts the events that a subscription observed.
-    ///
-    /// ``settle(_:of:in:)`` adds and removes a marker skill. The two events
-    /// of the marker are not in `count`.
-    actor EventTally {
-        /// The number of observed events, without the events of the marker.
-        private(set) var count = 0
-
-        /// Whether the last observed event had the marker skill.
-        private(set) var showsMarker = false
-
-        /// Records one more observed event.
+        /// Makes the watch of `root` live, and returns when `registry` read
+        /// the live batch.
         ///
-        /// - Parameter skillIDs: The ids of the skills that the event gives.
-        func record(skillIDs: [String]) {
-            let hasMarker = skillIDs.contains(markerSkillID)
-            if hasMarker == showsMarker {
-                count += 1
-            } else {
-                showsMarker = hasMarker
+        /// - Parameters:
+        ///   - root: The watched root.
+        ///   - registry: The registry that this watch watches for.
+        func makeLive(_ root: URL, of registry: SkillsRegistry) async {
+            var batches = registry.watchBatchesRead.makeAsyncIterator()
+            await makeLive(root)
+            _ = await batches.next()
+        }
+
+        /// Makes the watch of each root of `registry` live, and returns when
+        /// `registry` read the live batch of each root.
+        ///
+        /// The registry starts the watch of its roots in any order, thus the
+        /// function makes live each folder that the watcher marks, in the
+        /// order of the markers.
+        ///
+        /// - Parameters:
+        ///   - rootCount: The number of roots that `registry` watches.
+        ///   - registry: The registry that this watch watches for.
+        /// - Throws: A failure of `#require` when the markers ended.
+        func makeLive(rootCount: Int, of registry: SkillsRegistry) async throws {
+            var batches = registry.watchBatchesRead.makeAsyncIterator()
+            for _ in 0..<rootCount {
+                let folder = try #require(await events.nextMarker())
+                events.give(markerOf: URL(fileURLWithPath: folder, isDirectory: true))
+            }
+            for _ in 0..<rootCount {
+                _ = await batches.next()
             }
         }
-    }
 
-    /// Starts a background task that iterates `stream`
-    /// and records one event into `tally` per element.
-    ///
-    /// The caller evaluates `stream` on its own thread -- `registry.onReload`
-    /// or `registry.commandUpdates` passed as the argument -- so the
-    /// subscription is registered before the task is created. A subscription
-    /// made inside the task registers only when the task first runs, and
-    /// under a loaded cooperative pool that can be later than the watcher's
-    /// first publication; the publication is then lost, and every wait on
-    /// it times out.
-    ///
-    /// - Parameters:
-    ///   - stream: The already-subscribed stream to iterate.
-    ///   - tally: The tally each element is recorded into.
-    /// - Returns: The subscription task; the caller cancels it once done
-    ///   observing.
-    static func tally(_ stream: AsyncStream<[SkillMetadata]>, into tally: EventTally) -> Task<Void, Never> {
-        Task {
-            for await metadata in stream { await tally.record(skillIDs: metadata.map(\.id)) }
+        /// Gives the event of a change at `path`, and returns when `registry`
+        /// read its batch: the rebuild of the batch and its publication are
+        /// then complete.
+        ///
+        /// - Parameters:
+        ///   - path: The changed file or folder. A folder that exists stands
+        ///     for each change below it.
+        ///   - registry: The registry that this watch watches for.
+        func read(changeAt path: URL, of registry: SkillsRegistry) async {
+            var batches = registry.watchBatchesRead.makeAsyncIterator()
+            events.give(changeAt: path)
+            _ = await batches.next()
         }
     }
 
-    /// Starts a background task that records one event into `tally` for each
-    /// list of slash commands, as ``tally(_:into:)`` does for the metadata.
+    /// Expects that `registry` published exactly `count` `onReload` values.
+    ///
+    /// The count is final after a `reload()` and after the read of a batch
+    /// (`GivenWatch.read(changeAt:of:)`), thus the check waits for no time
+    /// and no task.
     ///
     /// - Parameters:
-    ///   - stream: The already-subscribed stream to iterate, or `nil` for a
-    ///     stream that is absent, which records nothing.
-    ///   - tally: The tally each element is recorded into.
-    /// - Returns: The subscription task; the caller cancels it once done
-    ///   observing.
-    static func tally(_ stream: AsyncStream<[SlashCommand]>?, into tally: EventTally) -> Task<Void, Never> {
-        Task {
-            guard let stream else { return }
-            for await commands in stream { await tally.record(skillIDs: commands.map(\.name)) }
-        }
+    ///   - count: The number of publications.
+    ///   - registry: The registry.
+    ///   - sourceLocation: The place of the check, for the issue.
+    static func expectPublications(
+        _ count: Int, of registry: SkillsRegistry, sourceLocation: SourceLocation = #_sourceLocation
+    ) {
+        #expect(registry.reloadPublicationCount == count, sourceLocation: sourceLocation)
     }
 
-    /// Starts a background task that iterates `stream`, forwards each
-    /// published metadata list into `agent.update(items:)`, and records one
-    /// event into `tally` for each forward -- the wiring that a real host is
-    /// responsible for.
+    // MARK: - Search agent feed
+
+    /// Gives each `onReload` value of a registry to a search agent
+    /// (`SkillSearchAgent.update(items:)`), in the task of the test: the
+    /// wiring that a real host is responsible for.
     ///
-    /// The caller evaluates `stream` on its own thread, for the reason
-    /// ``tally(_:into:)`` gives.
+    /// The feed subscribes when it is made, thus it gets each value that the
+    /// registry publishes after that. A forward returns when
+    /// `update(items:)` returned, thus the test knows that the agent has the
+    /// catalog, with no task and no wait for a time.
     ///
     /// `HotReloadTests` and `MarketplaceEndToEndTests` both prove that one
     /// change gives the searcher exactly one `update(items:)` call, thus the
-    /// helper is here and not in one of the two suites.
-    ///
-    /// - Parameters:
-    ///   - stream: The already-subscribed reload stream to iterate.
-    ///   - agent: The search agent each publication is forwarded to.
-    ///   - tally: The tally each forward is recorded into.
-    /// - Returns: The subscription task; the caller cancels it once done
-    ///   observing.
-    static func forward(
-        _ stream: AsyncStream<[SkillMetadata]>, to agent: SkillSearchAgent, recordingInto tally: EventTally
-    ) -> Task<Void, Never> {
-        Task {
-            for await metadata in stream {
-                await agent.update(items: metadata)
-                await tally.record(skillIDs: metadata.map(\.id))
+    /// feed is here and not in one of the two suites.
+    struct SearchAgentFeed {
+        /// The registry that publishes the values.
+        let registry: SkillsRegistry
+
+        /// The agent that gets each value.
+        let agent: SkillSearchAgent
+
+        /// The subscription to `registry.onReload`.
+        private var reloads: AsyncStream<[SkillMetadata]>.Iterator
+
+        /// The number of values that the feed gave to `agent`.
+        private var forwardedCount = 0
+
+        /// Makes a feed, and subscribes to `registry.onReload`.
+        ///
+        /// - Parameters:
+        ///   - registry: The registry that publishes the values.
+        ///   - agent: The agent that gets each value.
+        init(from registry: SkillsRegistry, to agent: SkillSearchAgent) {
+            self.registry = registry
+            self.agent = agent
+            reloads = registry.onReload.makeAsyncIterator()
+        }
+
+        /// Waits for the next `onReload` value, and gives it to `agent`.
+        ///
+        /// - Throws: A failure of `#require` when the stream ended.
+        mutating func forwardNext() async throws {
+            let items = try #require(await reloads.next())
+            await agent.update(items: items)
+            forwardedCount += 1
+        }
+
+        /// Gives to `agent` each value that `registry` published and the
+        /// feed did not give yet.
+        ///
+        /// Each of these values is in the subscription already, thus the
+        /// call does not wait for a rebuild.
+        ///
+        /// - Throws: A failure of `#require` when the stream ended.
+        mutating func forwardEachPublication() async throws {
+            while forwardedCount < registry.reloadPublicationCount {
+                try await forwardNext()
             }
         }
-    }
-
-    // MARK: - Generic polling
-
-    /// The number of milliseconds of ``pollPeriod``. The literal is named
-    /// here, because a literal inside the `.milliseconds(_:)` call is a
-    /// magic number.
-    private static let pollPeriodMilliseconds = 10
-
-    /// How long ``poll(_:until:timeout:)`` waits between two reads of the
-    /// value. Short against every timeout that a caller gives, thus a wait
-    /// ends soon after the value it waits for arrives.
-    private static let pollPeriod: Duration = .milliseconds(pollPeriodMilliseconds)
-
-    /// Polls `getter`'s result until `predicate` accepts it or `timeout`
-    /// elapses.
-    ///
-    /// - Parameters:
-    ///   - getter: Reads the current value to test.
-    ///   - predicate: Whether the current value satisfies the wait.
-    ///   - timeout: How long to keep polling before giving up.
-    /// - Returns: The last observed value, whether or not it satisfied
-    ///   `predicate`.
-    static func poll<T>(_ getter: () async -> T, until predicate: (T) -> Bool, timeout: Duration) async -> T {
-        let deadline = ContinuousClock.now.advanced(by: timeout)
-        var current = await getter()
-        while !predicate(current), ContinuousClock.now < deadline {
-            try? await Task.sleep(for: pollPeriod)
-            current = await getter()
-        }
-        return current
-    }
-
-    /// Waits until the root `cursor` of an endpoint moves past a cursor.
-    ///
-    /// The root `cursor` changes when the change log takes an event, thus a
-    /// subscription after `start` then replays that event with no wait.
-    ///
-    /// - Parameters:
-    ///   - start: The cursor that the wait must see move.
-    ///   - cursor: Reads the root `cursor` of the endpoint.
-    /// - Returns: The newest cursor, which is not `start`.
-    /// - Throws: A failure of `#require` when the cursor does not move in
-    ///   ``expectedSignalTimeout``.
-    @discardableResult
-    static func newestCursor(after start: String, reading cursor: () async throws -> String) async throws -> String {
-        let newest = await poll(
-            { (try? await cursor()) ?? start }, until: { newest in newest != start }, timeout: expectedSignalTimeout)
-        try #require(newest != start)
-        return newest
-    }
-
-    /// The number of seconds of ``expectedSignalTimeout``. The literal is
-    /// named here, because a literal inside the `.seconds(_:)` call is a
-    /// magic number.
-    private static let expectedSignalTimeoutSeconds = 10
-
-    /// How long a wait gives an expected publication before it treats the
-    /// absence as a failure. The value is generous against the scheduler
-    /// jitter of a loaded parallel run.
-    ///
-    /// `HotReloadTests` and `SkillsRegistryReloadTests` read this one value,
-    /// thus neither suite holds a private copy of it.
-    static let expectedSignalTimeout: Duration = .seconds(expectedSignalTimeoutSeconds)
-
-    /// Waits until `tally` holds a minimum of `count` events.
-    ///
-    /// - Parameters:
-    ///   - tally: The tally to read.
-    ///   - count: The number of events to wait for. The default is one.
-    static func expectEvent(_ tally: EventTally, reaching count: Int = 1) async {
-        let reached = await poll({ await tally.count }, until: { $0 >= count }, timeout: expectedSignalTimeout)
-        #expect(reached >= count)
-    }
-
-    /// Asserts that exactly one new event lands on `tally` after `baseline`.
-    ///
-    /// The function waits for the event, and then for ``settle(_:of:in:)``.
-    /// Thus the count is final when the function reads it, and no case waits a
-    /// fixed time for an event that must not come.
-    ///
-    /// - Parameters:
-    ///   - tally: The tally to assert against.
-    ///   - baseline: The count observed before the action under test. The
-    ///     default is `0`, for a tally that the action started empty.
-    ///   - registry: The registry that gives the events.
-    ///   - root: The root of a layer of `registry`.
-    /// - Throws: Whatever ``settle(_:of:in:)`` throws.
-    static func expectExactlyOneEvent(
-        _ tally: EventTally, since baseline: Int = 0, of registry: SkillsRegistry, in root: URL
-    ) async throws {
-        await expectEvent(tally, reaching: baseline + 1)
-        try await settle([tally], of: registry, in: root)
-        #expect(await tally.count == baseline + 1)
-    }
-
-    /// Asserts that no new event lands on `tally` after `baseline`.
-    ///
-    /// - Parameters:
-    ///   - tally: The tally to assert against.
-    ///   - baseline: The count observed before the action under test. The
-    ///     default is `0`, for a tally that the action started empty.
-    ///   - registry: The registry that gives the events.
-    ///   - root: The root of a layer of `registry`.
-    /// - Throws: Whatever ``settle(_:of:in:)`` throws.
-    static func expectNoEvent(
-        _ tally: EventTally, since baseline: Int = 0, of registry: SkillsRegistry, in root: URL
-    ) async throws {
-        try await settle([tally], of: registry, in: root)
-        #expect(await tally.count == baseline)
-    }
-
-    /// The id of the skill that ``settle(_:of:in:)`` adds and removes.
-    static let markerSkillID = "settle-marker"
-
-    /// Waits until each tally holds every event of the files that are in the
-    /// layers now.
-    ///
-    /// The first `reload()` publishes each difference that is on the disk. A
-    /// rebuild that finds no difference publishes nothing, thus a late signal
-    /// of the watcher gives no event after it. The function then adds a marker
-    /// skill, and waits until each tally saw it. A stream gives its events in
-    /// order, thus each tally then holds all the events before the marker. At
-    /// the end the function removes the marker, and waits for that event too.
-    ///
-    /// The marker comes into the root, and goes out of it, with one rename.
-    /// Thus no rebuild finds a part of it. It is hidden from the model, thus
-    /// no search of the model gives it.
-    ///
-    /// - Parameters:
-    ///   - tallies: The tallies that follow `registry`.
-    ///   - registry: The registry that gives the events.
-    ///   - root: The root of a layer of `registry`.
-    /// - Throws: The error of a file operation.
-    static func settle(_ tallies: [EventTally], of registry: SkillsRegistry, in root: URL) async throws {
-        let outside = try HotReloadTestSupport.makeTempDirectory()
-        defer { try? FileManager.default.removeItem(at: outside) }
-        try writeSkillFile(
-            id: markerSkillID, in: outside, extraFrontmatter: "disable-model-invocation: true\n")
-        let outsideMarker = outside.appendingPathComponent(markerSkillID, isDirectory: true)
-        let marker = root.appendingPathComponent(markerSkillID, isDirectory: true)
-
-        registry.reload()
-        try FileManager.default.moveItem(at: outsideMarker, to: marker)
-        registry.reload()
-        await expectMarker(true, on: tallies)
-        try FileManager.default.moveItem(at: marker, to: outsideMarker)
-        registry.reload()
-        await expectMarker(false, on: tallies)
-    }
-
-    /// Waits until the last event of each tally has, or does not have, the
-    /// marker skill.
-    ///
-    /// - Parameters:
-    ///   - isShown: Whether the last event must have the marker.
-    ///   - tallies: The tallies to read.
-    private static func expectMarker(_ isShown: Bool, on tallies: [EventTally]) async {
-        for tally in tallies {
-            let shows = await poll(
-                { await tally.showsMarker }, until: { $0 == isShown }, timeout: expectedSignalTimeout)
-            #expect(shows == isShown)
-        }
-    }
-
-    /// Writes a change that a registry which does not watch `root` must not
-    /// see, and waits until a watcher of `root` saw it.
-    ///
-    /// The function makes a control registry that watches `root`. The reload
-    /// of the control registry is the signal that the change of the disk
-    /// reached a watcher. The caller then reads its own registry.
-    ///
-    /// - Parameters:
-    ///   - root: The root that the control registry watches.
-    ///   - change: Writes one change of a skill into `root`.
-    /// - Throws: Whatever `change` throws.
-    static func waitForAControlWatcher(of root: URL, after change: () throws -> Void) async throws {
-        let control = SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher)
-        let tally = EventTally()
-        let subscription = Self.tally(control.onReload, into: tally)
-        defer { subscription.cancel() }
-        try change()
-        await expectEvent(tally)
-        withExtendedLifetime(control) {}
     }
 
     // MARK: - Fixture file helpers

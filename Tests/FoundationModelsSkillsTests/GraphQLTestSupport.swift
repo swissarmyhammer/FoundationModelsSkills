@@ -97,4 +97,23 @@ enum GraphQLTestSupport {
         let response = try await endpoint.execute(query: "{ cursor }", variables: [:], operationName: nil, viewer: nil)
         return try #require(try data(of: response)["cursor"] as? String)
     }
+
+    /// Starts a subscription on `endpoint` with no viewer, and gives its
+    /// first response.
+    ///
+    /// A `changes(after:)` subscription answers when the change log has an
+    /// event after the cursor, thus the call waits for that event and not
+    /// for a time.
+    ///
+    /// - Parameters:
+    ///   - query: The subscription document.
+    ///   - endpoint: The `skills` endpoint.
+    /// - Returns: The JSON text of the first response.
+    /// - Throws: An error of the endpoint, or a failure of `#require` when
+    ///   the stream ends with no response.
+    static func firstResponse(of query: String, in endpoint: SkillsGraph) async throws -> String {
+        let stream = try await endpoint.subscribe(query: query, variables: [:], operationName: nil, viewer: nil)
+        var iterator = stream.makeAsyncIterator()
+        return try #require(try await iterator.next())
+    }
 }

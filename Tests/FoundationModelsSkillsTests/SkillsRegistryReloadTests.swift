@@ -1,23 +1,25 @@
 import Foundation
 import FoundationModelsExtras
 import InMemoryTracing
+import Synchronization
 import Testing
 
 @testable import FoundationModelsSkills
 
-/// Tests for `SkillsRegistry`'s reloadable half: a registry with the real
-/// folder watcher of the tests (`ReloadTestSupport.folderWatcher`) watches
-/// every layer root and rebuilds the catalog once for each batch of events, the rebuild swaps the
-/// catalog atomically so a concurrent reader never
+/// Tests for `SkillsRegistry`'s reloadable half: a registry rebuilds the
+/// catalog once for each batch of its folder watch and for each `reload()`,
+/// the rebuild swaps the catalog atomically so a concurrent reader never
 /// observes a half-built catalog, `onReload` publishes the refreshed
-/// `[SkillMetadata]` exactly once per rebuild, `folderWatcher: nil` performs no
-/// watching at all, and the watcher's lifecycle is owned by the registry --
-/// stopped once the registry (and every copy of it) is deinitialized.
+/// `[SkillMetadata]` exactly once per rebuild that changes the catalog,
+/// `folderWatcher: nil` performs no watching at all, and the watcher's
+/// lifecycle is owned by the registry -- stopped once the registry (and
+/// every copy of it) is deinitialized.
 ///
-/// The count-only event tally, generic polling, "exactly one event" wait,
-/// and `SKILL.md` fixture-writing helpers all live in shared
-/// `ReloadTestSupport`, not reimplemented here -- `HotReloadTests` waits on
-/// the identical reload signal shape.
+/// A registry that watches gets a watcher over the events that the test
+/// gives (`ReloadTestSupport.GivenWatch`). The test gives the event of each
+/// change and waits for the signal that the registry read its batch. The
+/// count of the publications (`ReloadTestSupport.expectPublications`) is
+/// then final. No test waits for a time.
 struct SkillsRegistryReloadTests {
     // MARK: - Editing triggers exactly one rebuild and one onReload publication
 
@@ -28,14 +30,14 @@ struct SkillsRegistryReloadTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: "editable-skill", in: root, descriptionSuffix: "before edit")
 
-        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher)
-        let tally = ReloadTestSupport.EventTally()
-        let subscription = ReloadTestSupport.tally(registry.onReload, into: tally)
-        defer { subscription.cancel() }
+        let watch = ReloadTestSupport.GivenWatch()
+        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: watch.watcher)
+        await watch.makeLive(root, of: registry)
 
         var published = registry.onReload.makeAsyncIterator()
         try ReloadTestSupport.writeSkillFile(id: "editable-skill", in: root, descriptionSuffix: "after edit")
-        try await ReloadTestSupport.expectExactlyOneEvent(tally, of: registry, in: root)
+        await watch.read(changeAt: root, of: registry)
+        ReloadTestSupport.expectPublications(1, of: registry)
 
         let latest = try #require(await published.next())
         let entry = try #require(latest.first { $0.id == "editable-skill" })
@@ -60,18 +62,17 @@ struct SkillsRegistryReloadTests {
         try ReloadTestSupport.writeSkillFile(
             id: "preload-skill", in: root, extraFrontmatter: "preload: true\n", body: "Preload body v1.")
 
-        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher)
+        let watch = ReloadTestSupport.GivenWatch()
+        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: watch.watcher)
         #expect(await registry.preloadedBodies().contains("Preload body v1."))
         #expect(registry.diagnostics.isEmpty)
-
-        let tally = ReloadTestSupport.EventTally()
-        let subscription = ReloadTestSupport.tally(registry.onReload, into: tally)
-        defer { subscription.cancel() }
+        await watch.makeLive(root, of: registry)
 
         // Edit: preloadedBodies() picks up the new content, not the old.
         try ReloadTestSupport.writeSkillFile(
             id: "preload-skill", in: root, extraFrontmatter: "preload: true\n", body: "Preload body v2.")
-        try await ReloadTestSupport.expectExactlyOneEvent(tally, of: registry, in: root)
+        await watch.read(changeAt: root, of: registry)
+        ReloadTestSupport.expectPublications(1, of: registry)
         #expect(await registry.preloadedBodies().contains("Preload body v2."))
         #expect(!(await registry.preloadedBodies().contains("Preload body v1.")))
         #expect(registry.diagnostics.isEmpty, "a well-formed preloaded skill's reload must raise no diagnostics")
@@ -80,7 +81,8 @@ struct SkillsRegistryReloadTests {
         // preloaded skill: diagnostics must reflect the new generation, and
         // the unrelated preloaded skill's own body must be untouched.
         try Self.writeSkillFileMissingDescription(id: "broken-skill", in: root)
-        try await ReloadTestSupport.expectExactlyOneEvent(tally, since: 1, of: registry, in: root)
+        await watch.read(changeAt: root, of: registry)
+        ReloadTestSupport.expectPublications(2, of: registry)
         #expect(registry.diagnostics.contains { $0.skillID == "broken-skill" })
         #expect(
             await registry.preloadedBodies().contains("Preload body v2."),
@@ -88,7 +90,8 @@ struct SkillsRegistryReloadTests {
 
         // Remove: preloadedBodies() drops it entirely.
         try FileManager.default.removeItem(at: root.appendingPathComponent("preload-skill", isDirectory: true))
-        try await ReloadTestSupport.expectExactlyOneEvent(tally, since: 2, of: registry, in: root)
+        await watch.read(changeAt: root, of: registry)
+        ReloadTestSupport.expectPublications(3, of: registry)
         #expect(!(await registry.preloadedBodies().contains("Preload body")))
     }
 
@@ -103,15 +106,14 @@ struct SkillsRegistryReloadTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: "well-formed-skill", in: root)
 
-        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher)
+        let watch = ReloadTestSupport.GivenWatch()
+        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: watch.watcher)
         #expect(registry.diagnostics.isEmpty)
-
-        let tally = ReloadTestSupport.EventTally()
-        let subscription = ReloadTestSupport.tally(registry.onReload, into: tally)
-        defer { subscription.cancel() }
+        await watch.makeLive(root, of: registry)
 
         try Self.writeSkillFileWithUnparseableYAML(id: "malformed-skill", in: root)
-        try await ReloadTestSupport.expectExactlyOneEvent(tally, of: registry, in: root)
+        await watch.read(changeAt: root, of: registry)
+        ReloadTestSupport.expectPublications(1, of: registry)
 
         let skipDiagnostic = try #require(registry.diagnostics.first { $0.skillID == "malformed-skill" })
         #expect(skipDiagnostic.severity == .skip)
@@ -142,13 +144,13 @@ struct SkillsRegistryReloadTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: "callable-skill", in: root, body: "v1")
 
-        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher)
-        let tally = ReloadTestSupport.EventTally()
-        let subscription = ReloadTestSupport.tally(registry.onReload, into: tally)
-        defer { subscription.cancel() }
+        let watch = ReloadTestSupport.GivenWatch()
+        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: watch.watcher)
+        await watch.makeLive(root, of: registry)
 
         try ReloadTestSupport.writeSkillFile(id: "callable-skill", in: root, body: "v2")
-        try await ReloadTestSupport.expectExactlyOneEvent(tally, of: registry, in: root)
+        await watch.read(changeAt: root, of: registry)
+        ReloadTestSupport.expectPublications(1, of: registry)
 
         let body = try await registry.call(id: "callable-skill")
         #expect(body.contains("v2"))
@@ -162,13 +164,13 @@ struct SkillsRegistryReloadTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: "existing-skill", in: root, descriptionSuffix: "v1")
 
-        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher)
-        let tally = ReloadTestSupport.EventTally()
-        let subscription = ReloadTestSupport.tally(registry.onReload, into: tally)
-        defer { subscription.cancel() }
+        let watch = ReloadTestSupport.GivenWatch()
+        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: watch.watcher)
+        await watch.makeLive(root, of: registry)
 
         try ReloadTestSupport.writeSkillFile(id: "new-skill", in: root, descriptionSuffix: "v1")
-        try await ReloadTestSupport.expectExactlyOneEvent(tally, of: registry, in: root)
+        await watch.read(changeAt: root, of: registry)
+        ReloadTestSupport.expectPublications(1, of: registry)
 
         #expect(Set(registry.metadata().map(\.id)) == ["existing-skill", "new-skill"])
         #expect(Set(registry.commandListing().map(\.id)) == ["existing-skill", "new-skill"])
@@ -180,13 +182,13 @@ struct SkillsRegistryReloadTests {
         try ReloadTestSupport.writeSkillFile(id: "surviving-skill", in: root, descriptionSuffix: "v1")
         try ReloadTestSupport.writeSkillFile(id: "doomed-skill", in: root, descriptionSuffix: "v1")
 
-        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher)
-        let tally = ReloadTestSupport.EventTally()
-        let subscription = ReloadTestSupport.tally(registry.onReload, into: tally)
-        defer { subscription.cancel() }
+        let watch = ReloadTestSupport.GivenWatch()
+        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: watch.watcher)
+        await watch.makeLive(root, of: registry)
 
         try FileManager.default.removeItem(at: root.appendingPathComponent("doomed-skill", isDirectory: true))
-        try await ReloadTestSupport.expectExactlyOneEvent(tally, of: registry, in: root)
+        await watch.read(changeAt: root, of: registry)
+        ReloadTestSupport.expectPublications(1, of: registry)
 
         #expect(Set(registry.metadata().map(\.id)) == ["surviving-skill"])
         #expect(Set(registry.commandListing().map(\.id)) == ["surviving-skill"])
@@ -194,54 +196,79 @@ struct SkillsRegistryReloadTests {
 
     // MARK: - Concurrent readers never observe a partial catalog
 
+    /// The number of skills that the rebuild burst edits in turn.
+    private static let stressSkillCount = 5
+
+    /// The number of tasks that read the catalog during the rebuild burst.
+    private static let concurrentReaderCount = 8
+
+    /// The number of edits of the rebuild burst. Each edit is followed by one
+    /// `reload()`.
+    private static let burstRebuildCount = 15
+
+    /// Readers read the catalog again and again while a writer edits a skill
+    /// and calls `reload()` for each edit. No read sees a torn catalog.
+    ///
+    /// The readers stop when the writer sets its flag, not at a time. Each
+    /// edit changes a description, thus each `reload()` publishes one value.
     @Test func concurrentReadersNeverObserveAPartialCatalogDuringARebuildBurst() async throws {
         let root = try WatcherTestSupport.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
-        let knownIDs = (0..<5).map { "stress-\($0)" }
+        let knownIDs = (0..<Self.stressSkillCount).map { "stress-\($0)" }
         for id in knownIDs {
             try ReloadTestSupport.writeSkillFile(id: id, in: root, descriptionSuffix: "v1")
         }
 
-        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher)
-        let readerDeadline = ContinuousClock.now.advanced(by: .milliseconds(600))
+        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: nil)
+        let writerFinished = Atomic<Bool>(false)
 
         try await withThrowingTaskGroup(of: Void.self) { group in
-            for _ in 0..<8 {
+            for _ in 0..<Self.concurrentReaderCount {
                 group.addTask {
-                    Self.readerTask(registry: registry, deadline: readerDeadline)
+                    await Self.readUntilWriterFinished(registry: registry, writerFinished: writerFinished)
                 }
             }
             group.addTask {
-                for iteration in 0..<15 {
+                defer { writerFinished.store(true, ordering: .releasing) }
+                for iteration in 0..<Self.burstRebuildCount {
                     let mutatedID = knownIDs[iteration % knownIDs.count]
                     try ReloadTestSupport.writeSkillFile(id: mutatedID, in: root, descriptionSuffix: "rev\(iteration)")
-                    try await Task.sleep(for: .milliseconds(20))
+                    registry.reload()
                 }
             }
             try await group.waitForAll()
         }
+        ReloadTestSupport.expectPublications(Self.burstRebuildCount, of: registry)
     }
 
-    /// Repeatedly reads `registry`'s catalog until `deadline`, asserting
-    /// that every read observes a complete, self-consistent catalog
-    /// generation -- never a torn one straddling a concurrent rebuild.
+    /// Reads `registry`'s catalog again and again until the writer finished,
+    /// asserting that every read observes a complete, self-consistent
+    /// catalog generation -- never a torn one straddling a concurrent
+    /// rebuild.
+    ///
+    /// Each read is followed by `Task.yield()`, thus the readers do not keep
+    /// the threads of the pool from the writer.
     ///
     /// Extracted out of `concurrentReadersNeverObserveAPartialCatalogDuringARebuildBurst()`'s
     /// `addTask` closure so that closure's body is a single call rather than
-    /// a nested `while` loop, keeping the test within this project's
-    /// 3-level nesting limit.
+    /// a nested loop, keeping the test within this project's 3-level nesting
+    /// limit.
     ///
     /// - Parameters:
     ///   - registry: The registry to read from.
-    ///   - deadline: When to stop reading.
-    private static func readerTask(registry: SkillsRegistry, deadline: ContinuousClock.Instant) {
-        while ContinuousClock.now < deadline {
+    ///   - writerFinished: Set by the writer when its last `reload()`
+    ///     returned.
+    private static func readUntilWriterFinished(registry: SkillsRegistry, writerFinished: borrowing Atomic<Bool>)
+        async
+    {
+        repeat {
             let ids = registry.metadata().map(\.id)
             #expect(Set(ids).count == ids.count, "duplicate ids indicate a torn catalog read")
             #expect(ids.allSatisfy { $0.hasPrefix("stress-") })
             _ = registry.commandListing()
             _ = registry.diagnostics
-        }
+            await Task.yield()
+        } while !writerFinished.load(ordering: .acquiring)
     }
 
     // MARK: - folderWatcher: nil performs no watching
@@ -256,20 +283,24 @@ struct SkillsRegistryReloadTests {
         #expect(!registry.isFollowingChanges)
     }
 
-    @Test func watchFalseEditingATempFileChangesNothing() async throws {
+    /// A registry with no watcher keeps its catalog when a skill changes on
+    /// the disk. A `reload()` then reads the edit, thus the edit was on the
+    /// disk and only the watch was absent.
+    @Test func watchFalseEditingATempFileChangesNothing() throws {
         let root = try WatcherTestSupport.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: "static-skill", in: root, descriptionSuffix: "before edit")
 
         let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: nil)
-
-        try await ReloadTestSupport.waitForAControlWatcher(of: root) {
-            try ReloadTestSupport.writeSkillFile(id: "static-skill", in: root, descriptionSuffix: "after edit")
-        }
+        try ReloadTestSupport.writeSkillFile(id: "static-skill", in: root, descriptionSuffix: "after edit")
 
         let entry = try #require(registry.metadata().first { $0.id == "static-skill" })
         #expect(entry.description.contains("before edit"))
         #expect(!entry.description.contains("after edit"))
+        ReloadTestSupport.expectPublications(0, of: registry)
+        registry.reload()
+        let reloaded = try #require(registry.metadata().first { $0.id == "static-skill" })
+        #expect(reloaded.description.contains("after edit"))
     }
 
     // MARK: - reload()
@@ -289,56 +320,50 @@ struct SkillsRegistryReloadTests {
 
     /// A registry that does not watch still publishes on `onReload`: one
     /// write and one `reload()` give exactly one value.
-    @Test func watchFalseWriteAndReloadPublishExactlyOnce() async throws {
+    @Test func watchFalseWriteAndReloadPublishExactlyOnce() throws {
         let root = try WatcherTestSupport.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(
             id: "editable-skill", in: root, descriptionSuffix: "before edit")
         let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: nil)
-        let tally = ReloadTestSupport.EventTally()
-        let subscription = ReloadTestSupport.tally(registry.onReload, into: tally)
-        defer { subscription.cancel() }
 
         try ReloadTestSupport.writeSkillFile(
             id: "editable-skill", in: root, descriptionSuffix: "after edit")
         registry.reload()
 
-        try await ReloadTestSupport.expectExactlyOneEvent(tally, of: registry, in: root)
+        ReloadTestSupport.expectPublications(1, of: registry)
     }
 
-    /// On a registry that watches, the watcher event of a write and the
-    /// explicit `reload()` of the same write give one value, not two: the
-    /// second rebuild finds no difference and publishes nothing.
+    /// On a registry that watches, the explicit `reload()` of a write and the
+    /// watcher batch of the same write give one value, not two: the second
+    /// rebuild finds no difference and publishes nothing.
     @Test func watchTrueWriteAndReloadPublishExactlyOnce() async throws {
         let root = try WatcherTestSupport.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(
             id: "editable-skill", in: root, descriptionSuffix: "before edit")
-        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher)
-        let tally = ReloadTestSupport.EventTally()
-        let subscription = ReloadTestSupport.tally(registry.onReload, into: tally)
-        defer { subscription.cancel() }
+        let watch = ReloadTestSupport.GivenWatch()
+        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: watch.watcher)
+        await watch.makeLive(root, of: registry)
 
         try ReloadTestSupport.writeSkillFile(
             id: "editable-skill", in: root, descriptionSuffix: "after edit")
         registry.reload()
+        await watch.read(changeAt: root, of: registry)
 
-        try await ReloadTestSupport.expectExactlyOneEvent(tally, of: registry, in: root)
+        ReloadTestSupport.expectPublications(1, of: registry)
     }
 
     /// A `reload()` with no change on disk publishes nothing.
-    @Test func reloadWithNoChangeOnDiskPublishesNothing() async throws {
+    @Test func reloadWithNoChangeOnDiskPublishesNothing() throws {
         let root = try WatcherTestSupport.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: "static-skill", in: root)
         let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: nil)
-        let tally = ReloadTestSupport.EventTally()
-        let subscription = ReloadTestSupport.tally(registry.onReload, into: tally)
-        defer { subscription.cancel() }
 
         registry.reload()
 
-        try await ReloadTestSupport.expectNoEvent(tally, of: registry, in: root)
+        ReloadTestSupport.expectPublications(0, of: registry)
     }
 
     /// The number of `reload()` calls that
@@ -353,19 +378,19 @@ struct SkillsRegistryReloadTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(
             id: "raced-skill", in: root, descriptionSuffix: "before edit")
-        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher)
-        let tally = ReloadTestSupport.EventTally()
-        let subscription = ReloadTestSupport.tally(registry.onReload, into: tally)
-        defer { subscription.cancel() }
+        let watch = ReloadTestSupport.GivenWatch()
+        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: watch.watcher)
+        await watch.makeLive(root, of: registry)
 
         try ReloadTestSupport.writeSkillFile(
             id: "raced-skill", in: root, descriptionSuffix: "after edit")
         await withTaskGroup(of: Void.self) { group in
+            group.addTask { await watch.read(changeAt: root, of: registry) }
             for _ in 0..<Self.concurrentReloadCount {
                 group.addTask { registry.reload() }
             }
         }
-        try await ReloadTestSupport.expectExactlyOneEvent(tally, of: registry, in: root)
+        ReloadTestSupport.expectPublications(1, of: registry)
 
         let entry = try #require(registry.metadata().first { $0.id == "raced-skill" })
         #expect(entry.description.contains("after edit"))
@@ -378,115 +403,115 @@ struct SkillsRegistryReloadTests {
         defer { try? FileManager.default.removeItem(at: privateDirectory) }
         let lateRoot = privateDirectory.appendingPathComponent("skills-arrive-later", isDirectory: true)
 
-        let registry = SkillsRegistry(roots: [lateRoot], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher)
+        let watch = ReloadTestSupport.GivenWatch()
+        let registry = SkillsRegistry(roots: [lateRoot], mode: .open, folderWatcher: watch.watcher)
         #expect(registry.metadata().isEmpty)
-        let tally = ReloadTestSupport.EventTally()
-        let subscription = ReloadTestSupport.tally(registry.onReload, into: tally)
-        defer { subscription.cancel() }
+        var batches = registry.watchBatchesRead.makeAsyncIterator()
+        _ = await watch.events.nextMarker()
 
         try ReloadTestSupport.writeSkillFile(id: "late-arrival", in: lateRoot, descriptionSuffix: "v1")
-        try await ReloadTestSupport.expectExactlyOneEvent(tally, of: registry, in: lateRoot)
+        watch.events.give(creationOf: lateRoot)
+        _ = await batches.next()
+        ReloadTestSupport.expectPublications(1, of: registry)
 
         #expect(registry.metadata().map(\.id) == ["late-arrival"])
     }
 
     // MARK: - Multi-consumer fan-out: no shared-stream tick stealing
 
+    /// The number of edits, each with one `reload()`, of
+    /// `twoConcurrentConsumersBothObserveEveryReloadInAFiveReloadBurst`.
+    private static let fanOutReloadCount = 5
+
+    /// `onReload` and `commandUpdates` each get every value of a burst of
+    /// reloads: neither one takes a value of the other.
+    ///
+    /// The release of the registry ends both streams, thus the test counts
+    /// every value that each stream gave, with no wait for a value that must
+    /// not come.
     @Test func twoConcurrentConsumersBothObserveEveryReloadInAFiveReloadBurst() async throws {
         let root = try WatcherTestSupport.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: "burst-skill", in: root, descriptionSuffix: "v0")
 
-        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher)
-        let onReloadTally = ReloadTestSupport.EventTally()
-        let onReloadSubscription = ReloadTestSupport.tally(registry.onReload, into: onReloadTally)
-        defer { onReloadSubscription.cancel() }
+        var registry: SkillsRegistry? = SkillsRegistry(roots: [root], mode: .open, folderWatcher: nil)
+        let onReloadStream = try #require(registry?.onReload)
+        let commandUpdatesStream = try #require(registry?.commandUpdates)
 
-        let commandUpdatesTally = ReloadTestSupport.EventTally()
-        let commandUpdatesSubscription = ReloadTestSupport.tally(registry.commandUpdates, into: commandUpdatesTally)
-        defer { commandUpdatesSubscription.cancel() }
-
-        for iteration in 1...5 {
+        for iteration in 1...Self.fanOutReloadCount {
             try ReloadTestSupport.writeSkillFile(id: "burst-skill", in: root, descriptionSuffix: "v\(iteration)")
-            await Self.expectCount(onReloadTally, atLeast: iteration, timeout: ReloadTestSupport.expectedSignalTimeout)
+            registry?.reload()
         }
-        await Self.expectCount(commandUpdatesTally, atLeast: 5, timeout: ReloadTestSupport.expectedSignalTimeout)
-        try await ReloadTestSupport.settle([onReloadTally, commandUpdatesTally], of: registry, in: root)
+        registry = nil
 
-        let onReloadCount = await onReloadTally.count
-        let commandUpdatesCount = await commandUpdatesTally.count
-        #expect(onReloadCount == 5, "onReload observed \(onReloadCount) of 5 reloads")
-        #expect(commandUpdatesCount == 5, "commandUpdates observed \(commandUpdatesCount) of 5 reloads")
+        let onReloadCount = await Self.elementCount(of: onReloadStream)
+        let commandUpdatesCount = await Self.elementCount(of: commandUpdatesStream)
+        #expect(onReloadCount == Self.fanOutReloadCount, "onReload observed \(onReloadCount) reloads")
+        #expect(
+            commandUpdatesCount == Self.fanOutReloadCount, "commandUpdates observed \(commandUpdatesCount) reloads")
     }
 
+    /// A `commandUpdates` subscription made after a reload gets each later
+    /// reload, and the earlier subscription gets both.
     @Test func aLateCommandUpdatesSubscriberReceivesSubsequentTicks() async throws {
         let root = try WatcherTestSupport.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: "late-subscriber-skill", in: root, descriptionSuffix: "v0")
 
-        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher)
-        let earlyTally = ReloadTestSupport.EventTally()
-        let earlySubscription = ReloadTestSupport.tally(registry.commandUpdates, into: earlyTally)
-        defer { earlySubscription.cancel() }
+        var registry: SkillsRegistry? = SkillsRegistry(roots: [root], mode: .open, folderWatcher: nil)
+        let earlyStream = try #require(registry?.commandUpdates)
 
         try ReloadTestSupport.writeSkillFile(id: "late-subscriber-skill", in: root, descriptionSuffix: "v1")
-        await Self.expectCount(earlyTally, atLeast: 1, timeout: ReloadTestSupport.expectedSignalTimeout)
+        registry?.reload()
 
         // A fresh subscription, registered only now -- after the first
         // reload already happened -- must still observe every reload from
-        // this point forward, independent of `earlySubscription`.
-        let lateTally = ReloadTestSupport.EventTally()
-        let lateSubscription = ReloadTestSupport.tally(registry.commandUpdates, into: lateTally)
-        defer { lateSubscription.cancel() }
+        // this point forward, independent of `earlyStream`.
+        let lateStream = try #require(registry?.commandUpdates)
 
         try ReloadTestSupport.writeSkillFile(id: "late-subscriber-skill", in: root, descriptionSuffix: "v2")
-        await Self.expectCount(lateTally, atLeast: 1, timeout: ReloadTestSupport.expectedSignalTimeout)
-        await Self.expectCount(earlyTally, atLeast: 2, timeout: ReloadTestSupport.expectedSignalTimeout)
+        registry?.reload()
+        registry = nil
 
-        let lateCount = await lateTally.count
-        #expect(lateCount == 1)
+        #expect(await Self.elementCount(of: lateStream) == 1)
+        #expect(await Self.elementCount(of: earlyStream) == 2)
     }
 
+    /// The release of a registry that watches finishes each `onReload` and
+    /// `commandUpdates` subscription. A subscription that did not finish
+    /// keeps its count from returning.
     @Test func everySubscriberFinishesCleanlyOnRegistryDeinitNoLeakedContinuations() async throws {
         let root = try WatcherTestSupport.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: "deinit-fanout-skill", in: root, descriptionSuffix: "v0")
 
-        var registry: SkillsRegistry? = SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher)
+        var registry: SkillsRegistry? = SkillsRegistry(
+            roots: [root], mode: .open, folderWatcher: ReloadTestSupport.GivenWatch().watcher)
         let onReloadStream = try #require(registry?.onReload)
         let commandUpdatesStream = try #require(registry?.commandUpdates)
         registry = nil
 
-        let onReloadFinished = FinishTracker()
-        let onReloadSubscription = Task {
-            for await _ in onReloadStream {}
-            await onReloadFinished.markFinished()
-        }
-        defer { onReloadSubscription.cancel() }
-
-        let commandUpdatesFinished = FinishTracker()
-        let commandUpdatesSubscription = Task {
-            for await _ in commandUpdatesStream {}
-            await commandUpdatesFinished.markFinished()
-        }
-        defer { commandUpdatesSubscription.cancel() }
-
-        await Self.expectFinishes(onReloadFinished, timeout: ReloadTestSupport.expectedSignalTimeout)
-        await Self.expectFinishes(commandUpdatesFinished, timeout: ReloadTestSupport.expectedSignalTimeout)
+        #expect(await Self.elementCount(of: onReloadStream) == 0)
+        #expect(await Self.elementCount(of: commandUpdatesStream) == 0)
     }
 
     // MARK: - Watcher lifecycle owned by the registry
 
+    /// The release of a registry stops its watch: the batch of a later
+    /// change publishes nothing, and the stream ends.
     @Test func deinitStopsTheWatcherAndDeliversNoFurtherOnReloadPublicationsAfterward() async throws {
         let root = try WatcherTestSupport.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: "short-lived-skill", in: root, descriptionSuffix: "v1")
 
-        var registry: SkillsRegistry? = SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher)
+        let watch = ReloadTestSupport.GivenWatch()
+        var registry: SkillsRegistry? = SkillsRegistry(roots: [root], mode: .open, folderWatcher: watch.watcher)
+        await watch.makeLive(root, of: try #require(registry))
         let stream = try #require(registry?.onReload)
         registry = nil
 
         try ReloadTestSupport.writeSkillFile(id: "short-lived-skill", in: root, descriptionSuffix: "v2")
+        watch.events.give(changeAt: root)
 
         // The stream ends with the registry, thus the loop ends too.
         for await metadata in stream {
@@ -496,41 +521,13 @@ struct SkillsRegistryReloadTests {
 
     // MARK: - Multi-consumer fan-out test helpers
 
-    /// Polls `tally`'s count until it reaches `target` or `timeout` elapses,
-    /// then asserts it reached `target`.
+    /// Counts the values of `stream` until it finishes.
     ///
-    /// - Parameters:
-    ///   - tally: The tally to poll.
-    ///   - target: The count to wait for.
-    ///   - timeout: How long to keep polling before giving up.
-    private static func expectCount(_ tally: ReloadTestSupport.EventTally, atLeast target: Int, timeout: Duration)
-        async
-    {
-        let current = await ReloadTestSupport.poll({ await tally.count }, until: { $0 >= target }, timeout: timeout)
-        #expect(current >= target, "expected at least \(target) events, observed \(current)")
-    }
-
-    /// Marks whether a subscription's `for await` loop has exited -- proof
-    /// its stream finished (rather than merely going quiet), for the
-    /// deinit/no-leaked-continuations tests.
-    private actor FinishTracker {
-        private(set) var isFinished = false
-
-        /// Marks this tracker finished.
-        func markFinished() {
-            isFinished = true
-        }
-    }
-
-    /// Polls `tracker` until it's marked finished or `timeout` elapses, then
-    /// asserts it finished.
-    ///
-    /// - Parameters:
-    ///   - tracker: The tracker to poll.
-    ///   - timeout: How long to keep polling before giving up.
-    private static func expectFinishes(_ tracker: FinishTracker, timeout: Duration) async {
-        let finished = await ReloadTestSupport.poll({ await tracker.isFinished }, until: { $0 }, timeout: timeout)
-        #expect(finished, "subscriber stream did not finish within \(timeout)")
+    /// - Parameter stream: A stream that finishes, for example the stream of
+    ///   a released registry.
+    /// - Returns: The number of values.
+    private static func elementCount<Element>(of stream: AsyncStream<Element>) async -> Int {
+        await stream.reduce(0) { count, _ in count + 1 }
     }
 
     // MARK: - Test helpers
