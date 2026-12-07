@@ -334,7 +334,27 @@ public struct RenderPipeline: Sendable {
     /// - Parameter request: The render request of the body.
     /// - Throws: Any error thrown by pass 1, or the syntax error of pass 3.
     func checkBodySyntax(_ request: RenderRequest) throws {
-        try (stencil as? StencilPass)?.checkSyntax(of: textSkippingCommands(of: request), request: request)
+        try checkSyntax(of: textSkippingCommands(of: request), request: request)
+    }
+
+    /// Checks the template syntax of a `description`/`metadata.*` value, with
+    /// no render.
+    ///
+    /// - Parameter request: The render request of the value.
+    /// - Throws: Any error thrown by pass 1, or the syntax error of pass 3.
+    func checkMetadataSyntax(_ request: RenderRequest) throws {
+        let text = QuarantinedText(original: request.text)
+        try checkSyntax(of: argumentSubstitution.render(text, request: request), request: request)
+    }
+
+    /// Checks the syntax of the input of pass 3.
+    ///
+    /// - Parameters:
+    ///   - text: The input of pass 3.
+    ///   - request: The render request of the text.
+    /// - Throws: The syntax error of pass 3.
+    private func checkSyntax(of text: QuarantinedText, request: RenderRequest) throws {
+        try (stencil as? StencilPass)?.checkSyntax(of: text, request: request)
     }
 
     /// The text of a body for a check of pass 3: the output of pass 1, where

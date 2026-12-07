@@ -97,7 +97,8 @@ public typealias SkillWriteOutcome = CorrectiveOutcome<SkillWriteResult>
 /// - `edit`, `update` or `remove` of a folder that the layer does not hold;
 /// - `edit` of a path that leaves the skill folder (the path rules of
 ///   `ReadResource`);
-/// - a `SKILL.md` that `SkillValidator` gives a warning or a skip for.
+/// - a `SKILL.md` that `SkillValidator` gives a warning or a skip for;
+/// - a `SKILL.md` with a template whose syntax is wrong.
 ///
 /// A failure of the file system is not a refusal: it throws. After each
 /// successful write the writer calls `registry.reload()`, thus
@@ -131,7 +132,7 @@ public struct SkillWriter: Sendable {
                 return .corrective(Self.existingFolderMessage(target))
             }
             let fileURL = target.folder.appendingPathComponent(Self.skillFileName)
-            if let message = Self.invalidSkillFileMessage(skillMarkdown, at: fileURL, of: target) {
+            if let message = invalidSkillFileMessage(skillMarkdown, at: fileURL, of: target) {
                 return .corrective(message)
             }
             try Self.makeFolder(target.folder, thenWrite: skillMarkdown, to: fileURL)
@@ -145,7 +146,8 @@ public struct SkillWriter: Sendable {
     /// `ReadResource`: it is relative, it has no `..` component, and it stays
     /// in `<root>/<name>/` after its symbolic links are resolved. A new file
     /// gets the folders above it. A write of `SKILL.md` is valid only when
-    /// `SkillValidator` gives no warning and no skip for it.
+    /// `SkillValidator` gives no warning and no skip for it, and the syntax of
+    /// each template is correct.
     ///
     /// - Parameters:
     ///   - name: The name of the skill.
@@ -169,7 +171,7 @@ public struct SkillWriter: Sendable {
                 return .corrective(ResourcePathRules.deniedMessage(path: path))
             }
             if relativePath == Self.skillFileName,
-                let message = Self.invalidSkillFileMessage(content, at: fileURL, of: target)
+                let message = invalidSkillFileMessage(content, at: fileURL, of: target)
             {
                 return .corrective(message)
             }
@@ -256,7 +258,7 @@ public struct SkillWriter: Sendable {
             }
             let fileURL = target.folder.appendingPathComponent(Self.skillFileName)
             let changesContent = description != nil || body != nil
-            if changesContent, let message = Self.invalidSkillFileMessage(text, at: fileURL, of: target) {
+            if changesContent, let message = invalidSkillFileMessage(text, at: fileURL, of: target) {
                 return .corrective(message)
             }
             try text.write(to: fileURL, atomically: true, encoding: .utf8)
@@ -379,25 +381,30 @@ public struct SkillWriter: Sendable {
     ///
     /// The check is the check of a load: the frontmatter split of Extras,
     /// the decode of `FrontmatterDecoder`, the `enabled` rule of Extras, and
-    /// `SkillValidator` with `target` as the winning layer.
+    /// `SkillValidator` with `target` as the winning layer, and the syntax of
+    /// each template with the trust of the layer of `target`.
     ///
     /// - Parameters:
     ///   - text: The full text of the skill file.
     ///   - fileURL: The skill file that the write would change.
     ///   - target: The target of the write.
     /// - Returns: The corrective message, or `nil`.
-    private static func invalidSkillFileMessage(_ text: String, at fileURL: URL, of target: Target) -> String? {
+    private func invalidSkillFileMessage(_ text: String, at fileURL: URL, of target: Target) -> String? {
         let split = FrontmatterDocument.split(text: text)
         let outcome = FrontmatterDecoder.Outcome(
             metadata: split.frontmatter.map { FrontmatterDecoder.decode(frontmatter: $0) }, body: split.body)
         let discovered = DiscoveredSkill(
             id: target.name, skillDirectory: target.folder, skillFileURL: fileURL, rootIndex: target.layerIndex,
             root: target.layer.root)
-        let validatorProblems = SkillValidator.validate(discovered: discovered, outcome: outcome).diagnostics
-            .filter { refusingSeverities.contains($0.severity) }.map(\.message)
-        let problems = enablementProblems(of: split.frontmatter) + validatorProblems
+        let validation = SkillValidator.validate(discovered: discovered, outcome: outcome)
+        let validatorProblems = validation.diagnostics
+            .filter { Self.refusingSeverities.contains($0.severity) }.map(\.message)
+        let templateProblems = validation.skill.map {
+            registry.templateProblems(of: $0, in: target.folder, layer: target.layer)
+        }
+        let problems = Self.enablementProblems(of: split.frontmatter) + validatorProblems + (templateProblems ?? [])
         guard !problems.isEmpty else { return nil }
-        return "The `\(skillFileName)` of `\(target.name)` was not written: \(problems.joined(separator: "; ")). "
+        return "The `\(Self.skillFileName)` of `\(target.name)` was not written: \(problems.joined(separator: "; ")). "
             + "Correct the file and write it again."
     }
 

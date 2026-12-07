@@ -1220,9 +1220,7 @@ public struct SkillsRegistry: Sendable {
     /// - Parameter entry: The skill.
     /// - Returns: The findings, in the order description, metadata, body.
     private func renderDiagnostics(of entry: CatalogEntry) -> [SkillDiagnostic] {
-        let description = entry.frontmatter.description.map { [(field: "description", text: $0)] } ?? []
-        let metadata = Self.texts(in: .dictionary(entry.frontmatter.metadata), field: "metadata")
-        let findings = (description + metadata).map { field, text in
+        let findings = Self.templatedTexts(of: entry.frontmatter).map { field, text in
             renderDiagnostic(of: entry, problem: "`\(field)` does not render, and its raw text is used") {
                 _ = try pipeline.renderMetadata(renderRequest(text: text, entry: entry))
             }
@@ -1268,6 +1266,47 @@ public struct SkillsRegistry: Sendable {
                 code: .failedRender, severity: severity, skillID: entry.id, provenance: entry.provenance,
                 message: "\(problem): \(error)")
         }
+    }
+
+    /// Checks the template syntax of a skill that a write would make, with no
+    /// render, no partial and no process.
+    ///
+    /// - Parameters:
+    ///   - skill: The skill.
+    ///   - folder: The folder of the skill.
+    ///   - layer: The layer of the write. Its trust decides which tags and
+    ///     filters the check permits.
+    /// - Returns: One text for each wrong template: the name of the template,
+    ///   and the cause.
+    func templateProblems(of skill: ValidatedSkill, in folder: URL, layer: DotfolderStack.Layer) -> [String] {
+        func request(_ text: String, argumentNames: [String] = []) -> RenderRequest {
+            RenderRequest(
+                text: text, argumentNames: argumentNames, skillDirectory: folder, winningLayer: layer, policy: policy)
+        }
+        func problem(of field: String, check: () throws -> Void) -> String? {
+            do {
+                try check()
+                return nil
+            } catch {
+                return "`\(field)` does not render: \(error)"
+            }
+        }
+        let problems = Self.templatedTexts(of: skill.frontmatter).map { field, text in
+            problem(of: field) { try pipeline.checkMetadataSyntax(request(text)) }
+        }
+        let body = problem(of: "body") {
+            try pipeline.checkBodySyntax(request(skill.body, argumentNames: skill.frontmatter.arguments))
+        }
+        return (problems + [body]).compactMap(\.self)
+    }
+
+    /// Gives each text of a frontmatter that is a template, with its name.
+    ///
+    /// - Parameter frontmatter: The frontmatter.
+    /// - Returns: The description, and each text of the `metadata` map.
+    private static func templatedTexts(of frontmatter: SkillFrontmatter) -> [(field: String, text: String)] {
+        let description = frontmatter.description.map { [(field: "description", text: $0)] } ?? []
+        return description + texts(in: .dictionary(frontmatter.metadata), field: "metadata")
     }
 
     /// Gives each text of a frontmatter value, at each depth, with its name.
