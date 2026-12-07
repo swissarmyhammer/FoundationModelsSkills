@@ -127,7 +127,13 @@ internal struct PlainTextOperations: Sendable {
     /// plain text already, thus each one is expected.
     ///
     /// A marker decodes each payload, does no work, and throws nothing. Thus
-    /// each other error, also a `CancellationError`, is not expected.
+    /// a decoding, encoding or execution failure is not expected, and an error
+    /// of another type, also a `CancellationError`, is not expected.
+    ///
+    /// Each other `OperationError` is a resolution failure, also a case that a
+    /// later version of `Operations` adds: the matcher has the resolver of the
+    /// fused tool, thus the fused tool refuses the same payload with a
+    /// corrective.
     ///
     /// - Parameter error: The error that the matcher threw.
     /// - Returns: `true` for an error that resolves no operation.
@@ -136,10 +142,10 @@ internal struct PlainTextOperations: Sendable {
             return false
         }
         switch operationError {
-        case .unknownOperation, .unnamedOperation, .missingRequired:
-            return true
         case .decodingFailed, .encodingFailed, .executionFailed:
             return false
+        default:
+            return true
         }
     }
 
