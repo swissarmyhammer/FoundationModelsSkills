@@ -554,15 +554,17 @@ struct SkillsGraphAPI: API {
                 }
                 .description(
                     "Makes a new skill: its folder and its SKILL.md. Gives the skill that wins for the id, "
-                        + "or SKILL_EXISTS, SKILL_READ_ONLY or INVALID_SKILL. An external client gets EXTERNAL_CLIENT_READ_ONLY.")
+                        + "or SKILL_EXISTS, SKILL_READ_ONLY, INVALID_SKILL or UNEDITABLE_FILE. "
+                        + "An external client gets EXTERNAL_CLIENT_READ_ONLY.")
                 Field("updateSkill", at: SkillsGraphResolver.updateSkill) {
                     Argument("input", at: \.input).description("The skill and its changes.")
                 }
                 .description(
                     "Writes a new description, body, enabled key or tags into the SKILL.md of a skill, or the full text of one file. "
                         + "The enabled key and the tags of a read-only skill go to the facts file of the user layer. "
-                        + "Gives the skill that wins for the id, or NOT_FOUND, SKILL_READ_ONLY, INVALID_SKILL or "
-                        + "INVALID_TAGS. An external client gets EXTERNAL_CLIENT_READ_ONLY.")
+                        + "Gives the skill that wins for the id, or NOT_FOUND, SKILL_READ_ONLY, INVALID_SKILL, "
+                        + "INVALID_TAGS, UNEDITABLE_FILE or FILE_FAILED. An external client gets "
+                        + "EXTERNAL_CLIENT_READ_ONLY.")
                 Field("removeSkill", at: SkillsGraphResolver.removeSkill) {
                     Argument("input", at: \.input).description("The skill to delete.")
                 }

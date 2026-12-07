@@ -28,12 +28,15 @@ internal enum SkillEnablementSupport {
     ///   - context: The shared context that gives the registry.
     ///   - sentence: The sentence of a successful write.
     /// - Returns: `.success(_:)` with the sentence, or `.corrective(_:)` with
-    ///   the corrective of the writer.
+    ///   the corrective of the writer, or with the code and the message of a
+    ///   coded error of the write, for example `UNEDITABLE_FILE`.
     /// - Throws: Whatever the YAML emitter or the file system throws.
     internal static func write(
         _ isEnabled: Bool, id: String, context: SkillsToolContext, sentence: SkillWriteSupport.Sentence
     ) throws -> SkillWriteAnswer {
-        try SkillWriteSupport.answer(
-            sentence: sentence, outcome: SkillWriter(registry: context.registry).setEnabled(isEnabled, name: id))
+        let writer = SkillWriter(registry: context.registry)
+        return try SkillWriteSupport.answeringCodedErrors {
+            SkillWriteSupport.answer(sentence: sentence, outcome: try writer.setEnabled(isEnabled, name: id))
+        }
     }
 }

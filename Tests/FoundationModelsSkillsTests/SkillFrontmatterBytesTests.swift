@@ -8,7 +8,7 @@ import Testing
 /// An edit of one key of a `SKILL.md` frontmatter changes only the lines of
 /// that key. Each comment, quote, blank line, unknown key, the key order, the
 /// line breaks and the body stay byte for byte. A frontmatter that a line
-/// edit cannot change gives a corrective, and the file does not change.
+/// edit cannot change gives `UNEDITABLE_FILE`, and the file does not change.
 struct SkillFrontmatterBytesTests {
     /// The id of the skill of the fixture.
     private static let skillID = "kept"
@@ -92,8 +92,8 @@ struct SkillFrontmatterBytesTests {
     }
 
     /// A frontmatter that is one flow mapping cannot be edited by lines:
-    /// `edit skill` refuses with a corrective that says what to do, and the
-    /// file does not change.
+    /// `edit skill` refuses with a corrective that starts with the code
+    /// `UNEDITABLE_FILE` and says what to do, and the file does not change.
     @Test func aFlowMappingGivesACorrectiveAndTheFileDoesNotChange() async throws {
         let flow = "---\n{name: kept, description: In one line.}\n---\nDo the work.\n"
         let fixture = try Fixture(text: flow)
@@ -101,8 +101,24 @@ struct SkillFrontmatterBytesTests {
 
         let answer = try await fixture.call(["op": "edit skill", "id": Self.skillID, "description": "New."])
 
-        #expect(answer.contains("did not change"))
+        #expect(answer.hasPrefix("UNEDITABLE_FILE: "))
         #expect(answer.contains("Give the full text of the file with `content`, or change the file by hand."))
+        #expect(try fixture.fileText() == flow)
+    }
+
+    /// The endpoint gives the code of the refused line edit,
+    /// `UNEDITABLE_FILE`, and the file does not change.
+    @Test func aFlowMappingGivesUneditableFileInTheEndpoint() async throws {
+        let flow = "---\n{name: kept, description: In one line.}\n---\nDo the work.\n"
+        let fixture = try Fixture(text: flow)
+        defer { fixture.remove() }
+        let graph = try #require(fixture.tool.graphQLEndpoints.first as? SkillsGraph)
+
+        let reply = try await GraphQLTestSupport.reply(
+            to: "mutation { updateSkill(input: { id: \"\(Self.skillID)\", enabled: false }) { id } }", of: graph,
+            viewer: nil)
+
+        #expect(reply.codes == ["UNEDITABLE_FILE"])
         #expect(try fixture.fileText() == flow)
     }
 
@@ -116,7 +132,7 @@ struct SkillFrontmatterBytesTests {
 
         let answer = try await fixture.call(["op": op, "id": Self.skillID])
 
-        #expect(answer.contains("did not change"))
+        #expect(answer.hasPrefix("UNEDITABLE_FILE: "))
         #expect(answer.contains("Change the file by hand, or give its full text with `edit skill` and `content`."))
         #expect(try fixture.fileText() == flow)
     }

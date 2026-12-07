@@ -1,3 +1,4 @@
+import FoundationModelsExtras
 import Operations
 
 /// The outcome of a write operation of the `skills` tool (`add skill`,
@@ -141,11 +142,12 @@ internal enum SkillWriteSupport {
     /// - Returns: `.success(_:)` with the sentence; `.corrective(_:)` for a
     ///   layer name that is not a writable layer, or with the corrective of
     ///   the writer.
-    /// - Throws: Whatever `write` throws: a failure of the file system.
+    /// - Throws: Whatever `write` throws: a failure of the file system. A
+    ///   coded error of a write is a corrective (``answeringCodedErrors(_:)``).
     internal static func answer(
         layerName: String?, absentLayer: AbsentLayer, context: SkillsToolContext, sentence: Sentence,
         write: (SkillWriter, SkillWriteLayer) throws -> SkillWriteOutcome
-    ) rethrows -> SkillWriteAnswer {
+    ) throws -> SkillWriteAnswer {
         let writer = SkillWriter(registry: context.registry)
         let layer: SkillWriteLayer
         if let layerName {
@@ -156,7 +158,38 @@ internal enum SkillWriteSupport {
         } else {
             layer = absentLayer.layer(with: writer)
         }
-        return answer(sentence: sentence, outcome: try write(writer, layer))
+        return try answeringCodedErrors { answer(sentence: sentence, outcome: try write(writer, layer)) }
+    }
+
+    /// Runs a write of the tool, and gives each coded error of a write as a
+    /// corrective that starts with its code, as the other coded correctives
+    /// of the tool do: `UNEDITABLE_FILE` (a frontmatter that the line edit
+    /// cannot change), `INVALID_TAGS` (`TagEditError`) and `FILE_FAILED`
+    /// (`TagWriteError`).
+    ///
+    /// - Parameter write: The write, which gives the answer of the tool.
+    /// - Returns: The answer of `write`, or the corrective of its coded error.
+    /// - Throws: Each other error of `write`: a failure of the file system.
+    internal static func answeringCodedErrors(_ write: () throws -> SkillWriteAnswer) throws -> SkillWriteAnswer {
+        do {
+            return try write()
+        } catch let error as SkillWriter.UneditableSkillFile {
+            return codedCorrective(error)
+        } catch let error as FrontmatterEditError {
+            return codedCorrective(error)
+        } catch let error as TagEditError {
+            return codedCorrective(error)
+        } catch let error as TagWriteError {
+            return codedCorrective(error)
+        }
+    }
+
+    /// The corrective of a coded error: the code, a colon, and the message.
+    ///
+    /// - Parameter error: The coded error.
+    /// - Returns: The corrective.
+    internal static func codedCorrective(_ error: some CodedError) -> SkillWriteAnswer {
+        .corrective("\(error.code): \(error.message)")
     }
 
     /// The answer of the tool for the outcome of a write.

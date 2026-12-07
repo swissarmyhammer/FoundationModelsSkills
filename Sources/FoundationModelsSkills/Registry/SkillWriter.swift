@@ -265,7 +265,7 @@ public struct SkillWriter: Sendable {
     ///
     /// A refused call writes nothing: a new description or body must give a
     /// valid file, the same as for `edit`; a frontmatter that cannot be edited
-    /// by lines gives the corrective of `lineEditMessage(_:name:changesContent:)`;
+    /// by lines throws ``UneditableSkillFile`` (`UNEDITABLE_FILE`);
     /// and a removal of a tag that only `metadata.tags` has is refused,
     /// because the line edit cannot change a nested key. A write of only
     /// `enabled`, only tags, or the two does not check the other parts of the
@@ -279,9 +279,11 @@ public struct SkillWriter: Sendable {
     ///   - tagEdit: The tags to add and to remove, or `nil` for no change.
     ///   - layer: The layer to write.
     /// - Returns: The file that the write changed, or a corrective message.
-    /// - Throws: Whatever the YAML emitter or the file system throws, and
-    ///   `TagWriteError` (`FILE_FAILED`) or `TagEditError` (`INVALID_TAGS`)
-    ///   of the shared call; the tool and the endpoint map each one.
+    /// - Throws: ``UneditableSkillFile`` (`UNEDITABLE_FILE`) for a frontmatter
+    ///   that cannot be edited by lines, whatever the YAML emitter or the file
+    ///   system throws, and `TagWriteError` (`FILE_FAILED`) or `TagEditError`
+    ///   (`INVALID_TAGS`) of the shared call; the tool and the endpoint map
+    ///   each one to its code.
     func update(
         name: String, description: String?, body: String?, enabled: Bool?, tagEdit: SkillTagEdit?,
         layer: SkillWriteLayer
@@ -318,9 +320,26 @@ public struct SkillWriter: Sendable {
             } catch let error as InvalidSkillFile {
                 return .corrective(error.message)
             } catch let error as FrontmatterEditError {
-                return .corrective(Self.lineEditMessage(error, name: name, changesContent: changesContent))
+                throw UneditableSkillFile(
+                    code: error.code, message: Self.lineEditMessage(error, name: name, changesContent: changesContent))
             }
         }
+    }
+
+    /// A frontmatter that the line edit cannot change: the `FrontmatterEditError`
+    /// of Extras, with its code `UNEDITABLE_FILE`, and a message that names
+    /// the skill and says what to do.
+    ///
+    /// Nothing failed to write, thus the code is not `FILE_FAILED`, and the
+    /// content of the skill is not wrong, thus the code is not
+    /// `INVALID_SKILL`. The tool gives it as a corrective that starts with the
+    /// code, and the endpoint gives the code.
+    struct UneditableSkillFile: CodedError {
+        /// The code of the `FrontmatterEditError`: `UNEDITABLE_FILE`.
+        let code: String
+
+        /// What is wrong, and what the person can do.
+        let message: String
     }
 
     /// The refusal of `invalidSkillFileMessage(_:at:of:)`, thrown by the
@@ -342,8 +361,8 @@ public struct SkillWriter: Sendable {
             + "Move the tags of \(file.path) to the top-level key tags."
     }
 
-    /// The corrective of an edit of a key that the line edit refused. The
-    /// file does not change.
+    /// The message of ``UneditableSkillFile`` for an edit of a key that the
+    /// line edit refused. The file does not change.
     ///
     /// An edit of the description or the body comes from `edit skill`, which
     /// takes `content`. A change of `enabled` alone comes from `enable skill`
@@ -358,7 +377,7 @@ public struct SkillWriter: Sendable {
     ///     the body.
     /// - Returns: The message: what is wrong, and what the person can do.
     private static func lineEditMessage(_ error: FrontmatterEditError, name: String, changesContent: Bool) -> String {
-        let reason = error.errorDescription ?? "The frontmatter cannot be edited by lines."
+        let reason = error.message
         let advice =
             changesContent
             ? "Give the full text of the file with `content`, or change the file by hand."

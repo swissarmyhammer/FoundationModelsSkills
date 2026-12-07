@@ -45,8 +45,8 @@ internal enum SkillTaggingSupport {
     ///   - sentence: The sentence of a successful write.
     /// - Returns: `.success(_:)` with the sentence, or `.corrective(_:)` for
     ///   a call with no tag, with the corrective of the writer, or with the
-    ///   message of `TagWriteError` of `CatalogTags.write(id:itemFile:changes:tags:facts:)`,
-    ///   which names the file that did not change.
+    ///   code and the message of a coded error of the write
+    ///   (`SkillWriteSupport.answeringCodedErrors(_:)`).
     /// - Throws: Whatever the YAML emitter or the file system throws.
     internal static func write(
         add: [String], remove: [String], id: String, context: SkillsToolContext,
@@ -55,14 +55,10 @@ internal enum SkillTaggingSupport {
         guard !add.isEmpty || !remove.isEmpty else {
             return .corrective(noTagMessage)
         }
-        do {
-            return try SkillWriteSupport.answer(
+        return try SkillWriteSupport.answeringCodedErrors {
+            SkillWriteSupport.answer(
                 sentence: sentence,
-                outcome: SkillWriter(registry: context.registry).changeTags(name: id, add: add, remove: remove))
-        } catch let error as TagWriteError {
-            return .corrective(error.message)
-        } catch let error as TagEditError {
-            return .corrective(SkillTagEdit.refusalMessage(error))
+                outcome: try SkillWriter(registry: context.registry).changeTags(name: id, add: add, remove: remove))
         }
     }
 }

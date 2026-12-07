@@ -218,6 +218,7 @@ the same way.
 | `SKILL_READ_ONLY` | A write to a read-only layer, or a change of a skill that only read-only layers hold, other than `enabled`, `addTags` and `removeTags`. |
 | `INVALID_SKILL` | The fields or the new file are not valid, or `readResource` or `runScript` has a path outside the skill (or outside `scripts/`), or a file that cannot be read or run. The message tells why. |
 | `INVALID_TAGS` | `updateSkill` with a tag in `addTags` and in `removeTags`, or an empty tag (`TagEditError` of Extras). |
+| `UNEDITABLE_FILE` | `addSkill` or `updateSkill` of a field of a frontmatter that the line edit cannot change, for example one flow mapping (`FrontmatterEditError` of Extras). Nothing is written. Give the full text with `content`, or change the file by hand. |
 | `FILE_FAILED` | A write of tags could not write a file (`TagWriteError` of Extras). The message names the file, and says when the facts file changed and the `SKILL.md` did not. |
 | `SCRIPT_REFUSED` | A gate of `run script` refused `runScript`: the tool mode or the grant of the skill. The message tells which. |
 | `INVALID_PAGE_SIZE` | `skills`, `searchSkills` or `listResources` with a `first` below 1. |
@@ -299,6 +300,11 @@ Optional. Where to write: user (the user folder, for all projects) or project (t
   the other parts of the file, thus a skill that loads with a warning can be
   turned off and on again.
 - Each refused write changes no file and gives a corrective sentence.
+- A frontmatter that the line edit cannot change, for example one flow
+  mapping, gives `UNEDITABLE_FILE` in the endpoint, and a corrective that
+  starts with `UNEDITABLE_FILE: ` in the tool: in `edit skill`, `enable
+  skill`, `disable skill`, `tag skill`, `untag skill`, `addSkill` and
+  `updateSkill`. `INVALID_SKILL` is only for a skill whose content is wrong.
 - After each write, the registry reloads one time. Thus one write gives one
   catalog-change notice when the listed catalog changes, and one change event
   on the `skills` GraphQL endpoint.
@@ -377,7 +383,8 @@ tags. The tags design of `FoundationModelsExtras` gives the rules:
 - An entry of the facts file whose id names no skill gives the advisory
   `FACTS_ORPHAN` in `list diagnostics` and in the `diagnostics` query.
 - A tag in the two lists (also in another spelling), and an empty tag, are
-  refused: the tool gives a corrective, and the endpoint gives `INVALID_TAGS`.
+  refused: the tool gives a corrective that starts with `INVALID_TAGS: `,
+  and the endpoint gives `INVALID_TAGS`.
   No file changes.
 - `updateSkill` of a read-only skill with no `layer` takes `enabled`,
   `addTags` and `removeTags`. With any other field it gives `SKILL_READ_ONLY`.

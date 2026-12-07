@@ -49,7 +49,7 @@ struct SkillCatalogConformanceTests {
             SkillsGraphError.codes
                 == [
                     "SKILL_EXISTS", "SKILL_READ_ONLY", "INVALID_SKILL", "SCRIPT_REFUSED", "INVALID_TAGS",
-                    "FILE_FAILED",
+                    "FILE_FAILED", "UNEDITABLE_FILE",
                 ])
         #expect(SkillsGraphError.toolkitCodes == ["EXTERNAL_CLIENT_READ_ONLY"])
     }

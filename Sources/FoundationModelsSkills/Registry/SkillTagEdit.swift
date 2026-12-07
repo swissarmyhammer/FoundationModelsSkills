@@ -39,8 +39,9 @@ struct SkillTagEdit: Sendable {
     /// the error, `INVALID_TAGS`.
     ///
     /// - Parameter error: Why the change was refused.
-    /// - Returns: The message: the message of Extras, which names the tag.
+    /// - Returns: The message: the code and the message of Extras, which
+    ///   names the tag.
     static func refusalMessage(_ error: TagEditError) -> String {
-        "The tags did not change. \(error.message)"
+        "\(error.code): The tags did not change. \(error.message)"
     }
 }
