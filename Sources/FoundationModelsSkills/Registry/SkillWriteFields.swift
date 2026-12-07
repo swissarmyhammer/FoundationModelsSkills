@@ -133,7 +133,7 @@ extension SkillWriter {
         } catch {
             return .corrective(SkillTagEdit.refusalMessage(error))
         }
-        return try update(
+        return try updateWritable(
             name: name, description: fields.description, body: fields.body, enabled: fields.enabled,
             tagEdit: tagEdit, layer: layer)
     }

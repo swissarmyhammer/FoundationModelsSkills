@@ -7,6 +7,9 @@ import FoundationModelsExtras
 /// Each reload of `SkillsRegistry.onReload` swaps in a whole catalog
 /// generation. The feed compares the content of each skill in it, the skills
 /// that are off included, with the content of the generation before, by id.
+/// It also compares the entries of the facts file of the user layer: each id
+/// of `CatalogItemFacts.changedIDs(_:_:)` that is a skill in the two
+/// generations is a changed skill, also when no effective value changed.
 ///
 /// The feed task captures the `onReload` stream, the `detachedReader` of the
 /// registry and the change log, and never the endpoint or the feed: the
@@ -34,12 +37,15 @@ final class SkillChangeFeed: Sendable {
     init(registry: SkillsRegistry, changeLog: ChangeLog<ChangedIDs>) {
         let reloads = registry.onReload
         let reader = registry.detachedReader
-        let seed = reader.skillContents()
+        let seed = (contents: reader.skillContents(), facts: reader.skillFacts)
         task = Task {
             var previous = seed
             for await _ in reloads {
-                let next = reader.skillContents()
-                if let event = SkillChangeFeed.changes(from: previous, to: next) {
+                let next = (contents: reader.skillContents(), facts: reader.skillFacts)
+                let factsChanged = CatalogItemFacts.changedIDs(previous.facts, next.facts)
+                if let event = SkillChangeFeed.changes(
+                    from: previous.contents, to: next.contents, alsoChanged: factsChanged)
+                {
                     await changeLog.append(event)
                 }
                 previous = next
@@ -57,15 +63,19 @@ final class SkillChangeFeed: Sendable {
     /// - Parameters:
     ///   - previous: The content of each skill before, keyed by id.
     ///   - next: The content of each skill after, keyed by id.
+    ///   - alsoChanged: More ids that changed, for example the ids of
+    ///     `CatalogItemFacts.changedIDs(_:_:)`. Only an id that the two
+    ///     snapshots have counts.
     /// - Returns: The ids that `next` adds, changes and removes, each list
-    ///   sorted, or `nil` when the two snapshots are equal.
+    ///   sorted, or `nil` when the two snapshots are equal and no id of
+    ///   `alsoChanged` is in the two.
     static func changes<Content: Equatable>(
-        from previous: [String: Content], to next: [String: Content]
+        from previous: [String: Content], to next: [String: Content], alsoChanged: Set<String> = []
     ) -> ChangedIDs? {
         let added = next.keys.filter { id in previous[id] == nil }.sorted()
         let removed = previous.keys.filter { id in next[id] == nil }.sorted()
         let changed = next.compactMap { id, content in
-            previous[id].flatMap { earlier in earlier == content ? nil : id }
+            previous[id].flatMap { earlier in earlier == content && !alsoChanged.contains(id) ? nil : id }
         }.sorted()
         guard !(added.isEmpty && changed.isEmpty && removed.isEmpty) else {
             return nil

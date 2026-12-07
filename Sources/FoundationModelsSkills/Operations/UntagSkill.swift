@@ -5,8 +5,10 @@ import Operations
 ///
 /// The operation removes the tags through `SkillWriter`, by the same rule of
 /// storage as `TagSkill`: from the `tags` key of the `SKILL.md` of a skill of
-/// the user layer or the project layer, or from the facts file of the user
-/// layer for a read-only skill. A tag of the skill goes when it is the same
+/// the user layer or the project layer and from its facts entry, or from the
+/// facts file of the user layer for a read-only skill. A tag that the file of
+/// a read-only skill has cannot be removed: the whole call is refused, and
+/// nothing changes. A tag of the skill goes when it is the same
 /// tag by the tag rule (`TagKey`), thus `untag` of `Bug-Fix` removes `bug
 /// fix`. The writer then reloads the registry. A refused write changes no
 /// file and gives a corrective message. No gate stands in front of the
@@ -47,8 +49,9 @@ public struct UntagSkill: OperationDefinition {
 
     /// A human- and model-facing summary of what this operation does.
     public static let operationDescription =
-        "Remove tags from a skill. Each tag of the skill that is the same tag in another spelling goes too. "
-        + "A tag of the `metadata` map of a `SKILL.md` stays."
+        "Remove tags from a skill. Each tag of the skill that is the same tag in another spelling goes too, "
+        + "from the `SKILL.md` and from the facts file of the user layer. "
+        + "A tag of the file of a read-only skill cannot be removed: the call then changes nothing."
 
     /// This operation's parameters: `id` and `tags` (both required).
     public static let parameterMetadata: [ParamMeta] = [

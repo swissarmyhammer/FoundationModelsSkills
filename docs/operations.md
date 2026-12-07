@@ -87,7 +87,7 @@ description of each operation with no mark names its worst effect.
 | `enable skill` | `id` (req) | Turns a skill on: writes `enabled: true` into its `SKILL.md`, in the writable layer of the highest precedence that holds the skill. A read-only skill (only in a `defaults` or a `marketplace` layer) gets the value in the facts file of the user layer instead. See [Tags and the facts file](#tags-and-the-facts-file). The answer is one plain-text sentence that names the skill, the layer and the path of the file. |
 | `disable skill` | `id` (req) | Turns a skill off: writes `enabled: false`, with the same rules as `enable skill`. The files stay, and no model surface shows the skill. |
 | `tag skill` | `id` (req), `tags` (req) | Adds tags to a skill, with the same rule of storage as `enable skill`: the top-level `tags` key of the `SKILL.md` of a writable skill, or the facts file for a read-only skill. A tag that the skill has in another spelling does not come again. The answer is one plain-text sentence that names the skill, the layer and the path of the file. |
-| `untag skill` | `id` (req), `tags` (req) | Removes tags from a skill, with the same rules as `tag skill`. A tag of the skill goes also when the call gives it in another spelling. |
+| `untag skill` | `id` (req), `tags` (req) | Removes tags from a skill, with the same rules as `tag skill`. A tag of the skill goes also when the call gives it in another spelling, from the file and from the facts entry. A tag of the file of a read-only skill cannot be removed: the whole call is refused. |
 | `list diagnostics` | `limit?`, `cursor?` | Lists one page of the findings of the load of the skills, one line each: the severity, the code, the id of the skill, the path of its `SKILL.md`, and the message. A skill that does not load is in the list too. See [The diagnostics](#the-diagnostics). |
 
 ### The other names of an operation
@@ -336,20 +336,35 @@ tags. The tags design of `FoundationModelsExtras` gives the rules:
   the `tags` of the `metadata` map), and then the tags of the facts file, each
   tag one time with its first spelling (`CatalogTags.effective(fileTags:facts:)`).
   `#tag` and `tags:` in a search or a filter read the effective tags.
+- `CatalogTags.fileTags(of:)` of Extras reads the `tags` key. A scalar, for
+  example `tags: git`, loads with the one tag `git` and the advisory
+  diagnostic `INVALID_TAGS`.
 - A writable skill (in the `user` or the `project` layer) keeps its tags in
   the top-level `tags` key of its own `SKILL.md`. The write changes only the
   lines of that key, and each other byte of the file stays. A write that
-  gives the same tags writes no line. The `tags` of the `metadata` map do not
-  change.
-- A read-only skill (only in a `defaults` or a `marketplace` layer) keeps its
-  tags and its `enabled` value in the facts file
-  `<user layer root>/skills.facts.yaml`. Each top-level key of the file is the
+  gives the same tags writes no line. `updateSkill` with fields and tags is
+  one line edit of the file. `untag` removes the tag from the file AND from
+  the entry of the skill in the facts file. The `tags` of the `metadata` map
+  do not change.
+- A read-only skill (only in a `defaults` or a `marketplace` layer) takes no
+  write to its file. It keeps its tags and its `enabled` value in the facts
+  file `<root of the highest user layer>/skills.facts.yaml`. Each top-level key of the file is the
   id of a skill, as `list skills` gives it, with `tags` and `enabled` under
   it. `CatalogItemFacts` of Extras edits the file by lines, and makes it when
   it is absent. The `enabled` value of the file replaces the `enabled` key of
   the `SKILL.md` of a read-only skill; it has no effect on a writable skill.
+- `untag` of a tag that the read-only file of a skill has refuses the whole
+  call: the tool gives a corrective, and the endpoint gives `INVALID_SKILL`.
+  Nothing changes. Copy the skill to a writable layer to change its file.
+- Facts follow the id. A facts tag tags the skill that shows for that id, also
+  when a user copy of a read-only skill wins.
 - A registry with no user layer has no facts file: a change of the tags or of
   `enabled` of a read-only skill gives a corrective.
+- A change of the facts file is a change of the catalog. The `changes`
+  subscription gives each id of `CatalogItemFacts.changedIDs(_:_:)` in
+  `changed`.
+- An entry of the facts file whose id names no skill gives the advisory
+  `FACTS_ORPHAN` in `list diagnostics` and in the `diagnostics` query.
 - A tag in the two lists (also in another spelling) is refused: the tool gives
   a corrective, and the endpoint gives `INVALID_SKILL`. No file changes.
 - `updateSkill` of a read-only skill with no `layer` takes `enabled`,
@@ -384,6 +399,8 @@ The severity is `ERROR`, `WARNING` or `ADVISORY`. In Swift, `ERROR` is
 | `LONG_BODY` | `ADVISORY` | The body has more than 500 lines. |
 | `UNKNOWN_KEY` | `ADVISORY` | The frontmatter has a key that is not known. |
 | `DECODE_NOTE` | `ADVISORY` | A note of the decode, for example a value with the wrong type. |
+| `INVALID_TAGS` | `ADVISORY` | The `tags` key is not a list, for example `tags: git`. The skill loads with that one tag. |
+| `FACTS_ORPHAN` | `ADVISORY` | An entry of the facts file names no skill. The finding has the id of the entry. |
 | `MISMATCHED_ARGUMENTS` | `ADVISORY` | The sources of the arguments do not agree. |
 
 - A skill that does not load, or that is hidden, has no `Skill` object. Thus
@@ -564,7 +581,9 @@ sync a marketplace: the `marketplaces` tool does that work. See
 resolve to `use`. `get` resolves to `show`. The `run` verb belongs to `run script`, thus `run skill`
 does not resolve to `use skill`. `create` and `new` resolve to `add`.
 `update` resolves to `edit`. `delete`, `rm`, and `del` resolve to `remove`.
-`label` resolves to `tag`, and `unlabel` resolves to `untag`.
+`label` resolves to `tag`, and `unlabel` resolves to `untag`; `tag` is another
+name of the parameter `tags`. These names come from the shared tables of
+Extras.
 
 The noun `file` resolves to `resource`, thus `read file` is `read resource`.
 An `op` of one word that names the verb or the noun of exactly one operation

@@ -94,6 +94,7 @@ struct SkillDiagnosticCodeTests {
         CodeCase(
             code: .decodeNote, severity: .advisory,
             text: text("description: Greets a person.\nmetadata:\n  preload: \"true\"")),
+        CodeCase(code: .invalidTags, severity: .advisory, text: text("description: Greets a person.\ntags: git")),
         CodeCase(code: .failedRender, severity: .warning, text: text("description: \(brokenTemplate)")),
         CodeCase(
             code: .longBody, severity: .advisory,

@@ -309,10 +309,11 @@ struct SkillsGraphResolver: Sendable {
     /// Resolves `Query.diagnostics`.
     ///
     /// - Returns: Each finding of the load of the skills, sorted by the id of
-    ///   the skill. A skill that does not load has no `Skill`, thus only this
-    ///   query gives its finding.
+    ///   the skill, and then each finding of the facts file of the user layer
+    ///   (`FACTS_ORPHAN`). A skill that does not load has no `Skill`, thus only
+    ///   this query gives its finding.
     func diagnostics(context _: SkillsGraphContext, arguments _: NoArguments) async -> [CatalogDiagnostic] {
-        registry.diagnostics.map(\.catalogDiagnostic)
+        registry.catalogDiagnostics
     }
 }
 

@@ -102,7 +102,8 @@ public struct ListDiagnostics: OperationDefinition {
         GeneratedContentBuilder.make(required: [], optional: [(Self.limitKey, limit), (Self.cursorKey, cursor)])
     }
 
-    /// Lists one page of the diagnostics of the current catalog generation.
+    /// Lists one page of the diagnostics of the current catalog generation,
+    /// the findings of the facts file of the user layer included.
     ///
     /// When the page does not fit in the text budget of the call, it shows
     /// the findings that fit, and the cursor gives the first finding that
@@ -114,7 +115,7 @@ public struct ListDiagnostics: OperationDefinition {
     ///   a wrong `limit` or `cursor`.
     /// - Throws: The error of the token counter of the host.
     public func execute(in context: SkillsToolContext) async throws -> String {
-        let diagnostics = context.registry.diagnostics.map(\.catalogDiagnostic)
+        let diagnostics = context.registry.catalogDiagnostics
         guard !diagnostics.isEmpty else { return Self.emptyMessage }
         let page: Page<CatalogDiagnostic>
         do throws(PageError) {

@@ -38,6 +38,9 @@ struct SkillTagWriteTests {
     /// A second tag, which is not ``writtenTag``.
     private static let otherTag = "review"
 
+    /// An id of the facts file that names no skill.
+    private static let orphanID = "ghost"
+
     /// The `SKILL.md` of ``localID`` for the byte test: comments, quotes, a
     /// blank line, an unknown key, a flow list of tags and CRLF line breaks.
     private static let bytesOriginal =
@@ -110,6 +113,26 @@ struct SkillTagWriteTests {
         #expect(fixture.record(of: Self.localID)?.tags == [Self.otherTag])
     }
 
+    /// `untag skill` of a writable skill removes the tag from the facts
+    /// entry of the skill too.
+    @Test func untagOfAWritableSkillRemovesTheTagFromTheFactsEntry() async throws {
+        let fixture = try Fixture(localFrontmatter: "tags: [\(Self.writtenTag)]\n")
+        defer { fixture.remove() }
+        try fixture.writeFacts("\(Self.localID):\n  tags: [\(Self.otherTag)]\n")
+
+        _ = try await fixture.call("untag skill", id: Self.localID, tags: [Self.otherTag])
+
+        #expect(fixture.record(of: Self.localID)?.tags == [Self.writtenTag])
+    }
+
+    /// A scalar `tags` value loads with its one tag.
+    @Test func aScalarTagsValueGivesItsOneTag() async throws {
+        let fixture = try Fixture(localFrontmatter: "tags: git\n")
+        defer { fixture.remove() }
+
+        #expect(fixture.record(of: Self.localID)?.tags == ["git"])
+    }
+
     // MARK: - A marketplace skill
 
     /// `tag skill` of a marketplace skill writes the facts file of the user
@@ -165,6 +188,42 @@ struct SkillTagWriteTests {
         _ = try await fixture.call("untag skill", id: Self.marketplaceSkillID, tags: [Self.spellingVariant])
 
         #expect(fixture.record(of: Self.marketplaceSkillID)?.tags == [])
+    }
+
+    /// `untag skill` of a tag that the read-only file of a marketplace skill
+    /// has refuses the whole call.
+    @Test func untagOfATagOfAReadOnlyFileIsRefused() async throws {
+        let fixture = try Fixture(marketplaceFrontmatter: "tags: [\(Self.writtenTag)]\n")
+        defer { fixture.remove() }
+
+        let answer = try await fixture.call("untag skill", id: Self.marketplaceSkillID, tags: [Self.spellingVariant])
+
+        #expect(
+            answer.hasPrefix(
+                "The tag `\(Self.spellingVariant)` is in the read-only file of `\(Self.marketplaceSkillID)`"))
+    }
+
+    /// A refused `removeTags` of a read-only file refuses the `addTags` of the
+    /// same call too: the tags do not change.
+    @Test func aRefusedRemovalOfAReadOnlyFileAddsNoTag() async throws {
+        let fixture = try Fixture(marketplaceFrontmatter: "tags: [\(Self.writtenTag)]\n")
+        defer { fixture.remove() }
+
+        _ = try await fixture.update(
+            Self.marketplaceSkillID, "addTags: [\"\(Self.otherTag)\"], removeTags: [\"\(Self.writtenTag)\"]")
+
+        #expect(fixture.record(of: Self.marketplaceSkillID)?.tags == [Self.writtenTag])
+    }
+
+    /// The endpoint gives `INVALID_SKILL` for a removal of a tag of a
+    /// read-only file.
+    @Test func updateSkillWithRemoveTagsOfAReadOnlyFileGivesInvalidSkill() async throws {
+        let fixture = try Fixture(marketplaceFrontmatter: "tags: [\(Self.writtenTag)]\n")
+        defer { fixture.remove() }
+
+        let reply = try await fixture.update(Self.marketplaceSkillID, "removeTags: [\"\(Self.writtenTag)\"]")
+
+        #expect(reply.codes == ["INVALID_SKILL"])
     }
 
     /// A read-only skill in a registry with no user layer gives a corrective
@@ -227,6 +286,50 @@ struct SkillTagWriteTests {
         let skill = try #require(reply.data?["skill"] as? [String: Any])
 
         #expect(skill["tags"] as? [String] == [Self.writtenTag, Self.otherTag])
+    }
+
+    // MARK: - The facts file in the catalog
+
+    /// An entry of the facts file whose id names no skill gives
+    /// `FACTS_ORPHAN` in `list diagnostics`.
+    @Test func anOrphanEntryIsInListDiagnostics() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        try fixture.writeFacts("\(Self.orphanID):\n  tags: [\(Self.otherTag)]\n")
+
+        let answer = try await fixture.tool.call(arguments: GeneratedContent(properties: ["op": "list diagnostics"]))
+
+        #expect(answer.contains("FACTS_ORPHAN"))
+    }
+
+    /// An entry of the facts file whose id names no skill gives
+    /// `FACTS_ORPHAN` in the `diagnostics` query.
+    @Test func anOrphanEntryIsInTheDiagnosticsQuery() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        try fixture.writeFacts("\(Self.orphanID):\n  tags: [\(Self.otherTag)]\n")
+
+        let reply = try await fixture.run("{ diagnostics { items { code } } }")
+
+        #expect(try reply.items(at: "diagnostics").compactMap { $0["code"] as? String } == ["FACTS_ORPHAN"])
+    }
+
+    /// A change of a facts entry gives a change event for the skill, also
+    /// when its effective tags stay the same.
+    @Test func aChangeOfAFactsEntryGivesAChangeEvent() async throws {
+        let fixture = try Fixture(localFrontmatter: "tags: [\(Self.writtenTag)]\n")
+        defer { fixture.remove() }
+        let graph = try SkillsGraph(registry: fixture.registry)
+        let start = try await GraphQLTestSupport.cursor(of: graph)
+
+        try fixture.writeFacts("\(Self.localID):\n  tags: [\(Self.spellingVariant)]\n")
+        let stream = try await graph.subscribe(
+            query: "subscription { changes(after: \"\(start)\") { changed } }", variables: [:], operationName: nil,
+            viewer: nil)
+        var iterator = stream.makeAsyncIterator()
+        let event = try GraphQLTestSupport.changeEvent(in: try #require(try await iterator.next()))
+
+        #expect(event["changed"] as? [String] == [Self.localID])
     }
 
     // MARK: - Enable and disable of a marketplace skill
@@ -420,11 +523,14 @@ struct SkillTagWriteTests {
         ///     user layer, each ending in a newline.
         ///   - localText: The full text of the `SKILL.md` of the skill of the
         ///     user layer, in place of the default text, or `nil`.
+        ///   - marketplaceFrontmatter: More frontmatter lines of the skill of
+        ///     the marketplace layer, each ending in a newline.
         /// - Throws: Whatever a folder, a file write or an assembly throws.
-        init(localFrontmatter: String = "", localText: String? = nil) throws {
+        init(localFrontmatter: String = "", localText: String? = nil, marketplaceFrontmatter: String = "") throws {
             let skillFile = "\(SkillTagWriteTests.marketplaceSkillID)/\(SkillDiscovery.skillFileName)"
             marketplaceRoot = try MarketplaceTestSupport.makeTempDirectory(withFiles: [
-                skillFile: ReloadTestSupport.skillFileContents(id: SkillTagWriteTests.marketplaceSkillID)
+                skillFile: ReloadTestSupport.skillFileContents(
+                    id: SkillTagWriteTests.marketplaceSkillID, extraFrontmatter: marketplaceFrontmatter)
             ])
             userRoot = try HotReloadTestSupport.makeTempDirectory()
             _ = try LayerFixtureSupport.writeTextFile(

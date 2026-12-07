@@ -110,18 +110,38 @@ enum SkillFileText {
         return try FrontmatterLineEdit.edited(fileText, changes: changes, body: body.map(bodyText))
     }
 
-    /// The tags of the top-level `tags` key of a `SKILL.md`.
+    /// The tags of the top-level `tags` key of a `SKILL.md`, as
+    /// `CatalogTags.fileTags(of:)` reads them.
     ///
     /// - Parameter fileText: The full text of the file.
     /// - Returns: The tags, or no tag when the file has no frontmatter, no
     ///   such key, or a frontmatter that does not decode.
     private static func topLevelTags(in fileText: String) -> [String] {
-        guard let frontmatter = FrontmatterDocument.split(text: fileText).frontmatter,
-            case .decoded(let decoded, _) = FrontmatterDecoder.decode(frontmatter: frontmatter)
+        frontmatter(in: fileText)?.topLevelTags ?? []
+    }
+
+    /// The tags of a `SKILL.md`: the top-level `tags` and the `tags` of the
+    /// `metadata` map (`SkillFrontmatter.fileTags`).
+    ///
+    /// - Parameter fileText: The full text of the file.
+    /// - Returns: The tags, or no tag when the file has no frontmatter or a
+    ///   frontmatter that does not decode.
+    static func fileTags(in fileText: String) -> [String] {
+        frontmatter(in: fileText)?.fileTags.tags ?? []
+    }
+
+    /// The decoded frontmatter of a `SKILL.md`.
+    ///
+    /// - Parameter fileText: The full text of the file.
+    /// - Returns: The frontmatter, or `nil` when the file has none or it does
+    ///   not decode.
+    private static func frontmatter(in fileText: String) -> SkillFrontmatter? {
+        guard let text = FrontmatterDocument.split(text: fileText).frontmatter,
+            case .decoded(let decoded, _) = FrontmatterDecoder.decode(frontmatter: text)
         else {
-            return []
+            return nil
         }
-        return decoded.topLevelTags
+        return decoded
     }
 
     /// Gives a body that ends with a line break, as a new file has it.

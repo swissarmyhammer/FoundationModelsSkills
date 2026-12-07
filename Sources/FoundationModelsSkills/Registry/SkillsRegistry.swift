@@ -216,6 +216,24 @@ public struct SkillsRegistry: Sendable {
         diagnostics(of: catalogBox.snapshot)
     }
 
+    /// Every finding of the current catalog generation in the shape of the
+    /// catalog contract: the findings of ``diagnostics``, and then the
+    /// findings of the facts file of the user layer, for example
+    /// `FACTS_ORPHAN`. `list diagnostics` and the `diagnostics` query of the
+    /// endpoint read it.
+    var catalogDiagnostics: [CatalogDiagnostic] {
+        let generation = catalogBox.snapshot
+        return diagnostics(of: generation).map(\.catalogDiagnostic) + generation.factsDiagnostics
+    }
+
+    /// Each entry of the facts file of the user layer in the current catalog
+    /// generation, keyed by the id of the skill. The `changes` subscription
+    /// of the endpoint compares two of these maps
+    /// (`CatalogItemFacts.changedIDs(_:_:)`).
+    var skillFacts: [String: ItemFacts] {
+        catalogBox.snapshot.facts
+    }
+
     /// A fresh subscription to this registry's refreshed metadata list, one
     /// publication for each rebuild that changes the catalog. One registry
     /// can have more than one consumer at the same time; `commandUpdates` is
@@ -767,12 +785,11 @@ public struct SkillsRegistry: Sendable {
         ///     gives it.
         ///   - marketplace: The marketplace that layer came from, or `nil`
         ///     for a local skill.
-        ///   - facts: The entry of the skill in the facts file, or `nil`
-        ///     when the file has no entry for it.
+        ///   - tags: The effective tags of the skill
+        ///     (`CatalogTags.effective(fileTags:facts:)`).
         init(
             validated: ValidatedSkill, discovered: DiscoveredSkill, winningLayer: DotfolderStack.Layer,
-            contributingDirectories: [ContributingDirectory], marketplace: MarketplaceProvenance?,
-            facts: ItemFacts?
+            contributingDirectories: [ContributingDirectory], marketplace: MarketplaceProvenance?, tags: [String]
         ) {
             id = validated.id
             frontmatter = validated.frontmatter
@@ -783,7 +800,7 @@ public struct SkillsRegistry: Sendable {
             self.marketplace = marketplace
             provenance = SkillDiagnostic.Provenance(discovered: discovered, marketplace: marketplace)
             fileDates = FileDates(of: SkillDiscovery.skillFileURL(in: discovered.skillDirectory))
-            tags = CatalogTags.effective(fileTags: validated.frontmatter.fileTags, facts: facts)
+            self.tags = tags
 
             let visibility = ResolvedVisibility(validated: validated)
             isModelVisible = visibility.isModelVisible
@@ -854,6 +871,15 @@ public struct SkillsRegistry: Sendable {
         /// findings of the render, which the build does not do.
         let diagnostics: [SkillDiagnostic]
 
+        /// Each entry of the facts file of the user layer, keyed by the id of
+        /// the skill, as `CatalogItemFacts.allFacts()` gave it for this
+        /// build. Empty when the registry has no user layer.
+        let facts: [String: ItemFacts]
+
+        /// The findings of the facts file (`CatalogItemFacts.diagnostics(knownIDs:)`):
+        /// for example `FACTS_ORPHAN` for an entry whose id names no skill.
+        let factsDiagnostics: [CatalogDiagnostic]
+
         /// Makes one row for each skill, the skills that are off included.
         ///
         /// - Parameter makeRow: Makes the row of a skill. Its second argument
@@ -913,11 +939,13 @@ public struct SkillsRegistry: Sendable {
         var disabled: [String: CatalogEntry] = [:]
         var diagnostics: [SkillDiagnostic] = []
         let documents = Self.skillDocuments(layers: plan.layers)
-        let facts = SkillFactsFile.facts(in: plan.layers)
+        let factsFile = SkillFactsFile.facts(in: plan.layers)
+        let facts = factsFile?.allFacts() ?? [:]
+        let discoveredSkills = SkillDiscovery(layers: plan.layers).discover()
 
-        for discovered in SkillDiscovery(layers: plan.layers).discover() {
+        for discovered in discoveredSkills {
             let winningLayer = plan.layers[discovered.rootIndex]
-            let itemFacts = facts?.facts(of: discovered.id)
+            let itemFacts = facts[discovered.id]
             let validation = Self.validate(
                 discovered: discovered, document: documents[discovered.id]?.value,
                 enabledFact: Self.enabledFact(itemFacts, of: winningLayer), marketplaces: plan.marketplaces,
@@ -925,10 +953,12 @@ public struct SkillsRegistry: Sendable {
             guard let loaded = validation, !loaded.validated.isHidden else {
                 continue
             }
+            let fileTags = loaded.validated.frontmatter.fileTags
             let entry = CatalogEntry(
                 validated: loaded.validated, discovered: discovered, winningLayer: winningLayer,
                 contributingDirectories: plan.contributingDirectories(for: discovered),
-                marketplace: plan.marketplaces.provenance(atLayerIndex: discovered.rootIndex), facts: itemFacts)
+                marketplace: plan.marketplaces.provenance(atLayerIndex: discovered.rootIndex),
+                tags: CatalogTags.effective(fileTags: fileTags.tags, facts: itemFacts))
             guard loaded.isEnabled else {
                 disabled[discovered.id] = entry
                 continue
@@ -936,10 +966,37 @@ public struct SkillsRegistry: Sendable {
             diagnostics.append(
                 contentsOf: Self.inferenceDiagnostics(
                     validated: loaded.validated, discovered: discovered, marketplaces: plan.marketplaces))
+            if let message = fileTags.diagnostic {
+                diagnostics.append(
+                    Self.invalidTagsDiagnostic(message, discovered: discovered, marketplaces: plan.marketplaces))
+            }
             catalog[discovered.id] = entry
         }
 
-        return CatalogGeneration(catalog: catalog, disabled: disabled, diagnostics: diagnostics)
+        return CatalogGeneration(
+            catalog: catalog, disabled: disabled, diagnostics: diagnostics, facts: facts,
+            factsDiagnostics: factsFile?.diagnostics(knownIDs: Set(discoveredSkills.map(\.id))) ?? [])
+    }
+
+    /// The advisory `INVALID_TAGS` diagnostic of a skill whose `tags` key is
+    /// not a list. The skill loads with the tag that `CatalogTags.fileTags(of:)`
+    /// reads from the value.
+    ///
+    /// - Parameters:
+    ///   - message: The text of the diagnostic, from `CatalogTags.fileTags(of:)`.
+    ///   - discovered: The skill's discovery record, for the id and the
+    ///     provenance, which names the file.
+    ///   - marketplaces: Which marketplace each layer came from, so the
+    ///     provenance names it.
+    /// - Returns: The diagnostic.
+    private static func invalidTagsDiagnostic(
+        _ message: String, discovered: DiscoveredSkill, marketplaces: MarketplaceProvenanceIndex
+    ) -> SkillDiagnostic {
+        SkillDiagnostic(
+            code: .invalidTags, severity: .advisory, skillID: discovered.id,
+            provenance: SkillDiagnostic.Provenance(
+                discovered: discovered, marketplace: marketplaces.provenance(atLayerIndex: discovered.rootIndex)),
+            message: message)
     }
 
     /// The `enabled` value of the facts file that a skill obeys.
@@ -1785,8 +1842,13 @@ public struct SkillsRegistry: Sendable {
         /// The `skillContents()` values, the skills that are off included.
         let contents: [String: SkillContent]
 
-        /// The `diagnostics` of the generation.
-        let diagnostics: [SkillDiagnostic]
+        /// The `catalogDiagnostics` of the generation, the findings of the
+        /// facts file included.
+        let diagnostics: [CatalogDiagnostic]
+
+        /// The entries of the facts file. A change of an entry is a change of
+        /// the catalog, also when no effective value of a skill changes.
+        let facts: [String: ItemFacts]
 
         /// Reads the fingerprint of the current catalog generation of
         /// `registry`.
@@ -1795,11 +1857,13 @@ public struct SkillsRegistry: Sendable {
         init(of registry: SkillsRegistry) {
             metadata = registry.metadata()
             contents = registry.skillContents()
-            diagnostics = registry.diagnostics
+            diagnostics = registry.catalogDiagnostics
+            facts = registry.skillFacts
         }
 
         /// Tells if two fingerprints show the same catalog: the same
-        /// metadata, the same skill contents, and the same diagnostics.
+        /// metadata, the same skill contents, the same diagnostics, and the
+        /// same facts.
         ///
         /// The search metadata has the dates of the files, and a new date of a
         /// file with the same text is not a change of the catalog. Thus this
@@ -1808,10 +1872,10 @@ public struct SkillsRegistry: Sendable {
         /// - Parameters:
         ///   - lhs: The first fingerprint.
         ///   - rhs: The second fingerprint.
-        /// - Returns: `true` when all three parts are equal.
+        /// - Returns: `true` when all four parts are equal.
         static func == (lhs: CatalogFingerprint, rhs: CatalogFingerprint) -> Bool {
             lhs.rowsWithNoSearchMetadata == rhs.rowsWithNoSearchMetadata && lhs.contents == rhs.contents
-                && lhs.diagnostics == rhs.diagnostics
+                && lhs.diagnostics == rhs.diagnostics && lhs.facts == rhs.facts
         }
 
         /// The rows of `metadata`, each with no search metadata.

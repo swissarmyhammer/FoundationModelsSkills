@@ -59,6 +59,10 @@ extension SkillDiagnostic {
         /// the wrong type.
         case decodeNote = "DECODE_NOTE"
 
+        /// The `tags` key is not a list, for example `tags: git`. The skill
+        /// loads with the one tag that `CatalogTags.fileTags(of:)` reads.
+        case invalidTags = "INVALID_TAGS"
+
         // MARK: The render
 
         /// The template of the description, of a `metadata` value or of the
