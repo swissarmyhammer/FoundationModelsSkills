@@ -292,7 +292,7 @@ public struct RenderPipeline: Sendable {
     /// - Throws: Any error thrown by a render pass in the pipeline (passes
     ///   1, 2, and 3).
     public func renderBody(_ request: RenderRequest) async throws -> String {
-        let substituted = try argumentSubstitution.render(QuarantinedText(original: request.text), request: request)
+        let substituted = try substitutedText(of: request)
         let injected = try await shellInjection.render(substituted, request: request)
         return try stencil.render(injected, request: request).flattened
     }
@@ -343,11 +343,22 @@ public struct RenderPipeline: Sendable {
     /// - Parameter request: The render request of the value.
     /// - Throws: Any error thrown by pass 1, or the syntax error of pass 3.
     func checkMetadataSyntax(_ request: RenderRequest) throws {
-        let text = QuarantinedText(original: request.text)
-        try checkSyntax(of: argumentSubstitution.render(text, request: request), request: request)
+        try checkSyntax(of: substitutedText(of: request), request: request)
+    }
+
+    /// Runs pass 1 on the text of a request.
+    ///
+    /// - Parameter request: The render request.
+    /// - Returns: The output of pass 1.
+    /// - Throws: Any error thrown by pass 1.
+    private func substitutedText(of request: RenderRequest) throws -> QuarantinedText {
+        try argumentSubstitution.render(QuarantinedText(original: request.text), request: request)
     }
 
     /// Checks the syntax of the input of pass 3.
+    ///
+    /// Only a `StencilPass` has a syntax to check, and pass 3 of a
+    /// `SkillsRegistry` is always one. Another pass 3 has no check.
     ///
     /// - Parameters:
     ///   - text: The input of pass 3.
@@ -364,7 +375,7 @@ public struct RenderPipeline: Sendable {
     /// - Returns: The text.
     /// - Throws: Any error thrown by pass 1.
     private func textSkippingCommands(of request: RenderRequest) throws -> QuarantinedText {
-        let substituted = try argumentSubstitution.render(QuarantinedText(original: request.text), request: request)
+        let substituted = try substitutedText(of: request)
         return (shellInjection as? ShellInjection)?.skippingCommands(in: substituted) ?? substituted
     }
 
