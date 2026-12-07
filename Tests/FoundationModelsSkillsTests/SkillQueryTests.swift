@@ -366,10 +366,9 @@ struct SkillQueryTests {
     }
 
     /// A word that only the body of a skill has finds the skill, in the tool
-    /// and in the endpoint. The snippet has the word, and is not longer than a
-    /// description can be.
+    /// and in the endpoint. The snippet is the sentence with the word.
     @Test func aWordOfTheBodyFindsTheSkill() async throws {
-        let filler = String(repeating: "Read the next line. ", count: SkillValidator.descriptionCharacterLimit)
+        let filler = String(repeating: "Read the next line. ", count: 100)
         let text = "---\nname: long\ndescription: Do a thing.\n---\n\(filler)Calibrate the zeppelin.\n"
         let fixture = try await Fixture(files: Self.files.merging(["long": text]) { $1 })
         defer { fixture.remove() }
@@ -380,7 +379,7 @@ struct SkillQueryTests {
         #expect(page.ids == ["long"])
         #expect(SkillLineReader.ids(in: answer) == ["long"])
         let snippet = try #require(page.snippets.first)
-        #expect(snippet.contains("zeppelin") && snippet.count <= SkillValidator.descriptionCharacterLimit)
+        #expect(snippet == "Calibrate the zeppelin.")
     }
 
     /// With no `limit`, the pages fit in the text budget, and the cursors give

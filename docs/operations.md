@@ -152,8 +152,8 @@ The rules of a page:
   does not wait for the embed of a new skill.
 - A search reads the id and the metadata of a skill, its description, and its
   body as it is in the file. It renders no body, thus it starts no command.
-- A snippet of the endpoint is a part of the description and the body, with at
-  most 1024 characters.
+- A snippet of the endpoint is the sentence of the description and the body
+  that has the most different words of the query.
 
 In the tool, the text of a wrong search starts with the same code as the error
 of the endpoint.

@@ -82,14 +82,13 @@ public struct SkillSearchAgent: Sendable {
     /// - Parameters:
     ///   - query: The query.
     ///   - limit: The most matches of the page.
-    ///   - snippetLength: The most characters of a snippet, or `nil` for no
-    ///     snippets.
+    ///   - snippet: The form of a snippet, or `nil` for no snippets.
     ///   - cursor: The cursor of the page before, or `nil` for the first page.
     ///   - visible: Whether the caller can see the skill with an id.
     /// - Returns: The page.
     /// - Throws: The error of the search of the registry.
     func page(
-        of query: SearchQuery, limit: Int, snippetLength: Int? = nil, cursor: SearchCursor? = nil,
+        of query: SearchQuery, limit: Int, snippet: SearchSnippet.Form? = nil, cursor: SearchCursor? = nil,
         visible: @escaping @Sendable (String) -> Bool
     ) async throws -> SearchPage<SkillMetadata> {
         let clock = ContinuousClock()
@@ -100,7 +99,7 @@ public struct SkillSearchAgent: Sendable {
             attributes: { $0[SkillsTracing.AttributeKey.searchLimit] = limit }
         ) { span in
             let page = try await searcher.search(
-                query: query, limit: limit, snippetLength: snippetLength, cursor: cursor, visible: visible)
+                query: query, limit: limit, snippet: snippet, cursor: cursor, visible: visible)
             span.attributes[SkillsTracing.AttributeKey.searchResultCount] = page.hits.count
             span.attributes[SkillsTracing.AttributeKey.searchTier] = page.tier.rawValue
             telemetry.recordSearchDuration(start.duration(to: clock.now), tier: page.tier)
