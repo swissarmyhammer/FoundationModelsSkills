@@ -180,26 +180,29 @@ struct SkillsGraphWorkTests {
         .operation("disable skill", reason: "the field enabled of the input of updateSkill does it (catalog contract)"),
     ]
 
+    /// The statement of the one read-only operation on a mutation: in the
+    /// sandboxed mode `use skill` starts no process and only reads, and
+    /// `useSkill` is one mutation in both modes (decision of the
+    /// coordinator, 2026-12-07, option A).
+    private static let readOnlyUseSkill = GraphQLOperationException.readOnlyMutation(
+        "use skill",
+        reason: "useSkill is one mutation in both modes; in the open mode the render runs the shell commands of "
+            + "the body, and in the sandboxed mode it starts no process and only reads")
+
     /// The check of Extras finds each operation of the tool on its root
-    /// field, with its facts and its names, in each mode.
-    ///
-    /// OPEN POINT, with the coordinator: in the sandboxed mode `use skill`
-    /// only reads, and the check refuses a read-only operation on the
-    /// mutation `useSkill`, which is one mutation in both modes. The
-    /// sandboxed case is a known issue until the coordinator decides: it
-    /// records the problem, and it fails when the problem is gone.
+    /// field, with its facts and its names, in each mode. Only the sandboxed
+    /// mode states the read-only `use skill` on the mutation `useSkill`: in
+    /// the open mode the operation is not read-only, and the statement would
+    /// be a problem.
     @Test(arguments: [ToolMode.open, .sandboxed])
     func eachOperationHasItsField(mode: ToolMode) throws {
         let fixture = try Fixture(mode: mode)
         defer { fixture.remove() }
+        let exceptions = Self.operationsWithNoField + (mode == .sandboxed ? [Self.readOnlyUseSkill] : [])
 
         let problems = GraphQLCatalogConformance.operationFieldProblems(
-            tool: fixture.tool, endpoint: fixture.graph, exceptions: Self.operationsWithNoField)
+            tool: fixture.tool, endpoint: fixture.graph, exceptions: exceptions)
 
-        withKnownIssue("A read-only use skill on the mutation useSkill (open point with the coordinator)") {
-            #expect(problems == [])
-        } when: {
-            mode == .sandboxed
-        }
+        #expect(problems == [])
     }
 }
