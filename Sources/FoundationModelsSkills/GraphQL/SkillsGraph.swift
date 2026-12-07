@@ -39,6 +39,12 @@ import GraphQL
 ///   errors are `NOT_FOUND` of the toolkit and the codes of
 ///   `SkillsGraphError`: `SKILL_EXISTS`, `SKILL_READ_ONLY` and
 ///   `INVALID_SKILL`.
+/// - `Skill.tags` gives the effective tags of a skill, and `addTags` and
+///   `removeTags` of `updateSkill` change them. `enable skill`, `disable
+///   skill`, `tag skill` and `untag skill` of the tool have no root field of
+///   their own: `enabled`, `addTags` and `removeTags` of `updateSkill` do
+///   their work. A read-only skill keeps its tags and its `enabled` value in
+///   the facts file of the user layer.
 /// - Each mutation refuses a viewer with the trust `external` with
 ///   `EXTERNAL_CLIENT_READ_ONLY` of the toolkit (D251). A device of the user and the agent can make a change.
 ///
@@ -65,8 +71,9 @@ public final class SkillsGraph: GraphQLEndpoint {
 
     /// The version of the schema. Version 2 has no marketplace field (D249).
     /// Version 3: `skills` and `diagnostics` give pages, and `useSkill`,
-    /// `runScript`, `listResources` and `readResource` are new.
-    public let version = "3"
+    /// `runScript`, `listResources` and `readResource` are new. Version 4:
+    /// `Skill.tags`, and `addTags` and `removeTags` of `updateSkill`, are new.
+    public let version = "4"
 
     /// The marks of the root fields: an external viewer can select each
     /// query and subscription field and no mutation, and each field that

@@ -114,6 +114,11 @@ type Skill {
   enabled: Boolean!
 
   """
+  The tags of the skill: the tags of its SKILL.md and the tags of the facts file of the user layer, each tag one time. The filter #tag finds them.
+  """
+  tags: [String!]!
+
+  """
   The description as the SKILL.md gives it, not rendered. An editor shows this text.
   """
   rawDescription: String!
@@ -279,7 +284,9 @@ input AddSkillInput {
   layer: SkillLayerName
 }
 
-"""The fields of updateSkill. A field that you omit does not change."""
+"""
+The fields of updateSkill. A field that you omit does not change. A skill that is only in a read-only layer takes only enabled, addTags and removeTags, with no layer.
+"""
 input UpdateSkillInput {
   """The id of the skill to change."""
   id: ID!
@@ -309,6 +316,16 @@ input UpdateSkillInput {
   The layer to write, which must hold the skill. Omit it for the writable layer of the highest precedence that holds the skill.
   """
   layer: SkillLayerName
+
+  """
+  The tags to add. A tag that the skill has in another spelling does not come again. Omit it for no change.
+  """
+  addTags: [String!]
+
+  """
+  The tags to remove, also in another spelling. A tag in addTags and in removeTags gives INVALID_SKILL. Omit it for no change.
+  """
+  removeTags: [String!]
 }
 
 """The fields of removeSkill."""
@@ -490,7 +507,7 @@ type Mutation {
   ): Skill
 
   """
-  Writes a new description, body or enabled key into the SKILL.md of a skill, or the full text of one file. Gives the skill that wins for the id, or NOT_FOUND, SKILL_READ_ONLY or INVALID_SKILL. An external client gets EXTERNAL_CLIENT_READ_ONLY.
+  Writes a new description, body, enabled key or tags into the SKILL.md of a skill, or the full text of one file. The enabled key and the tags of a read-only skill go to the facts file of the user layer. Gives the skill that wins for the id, or NOT_FOUND, SKILL_READ_ONLY or INVALID_SKILL. An external client gets EXTERNAL_CLIENT_READ_ONLY.
   """
   updateSkill(
     """The skill and its changes."""

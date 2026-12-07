@@ -88,6 +88,10 @@ struct SkillsGraphSkill: Sendable {
     /// Whether the skill is on.
     let enabled: Bool
 
+    /// The effective tags of the skill: the tags of its `SKILL.md` and the
+    /// tags of the facts file of the user layer, each tag one time.
+    let tags: [String]
+
     /// The description as the `SKILL.md` gives it, not rendered.
     let rawDescription: String
 
@@ -115,6 +119,7 @@ struct SkillsGraphSkill: Sendable {
         marketplace = record.marketplace
         marketplaceId = record.marketplaceID.map { ToolkitID($0) }
         enabled = record.isEnabled
+        tags = record.tags
         rawDescription = content.frontmatter.description ?? ""
         body = content.body
         path = content.path
@@ -358,6 +363,10 @@ struct SkillsGraphAPI: API {
                         .description("The id of the marketplace that gives the skill, or null for a local skill.")
                     Field("enabled", at: \.enabled)
                         .description("False when the enabled key of the skill turns it off. The model does not see it then.")
+                    Field("tags", at: \.tags)
+                        .description(
+                            "The tags of the skill: the tags of its SKILL.md and the tags of the facts file of the "
+                                + "user layer, each tag one time. The filter #tag finds them.")
                     Field("rawDescription", at: \.rawDescription)
                         .description("The description as the SKILL.md gives it, not rendered. An editor shows this text.")
                     Field("body", at: \.body).description("The Markdown body of the SKILL.md, not rendered.")
@@ -457,8 +466,18 @@ struct SkillsGraphAPI: API {
                         .description(
                             "The layer to write, which must hold the skill. "
                                 + "Omit it for the writable layer of the highest precedence that holds the skill.")
+                    InputField("addTags", at: \.addTags)
+                        .description(
+                            "The tags to add. A tag that the skill has in another spelling does not come again. "
+                                + "Omit it for no change.")
+                    InputField("removeTags", at: \.removeTags)
+                        .description(
+                            "The tags to remove, also in another spelling. A tag in addTags and in removeTags "
+                                + "gives INVALID_SKILL. Omit it for no change.")
                 }
-                .description("The fields of updateSkill. A field that you omit does not change.")
+                .description(
+                    "The fields of updateSkill. A field that you omit does not change. A skill that is only in a "
+                        + "read-only layer takes only enabled, addTags and removeTags, with no layer.")
                 Input(RemoveSkillInput.self) {
                     InputField("id", at: \.id).description("The id of the skill to delete.")
                     InputField("layer", at: \.layer)
@@ -539,7 +558,8 @@ struct SkillsGraphAPI: API {
                     Argument("input", at: \.input).description("The skill and its changes.")
                 }
                 .description(
-                    "Writes a new description, body or enabled key into the SKILL.md of a skill, or the full text of one file. "
+                    "Writes a new description, body, enabled key or tags into the SKILL.md of a skill, or the full text of one file. "
+                        + "The enabled key and the tags of a read-only skill go to the facts file of the user layer. "
                         + "Gives the skill that wins for the id, or NOT_FOUND, SKILL_READ_ONLY or INVALID_SKILL. "
                         + "An external client gets EXTERNAL_CLIENT_READ_ONLY.")
                 Field("removeSkill", at: SkillsGraphResolver.removeSkill) {

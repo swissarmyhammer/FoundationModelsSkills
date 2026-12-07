@@ -75,13 +75,13 @@ struct SkillsGraphTests {
         #expect(problems.isEmpty)
     }
 
-    /// The endpoint is `skills`, version `3`, of the session folder scope.
+    /// The endpoint is `skills`, version `4`, of the session folder scope.
     @Test func theEndpointHasItsNameVersionAndScope() throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
 
         #expect(fixture.graph.name == "skills")
-        #expect(fixture.graph.version == "3")
+        #expect(fixture.graph.version == "4")
         #expect(fixture.graph.scope == .sessionFolder)
     }
 
