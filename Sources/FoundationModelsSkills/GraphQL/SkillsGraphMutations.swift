@@ -63,6 +63,13 @@ struct UpdateSkillInput: Codable, Sendable {
     /// The layer to write, or `nil` for the writable layer of the highest
     /// precedence that holds the skill.
     let layer: SkillsGraphLayerName?
+
+    /// The tags to add, or `nil` for no change.
+    let addTags: [String]?
+
+    /// The tags to remove, or `nil` for no change. A tag of the skill that is
+    /// the same tag by `TagKey`, in another spelling, goes too.
+    let removeTags: [String]?
 }
 
 /// The `input` object of `removeSkill`.
@@ -143,7 +150,8 @@ enum SkillsGraphError: CodedError, Equatable {
             "The skill \"\(id)\" is already in the \(SkillsGraphLayerName(layer.source).rawValue) layer. "
                 + "Use updateSkill to change it, or give another id."
         case .skillReadOnly(let id):
-            "The skill \"\(id)\" is only in a read-only layer. To change it, use addSkill with the id \"\(id)\" "
+            "The skill \"\(id)\" is only in a read-only layer. Only enabled, addTags and removeTags change it, in "
+                + "the facts file of the user layer. To change more, use addSkill with the id \"\(id)\" "
                 + "and the layer USER or PROJECT: that copy overrides it."
         case .readOnlyLayer(let layer):
             "The layer \(layer.rawValue) is read-only. Give the layer USER or PROJECT."
@@ -188,10 +196,16 @@ extension SkillsGraphResolver {
     }
 
     /// Resolves `Mutation.updateSkill`: writes a new description, a new
-    /// body, a new `enabled` value, or more than one of them, into the
-    /// `SKILL.md` of a skill, in one write. With `content`, it writes the full
-    /// text of the `SKILL.md` or of the file of `path`. An input with no field to
-    /// change writes nothing and gives the skill as it is.
+    /// body, a new `enabled` value, new tags, or more than one of them, into
+    /// the `SKILL.md` of a skill, in one write. With `content`, it writes the
+    /// full text of the `SKILL.md` or of the file of `path`. An input with no
+    /// field to change writes nothing and gives the skill as it is.
+    ///
+    /// A read-only skill, which only a `defaults` or a `marketplace` layer
+    /// holds, takes only `enabled`, `addTags` and `removeTags` with no
+    /// `layer`: they go to the facts file of the user layer
+    /// (`SkillWriter.factsEdit(name:fields:)`), as for `enable skill`, `tag
+    /// skill` and `untag skill` of the tool.
     ///
     /// - Parameter arguments: The skill and the changes.
     /// - Returns: The skill that the registry gives for the id after the
@@ -199,22 +213,28 @@ extension SkillsGraphResolver {
     /// - Throws: `EXTERNAL_CLIENT_READ_ONLY` for an external client,
     ///   `NOT_FOUND` when no layer, or not the given layer, holds
     ///   the id, ``SkillsGraphError/skillReadOnly(id:)`` when only read-only
-    ///   layers hold it, ``SkillsGraphError/invalidSkill(message:)`` when the
-    ///   writer refuses the new file, or an error of the file system.
+    ///   layers hold it and the input changes more than the facts,
+    ///   ``SkillsGraphError/invalidSkill(message:)`` when the writer refuses
+    ///   the new file or the tags, or an error of the file system.
     func updateSkill(
         context: SkillsGraphContext, arguments: SkillsGraphInputArguments<UpdateSkillInput>
     ) async throws -> SkillsGraphSkill? {
         try context.refuseExternalClient()
         let input = arguments.input
         let id = input.id.text
-        let layer = try writableLayer(holding: id, requested: input.layer)
+        let writer = SkillWriter(registry: registry)
         let fields = SkillWriteFields(
             description: input.description, body: input.body, enabled: input.enabled, content: input.content,
-            path: input.path)
+            path: input.path, addTags: input.addTags, removeTags: input.removeTags)
+        if input.layer == nil, let outcome = try writer.factsEdit(name: id, fields: fields) {
+            try Self.check(outcome)
+            return skill(id: id)
+        }
+        let layer = try writableLayer(holding: id, requested: input.layer)
         guard !fields.isEmpty else {
             return skill(id: id)
         }
-        try Self.check(try SkillWriter(registry: registry).edit(name: id, fields: fields, layer: layer))
+        try Self.check(try writer.edit(name: id, fields: fields, layer: layer))
         return skill(id: id)
     }
 

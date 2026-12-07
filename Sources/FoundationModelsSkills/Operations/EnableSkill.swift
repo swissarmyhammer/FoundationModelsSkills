@@ -3,11 +3,12 @@ import Operations
 
 /// Turns a skill on.
 ///
-/// The operation writes `enabled: true` into the `SKILL.md`, in the writable
-/// layer of the highest precedence that holds the skill, through
-/// `SkillWriter`. The writer then reloads the registry. A refused write
-/// changes no file and gives a corrective message. No gate stands in front of
-/// the write.
+/// The operation writes `enabled: true` through `SkillWriter`: into the
+/// `SKILL.md`, in the writable layer of the highest precedence that holds the
+/// skill, or, for a read-only skill (only in a `defaults` or a `marketplace`
+/// layer), into the facts file of the user layer. The writer then reloads the
+/// registry. A refused write changes no file and gives a corrective message.
+/// No gate stands in front of the write.
 public struct EnableSkill: OperationDefinition {
     /// The shared context this operation dispatches against.
     public typealias Context = SkillsToolContext
@@ -27,7 +28,7 @@ public struct EnableSkill: OperationDefinition {
         self.id = id
     }
 
-    /// What the operation does, for the deny rules: `[.change]`. It writes the `enabled` key of a skill.
+    /// What the operation does, for the deny rules: `[.change]`. It writes the `enabled` value of a skill.
     public static let facts: [Fact] = [.change]
 
     /// The action this operation performs: `"enable"`.
@@ -38,7 +39,9 @@ public struct EnableSkill: OperationDefinition {
 
     /// A human- and model-facing summary of what this operation does.
     public static let operationDescription =
-        "Turn a skill on in its `SKILL.md`, thus each session that has the skill can load it."
+        "Turn a skill on, thus each session that has the skill can load it. "
+        + "A skill of the user or the project layer keeps the value in its `SKILL.md`, "
+        + "and a read-only skill keeps it in the facts file of the user layer."
 
     /// This operation's parameter: `id` (required).
     public static let parameterMetadata: [ParamMeta] = [
@@ -69,7 +72,7 @@ public struct EnableSkill: OperationDefinition {
     ///
     /// - Parameter context: The shared context that gives the registry.
     /// - Returns: `.success(_:)` with the sentence; `.corrective(_:)` when no
-    ///   writable layer holds the skill, or when the file cannot change.
+    ///   layer holds the skill, or when the file cannot change.
     /// - Throws: Whatever the YAML emitter or the file system throws.
     public func execute(in context: SkillsToolContext) async throws -> SkillWriteAnswer {
         try SkillEnablementSupport.write(true, id: id, context: context, sentence: Self.sentence)

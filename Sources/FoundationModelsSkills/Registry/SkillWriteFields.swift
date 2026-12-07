@@ -1,9 +1,13 @@
+import FoundationModelsExtras
+
 /// The fields of one write of a skill, as `add skill` and `edit skill` of the
 /// `skills` tool and `addSkill` and `updateSkill` of the endpoint take them
 /// (D251).
 ///
 /// A call gives the full text of one file (`content`), or the separate
-/// fields, and not the two.
+/// fields, and not the two. `addTags` and `removeTags` come only from
+/// `updateSkill` of the endpoint; the tool changes the tags with `tag skill`
+/// and `untag skill`.
 struct SkillWriteFields: Sendable, Equatable {
     /// The description, or `nil` when the call does not give it.
     var description: String?
@@ -21,6 +25,12 @@ struct SkillWriteFields: Sendable, Equatable {
     /// folder; `nil` is `SKILL.md`.
     var path: String?
 
+    /// The tags to add, or `nil` when the call does not give them.
+    var addTags: [String]?
+
+    /// The tags to remove, or `nil` when the call does not give them.
+    var removeTags: [String]?
+
     /// Whether the call gives no field at all.
     var isEmpty: Bool {
         self == SkillWriteFields()
@@ -28,14 +38,35 @@ struct SkillWriteFields: Sendable, Equatable {
 
     /// Whether the call gives a field that is one part of the `SKILL.md`.
     fileprivate var hasSeparateField: Bool {
-        description != nil || body != nil || enabled != nil
+        description != nil || body != nil || enabled != nil || hasTagField
+    }
+
+    /// Whether the call gives `addTags` or `removeTags`.
+    private var hasTagField: Bool {
+        addTags != nil || removeTags != nil
+    }
+
+    /// Whether the call changes only the facts that the facts file of the
+    /// user layer can keep for a read-only skill: `enabled` and the tags.
+    var changesOnlyFacts: Bool {
+        (enabled != nil || hasTagField) && description == nil && body == nil && content == nil && path == nil
+    }
+
+    /// The checked change of the tags of the call.
+    ///
+    /// - Returns: The change, or `nil` when the call gives no tag field.
+    /// - Throws: `TagEditError` when `CatalogTags.edit(add:remove:)` refuses
+    ///   the change.
+    func tagEdit() throws(TagEditError) -> SkillTagEdit? {
+        guard hasTagField else { return nil }
+        return try SkillTagEdit(add: addTags ?? [], remove: removeTags ?? [])
     }
 
     /// The corrective of a combination that is not permitted, or `nil`.
     fileprivate var conflictMessage: String? {
         if content != nil, hasSeparateField {
             return "`content` is the full text of the file. Give `content`, or give the separate fields "
-                + "(`description`, `body`, `enabled`), and not the two."
+                + "(`description`, `body`, `enabled`, the tags), and not the two."
         }
         if path != nil, content == nil {
             return "`path` names the file that `content` goes to. Give `content`, or leave `path` out."
@@ -96,7 +127,14 @@ extension SkillWriter {
                 "The call changes nothing. Give `description` or `body`, or give `content`: the full new text of "
                     + "the file.")
         }
+        let tagEdit: SkillTagEdit?
+        do throws(TagEditError) {
+            tagEdit = try fields.tagEdit()
+        } catch {
+            return .corrective(SkillTagEdit.refusalMessage(error))
+        }
         return try update(
-            name: name, description: fields.description, body: fields.body, enabled: fields.enabled, layer: layer)
+            name: name, description: fields.description, body: fields.body, enabled: fields.enabled,
+            tagEdit: tagEdit, layer: layer)
     }
 }

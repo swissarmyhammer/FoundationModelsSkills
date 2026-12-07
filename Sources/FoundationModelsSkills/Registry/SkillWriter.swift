@@ -86,7 +86,9 @@ public typealias SkillWriteOutcome = CorrectiveOutcome<SkillWriteResult>
 /// The `.defaults` and `.marketplace` layers are read-only. A write never
 /// changes them. To change a skill that only a read-only layer holds, the
 /// model adds a skill of the same name in a writable layer, which overrides
-/// it.
+/// it. The tags and the `enabled` value of such a skill are the exception:
+/// they go to the facts file of the user layer (`SkillFactsFile`), thus a
+/// person can tag, enable and disable a marketplace skill.
 ///
 /// Each refusal is a corrective message, and the refused write changes no
 /// file:
@@ -243,20 +245,46 @@ public struct SkillWriter: Sendable {
     public func update(
         name: String, description: String?, body: String?, enabled: Bool?, layer: SkillWriteLayer = .default
     ) throws -> SkillWriteOutcome {
+        try update(name: name, description: description, body: body, enabled: enabled, tagEdit: nil, layer: layer)
+    }
+
+    /// Writes a new description, a new body, a new `enabled` value, new
+    /// tags, or more than one of them, into the `SKILL.md` of the skill
+    /// `name` in `layer`.
+    ///
+    /// The tags are the top-level `tags` key of the file (rule of storage
+    /// for a writable skill). All the changes are one write and one reload.
+    /// A write of only `enabled`, only tags, or the two does not check the
+    /// other parts of the file, the same as for
+    /// ``update(name:description:body:enabled:layer:)``.
+    ///
+    /// - Parameters:
+    ///   - name: The name of the skill.
+    ///   - description: The new description, or `nil` for no change.
+    ///   - body: The new body, or `nil` for no change.
+    ///   - enabled: Whether the skill is on, or `nil` for no change.
+    ///   - tagEdit: The tags to add and to remove, or `nil` for no change.
+    ///   - layer: The layer to write.
+    /// - Returns: The file that the write changed, or a corrective message.
+    /// - Throws: Whatever the YAML emitter or the file system throws.
+    func update(
+        name: String, description: String?, body: String?, enabled: Bool?, tagEdit: SkillTagEdit?,
+        layer: SkillWriteLayer
+    ) throws -> SkillWriteOutcome {
         try write(name: name, layer: layer) { target in
             let relativePath = "\(name)/\(Self.skillFileName)"
             guard target.holdsFolder, let current = DotfolderStack(layers: [target.layer]).content(relativePath) else {
                 return .corrective(missingFolderMessage(target, for: .edit))
             }
+            let changesContent = description != nil || body != nil
             let text: String
             do throws(FrontmatterEditError) {
-                text = try SkillFileText.changed(current, description: description, body: body, enabled: enabled)
+                text = try SkillFileText.changed(
+                    current, description: description, body: body, enabled: enabled, tagEdit: tagEdit)
             } catch {
-                return .corrective(
-                    Self.lineEditMessage(error, name: name, changesContent: description != nil || body != nil))
+                return .corrective(Self.lineEditMessage(error, name: name, changesContent: changesContent))
             }
             let fileURL = target.folder.appendingPathComponent(Self.skillFileName)
-            let changesContent = description != nil || body != nil
             if changesContent, let message = invalidSkillFileMessage(text, at: fileURL, of: target) {
                 return .corrective(message)
             }
@@ -270,8 +298,9 @@ public struct SkillWriter: Sendable {
     ///
     /// An edit of the description or the body comes from `edit skill`, which
     /// takes `content`. A change of `enabled` alone comes from `enable skill`
-    /// or `disable skill`, which take only an id, thus their advice names
-    /// `edit skill`.
+    /// or `disable skill`, and a change of the tags alone comes from `tag
+    /// skill` or `untag skill`. These take no `content`, thus their advice
+    /// names `edit skill`.
     ///
     /// - Parameters:
     ///   - error: Why the line edit refused.

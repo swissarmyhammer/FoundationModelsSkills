@@ -1,7 +1,8 @@
 import Operations
 
 /// The outcome of a write operation of the `skills` tool (`add skill`,
-/// `edit skill`, `remove skill`, `enable skill`, `disable skill`): one plain-text sentence that names the
+/// `edit skill`, `remove skill`, `enable skill`, `disable skill`, `tag skill`,
+/// `untag skill`): one plain-text sentence that names the
 /// skill, the layer and the path, or a corrective message.
 ///
 /// Both cases encode as one JSON string, and `SkillsCatalogTool` gives the
@@ -155,11 +156,22 @@ internal enum SkillWriteSupport {
         } else {
             layer = absentLayer.layer(with: writer)
         }
-        switch try write(writer, layer) {
+        return answer(sentence: sentence, outcome: try write(writer, layer))
+    }
+
+    /// The answer of the tool for the outcome of a write.
+    ///
+    /// - Parameters:
+    ///   - sentence: The sentence of a successful write.
+    ///   - outcome: The outcome of the writer.
+    /// - Returns: `.success(_:)` with the sentence, or `.corrective(_:)` with
+    ///   the corrective of the writer.
+    internal static func answer(sentence: Sentence, outcome: SkillWriteOutcome) -> SkillWriteAnswer {
+        switch outcome {
         case .success(let result):
-            return .success(sentence.text(for: result))
+            .success(sentence.text(for: result))
         case .corrective(let message):
-            return .corrective(message)
+            .corrective(message)
         }
     }
 

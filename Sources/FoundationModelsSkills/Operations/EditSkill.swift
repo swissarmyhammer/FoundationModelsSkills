@@ -169,19 +169,25 @@ public struct EditSkill: OperationDefinition {
 
     /// Writes the file, or returns a corrective message.
     ///
+    /// A call with only `enabled` and no `layer` for a read-only skill does
+    /// what `enable skill` and `disable skill` do: it writes the facts file of
+    /// the user layer (`SkillWriter.factsEdit(name:fields:)`).
+    ///
     /// - Parameter context: The shared context that gives the registry.
     /// - Returns: `.success(_:)` with the sentence; `.corrective(_:)` for a
     ///   bad layer, or with the corrective of `SkillWriter`.
     /// - Throws: Whatever the file system throws when it writes the file.
     public func execute(in context: SkillsToolContext) async throws -> SkillWriteAnswer {
-        try SkillWriteSupport.answer(
+        let fields = SkillWriteFields(
+            description: description, body: body, enabled: enabled, content: content, path: path)
+        let namesLayer = layer != nil
+        return try SkillWriteSupport.answer(
             layerName: layer, absentLayer: .holder(id: id), context: context, sentence: Self.sentence
         ) { writer, layer in
-            try writer.edit(
-                name: id,
-                fields: SkillWriteFields(
-                    description: description, body: body, enabled: enabled, content: content, path: path),
-                layer: layer)
+            if !namesLayer, let outcome = try writer.factsEdit(name: id, fields: fields) {
+                return outcome
+            }
+            return try writer.edit(name: id, fields: fields, layer: layer)
         }
     }
 }
