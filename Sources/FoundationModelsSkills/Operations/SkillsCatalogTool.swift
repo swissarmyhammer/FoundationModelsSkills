@@ -28,7 +28,7 @@ import Operations
 ///
 /// The answers of `search skills`, `list skills`, `use skill`, `show skill`,
 /// `add skill`, `edit skill`, `remove skill`, `enable skill`, `disable skill`,
-/// and `list diagnostics` are plain text: the lines of the skills with the
+/// `tag skill`, `untag skill` and `list diagnostics` are plain text: the lines of the skills with the
 /// load instruction, the rendered body of the skill, the fields of a skill,
 /// the sentence of a write, the lines of the diagnostics, or a corrective
 /// sentence. The runtime encodes each one as a

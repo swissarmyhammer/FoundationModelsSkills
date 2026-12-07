@@ -3,8 +3,9 @@ import FoundationModelsExtras
 import Operations
 
 /// Builds the fused `skills` tool: `SearchSkill`, `ListSkill`, `UseSkill`,
-/// `ShowSkill`, the three resource operations, the five write operations
-/// (`AddSkill`, `EditSkill`, `RemoveSkill`, `EnableSkill`, `DisableSkill`),
+/// `ShowSkill`, the three resource operations, the seven write operations
+/// (`AddSkill`, `EditSkill`, `RemoveSkill`, `EnableSkill`, `DisableSkill`,
+/// `TagSkill`, `UntagSkill`),
 /// and `ListDiagnostics`, presented to a model (or the CLI) as one
 /// `SkillsCatalogTool` over one `OperationTool`.
 ///
@@ -24,7 +25,8 @@ public enum SkillsTool {
     /// The operations dispatch through `AnyOperation` against the shared
     /// `context`, in the order `search` / `list` / `use` / `show` / `list resource` /
     /// `read resource` / `run script` / `add skill` / `edit skill` / `remove
-    /// skill` / `enable skill` / `disable skill` / `list diagnostics` -- the
+    /// skill` / `enable skill` / `disable skill` / `tag skill` / `untag skill` /
+    /// `list diagnostics` -- the
     /// order the fused schema's `op` enum and any
     /// unknown-operation corrective list them in.
     ///
@@ -118,6 +120,8 @@ public enum SkillsTool {
             AnyOperation(RemoveSkill.self),
             AnyOperation(EnableSkill.self),
             AnyOperation(DisableSkill.self),
+            AnyOperation(TagSkill.self),
+            AnyOperation(UntagSkill.self),
             AnyOperation(ListDiagnostics.self),
         ]
     }

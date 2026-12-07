@@ -9,7 +9,7 @@ import Operations
 /// The `Operations` runtime encodes the output of each operation as JSON.
 /// The output of `search skills`, `list skills`, `use skill`, `show skill`,
 /// `add skill`, `edit skill`, `remove skill`, `enable skill`, `disable skill`,
-/// and `list diagnostics` is one string: the lines of the skills with the
+/// `tag skill`, `untag skill` and `list diagnostics` is one string: the lines of the skills with the
 /// load instruction, the rendered body, the fields of a skill, the sentence
 /// of a write, the lines of the diagnostics, or a corrective sentence. Thus
 /// its JSON is a quoted string with
@@ -46,6 +46,8 @@ internal struct PlainTextOperations: Sendable {
         RemoveSkill.opString,
         EnableSkill.opString,
         DisableSkill.opString,
+        TagSkill.opString,
+        UntagSkill.opString,
         ListDiagnostics.opString,
     ]
 

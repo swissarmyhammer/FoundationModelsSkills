@@ -9,7 +9,10 @@ extension NounAliasTable {
     /// catalog table of Extras gives each name of the catalog contract, for
     /// example `name` for `id`, `create` for `add`, `showSkill` for `skill`,
     /// and `find` for `search`. This table adds only the verbs that are special
-    /// to a skill: `discover` for `search`, and `call` and `invoke` for `use`.
+    /// to a skill: `discover` for `search`, and `call` and `invoke` for `use`,
+    /// and the verbs of the tags: `label` for `tag` and `unlabel` for `untag`.
+    /// A verb that the catalog table of Extras already gives does not come
+    /// again.
     ///
     /// `run` is not an alias of `use`: it is the verb of `run script`.
     /// The aliases that ``skill`` gives a parameter of a skill operation,
@@ -31,6 +34,9 @@ extension NounAliasTable {
         var table = makeCatalog(singular: skillOperationNoun, plural: SkillsTool.toolName)
         table.verbs[SearchSkill.verb, default: []].append(discoverVerb)
         table.verbs[UseSkill.verb] = useVerbAliases
+        for (verb, alias) in tagVerbAliases where !table.verbs[verb, default: []].contains(alias) {
+            table.verbs[verb, default: []].append(alias)
+        }
         // `listResources` gives a page, thus its arguments `first` and
         // `after` take the names of the tool, `limit` and `cursor`, as the
         // list and the search of a skill do.
@@ -58,4 +64,9 @@ extension NounAliasTable {
     /// The verb alias of `search skills` in the tool, and the start of the
     /// alias of `searchSkills` in the endpoint.
     private static let discoverVerb = "discover"
+
+    /// The verb alias of `tag skill` and of `untag skill` in the tool, by the
+    /// verb of the operation. The two operations have no root field of their
+    /// own: `addTags` and `removeTags` of `updateSkill` do their work.
+    private static let tagVerbAliases = [(TagSkill.verb, "label"), (UntagSkill.verb, "unlabel")]
 }
