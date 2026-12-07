@@ -84,8 +84,10 @@ description of each operation with no mark names its worst effect.
 | `add skill` | `id` (req), `description?`, `body?`, `content?` (the full `SKILL.md`), `enabled?` (default true), `layer?` | Needs `description` or `content`. Makes the folder `<id>/` and its `SKILL.md` in one writable layer. The layer must not hold the folder yet. The `SKILL.md` must load with no warning and no skip, and the syntax of its templates must be correct. The answer is one plain-text sentence that names the skill, the layer and the path of the file. After the write, `use skill` of the new id gives its body in the same session. See [Write a skill](#write-a-skill). |
 | `edit skill` | `id` (req), `path?` (default `SKILL.md`), `description?`, `body?`, `content?`, `enabled?`, `layer?` | Changes the description, the body or `enabled`, and keeps the other keys of the frontmatter. `enabled` does what `enable skill` and `disable skill` do. With `content`, writes the full text of one file of the skill folder of one writable layer. The layer must hold the folder. `path` uses the path rules of `read resource`, but it must be relative. A write of `SKILL.md` must load with no warning and no skip, and the syntax of its templates must be correct. The answer is one plain-text sentence that names the skill, the layer and the path of the file. |
 | `remove skill` | `id` (req), `layer?` | Deletes the folder of the skill, with all its files, from one writable layer. A copy in another layer stays. The answer is one plain-text sentence that names the skill, the layer and the path of the folder. |
-| `enable skill` | `id` (req) | Turns a skill on: writes `enabled: true` into its `SKILL.md`, in the writable layer of the highest precedence that holds the skill. The answer is one plain-text sentence that names the skill, the layer and the path of the file. |
+| `enable skill` | `id` (req) | Turns a skill on: writes `enabled: true` into its `SKILL.md`, in the writable layer of the highest precedence that holds the skill. A read-only skill (only in a `defaults` or a `marketplace` layer) gets the value in the facts file of the user layer instead. See [Tags and the facts file](#tags-and-the-facts-file). The answer is one plain-text sentence that names the skill, the layer and the path of the file. |
 | `disable skill` | `id` (req) | Turns a skill off: writes `enabled: false`, with the same rules as `enable skill`. The files stay, and no model surface shows the skill. |
+| `tag skill` | `id` (req), `tags` (req) | Adds tags to a skill, with the same rule of storage as `enable skill`: the top-level `tags` key of the `SKILL.md` of a writable skill, or the facts file for a read-only skill. A tag that the skill has in another spelling does not come again. The answer is one plain-text sentence that names the skill, the layer and the path of the file. |
+| `untag skill` | `id` (req), `tags` (req) | Removes tags from a skill, with the same rules as `tag skill`. A tag of the skill goes also when the call gives it in another spelling. |
 | `list diagnostics` | `limit?`, `cursor?` | Lists one page of the findings of the load of the skills, one line each: the severity, the code, the id of the skill, the path of its `SKILL.md`, and the message. A skill that does not load is in the list too. See [The diagnostics](#the-diagnostics). |
 
 ### The other names of an operation
@@ -107,6 +109,7 @@ come from the catalog contract of `FoundationModelsExtras`.
 | `edit skill`, `updateSkill` | `update`, `change` | `editSkill` |
 | `remove skill`, `removeSkill` | `delete`, `rm`, `del` | `deleteSkill` |
 | `enable skill`, `disable skill`; `enabled` in `updateSkill` | — | — |
+| `tag skill`, `untag skill`; `addTags` and `removeTags` in `updateSkill` | `label`, `unlabel` | — |
 | `list diagnostics`, `diagnostics` | `all` | `listDiagnostics` |
 | `changes(after:)` | — | `skillChanges`, `skillsChanges`; `since` for `after` |
 
@@ -136,8 +139,9 @@ script can do anything. Thus each one declares each fact of
 `EXTERNAL_CLIENT_READ_ONLY`. The schema has `runScript` only in the open mode.
 The field marks of the endpoint name the operation of each root field, with its
 facts; a host calls `GraphQLGate.check` before it runs a call. The schema is
-version 3: the lists are pages, and the four fields of the files and the work
-are new.
+version 4. Version 3: the lists are pages, and the four fields of the files
+and the work are new. Version 4: `Skill.tags`, and `addTags` and `removeTags`
+of `updateSkill`, are new.
 
 ### The search
 
@@ -154,8 +158,9 @@ A skill gives this metadata to the search:
 
 - Each key of the frontmatter, as it is. A key in the `metadata` map has the
   name `metadata.<key>`.
-- `name` (the id), `description`, and `tags`. The tags are the top-level `tags`
-  and the `tags` of the `metadata` map together.
+- `name` (the id), `description`, and `tags`. The tags are the effective tags:
+  the top-level `tags` and the `tags` of the `metadata` map together, and the
+  tags of the facts file. Thus `#tag` finds a tag that `tag skill` gave.
 - `created` and `updated`. When the frontmatter does not have them, they are
   the dates of the `SKILL.md` file.
 - `layer` and `enabled`, and a reference to the marketplace of the skill.
@@ -210,7 +215,7 @@ the same way.
 |---|---|
 | `NOT_FOUND` | `updateSkill` or `removeSkill` of an id that no layer, or not the given layer, holds. `listResources` or `readResource` of an id that no skill has, or `readResource` of a path that no layer of the skill holds. |
 | `SKILL_EXISTS` | `addSkill` of an id that the layer already holds. |
-| `SKILL_READ_ONLY` | A write to a read-only layer, or a change of a skill that only read-only layers hold. |
+| `SKILL_READ_ONLY` | A write to a read-only layer, or a change of a skill that only read-only layers hold, other than `enabled`, `addTags` and `removeTags`. |
 | `INVALID_SKILL` | The fields or the new file are not valid, or `readResource` or `runScript` has a path outside the skill (or outside `scripts/`), or a file that cannot be read or run. The message tells why. |
 | `SCRIPT_REFUSED` | A gate of `run script` refused `runScript`: the tool mode or the grant of the skill. The message tells which. |
 | `INVALID_PAGE_SIZE` | `skills`, `searchSkills` or `listResources` with a `first` below 1. |
@@ -260,8 +265,8 @@ from that one file, and never from the layer that gives the script.
 
 ## Write a skill
 
-`add skill`, `edit skill`, `remove skill`, `enable skill` and `disable skill`
-write through `SkillWriter`. The first three have the optional string parameter
+`add skill`, `edit skill`, `remove skill`, `enable skill`, `disable skill`,
+`tag skill` and `untag skill` write through `SkillWriter`. The first three have the optional string parameter
 `layer`, with the values `user` and `project`. The guide text of `layer` is:
 
 ```text
@@ -284,12 +289,13 @@ Optional. Where to write: user (the user folder, for all projects) or project (t
   of that source gives a corrective that names the writable layers it has.
 - The `defaults` and `marketplace` layers are read-only. To change a skill
   that only a read-only layer holds, use `add skill` with the same id in a
-  writable layer. The new copy overrides it.
+  writable layer. The new copy overrides it. The tags and `enabled` of such a
+  skill are the exception: they go to the facts file of the user layer. See
+  [Tags and the facts file](#tags-and-the-facts-file).
 - `enable skill`, `disable skill` and `enabled` of `updateSkill` replace also an
   `enabled` value that is not a bool. A write of only `enabled` does not check
   the other parts of the file, thus a skill that loads with a warning can be
-  turned off and on again. A skill that only a read-only layer holds gives a
-  corrective in the tool and `SKILL_READ_ONLY` in the endpoint.
+  turned off and on again.
 - Each refused write changes no file and gives a corrective sentence.
 - After each write, the registry reloads one time. Thus one write gives one
   catalog-change notice when the listed catalog changes, and one change event
@@ -306,8 +312,8 @@ Optional. Where to write: user (the user folder, for all projects) or project (t
   `edit skill` with no field gives a corrective.
 - `add skill` and `addSkill` take `enabled` too. With `false`, the new skill is
   off. With no `enabled`, the file has no such key and the skill is on.
-- `updateSkill` takes also `enabled`, and all its changes are one write.
-  `updateSkill` keeps each other key of the frontmatter.
+- `updateSkill` takes also `enabled`, `addTags` and `removeTags`, and all its
+  changes are one write. `updateSkill` keeps each other key of the frontmatter.
 - The endpoint has one layer enum, `SkillLayerName`: `MARKETPLACE`,
   `DEFAULTS`, `USER` and `PROJECT`. `Skill.layer { name root }` gives the layer
   of a skill. A mutation that names `MARKETPLACE` or `DEFAULTS` gives
@@ -316,6 +322,40 @@ Optional. Where to write: user (the user folder, for all projects) or project (t
   with `EXTERNAL_CLIENT_READ_ONLY`. A device of the user and the agent can make a change.
 - No gate stands in front of a write. The host shows each write on the tool
   call card of the session.
+
+## Tags and the facts file
+
+`tag skill` and `untag skill` of the tool, and `addTags` and `removeTags` of
+`updateSkill`, change the tags of a skill. `Skill.tags` gives the effective
+tags. The tags design of `FoundationModelsExtras` gives the rules:
+
+- Two tags are the same tag by `TagKey`: letter case does not count, and a
+  space, a hyphen and an underscore are the same separator. Thus `Bug Fix`,
+  `bug-fix` and `BUG_FIX` are one tag.
+- The effective tags are the tags of the `SKILL.md` (the top-level `tags` and
+  the `tags` of the `metadata` map), and then the tags of the facts file, each
+  tag one time with its first spelling (`CatalogTags.effective(fileTags:facts:)`).
+  `#tag` and `tags:` in a search or a filter read the effective tags.
+- A writable skill (in the `user` or the `project` layer) keeps its tags in
+  the top-level `tags` key of its own `SKILL.md`. The write changes only the
+  lines of that key, and each other byte of the file stays. A write that
+  gives the same tags writes no line. The `tags` of the `metadata` map do not
+  change.
+- A read-only skill (only in a `defaults` or a `marketplace` layer) keeps its
+  tags and its `enabled` value in the facts file
+  `<user layer root>/skills.facts.yaml`. Each top-level key of the file is the
+  id of a skill, as `list skills` gives it, with `tags` and `enabled` under
+  it. `CatalogItemFacts` of Extras edits the file by lines, and makes it when
+  it is absent. The `enabled` value of the file replaces the `enabled` key of
+  the `SKILL.md` of a read-only skill; it has no effect on a writable skill.
+- A registry with no user layer has no facts file: a change of the tags or of
+  `enabled` of a read-only skill gives a corrective.
+- A tag in the two lists (also in another spelling) is refused: the tool gives
+  a corrective, and the endpoint gives `INVALID_SKILL`. No file changes.
+- `updateSkill` of a read-only skill with no `layer` takes `enabled`,
+  `addTags` and `removeTags`. With any other field it gives `SKILL_READ_ONLY`.
+- `tag skill` and `untag skill` have no root field of their own: `addTags`
+  and `removeTags` of `updateSkill` do their work.
 
 ## The diagnostics
 
@@ -524,6 +564,7 @@ sync a marketplace: the `marketplaces` tool does that work. See
 resolve to `use`. `get` resolves to `show`. The `run` verb belongs to `run script`, thus `run skill`
 does not resolve to `use skill`. `create` and `new` resolve to `add`.
 `update` resolves to `edit`. `delete`, `rm`, and `del` resolve to `remove`.
+`label` resolves to `tag`, and `unlabel` resolves to `untag`.
 
 The noun `file` resolves to `resource`, thus `read file` is `read resource`.
 An `op` of one word that names the verb or the noun of exactly one operation
@@ -560,6 +601,8 @@ operations that fit the keys and each valid operation.
   `edit skill`. It runs, and it writes the file.
 - `{"id": "kanban", "arguments": []}` fits only `use skill`, and loads the
   skill with no arguments.
+- `{"id": "kanban", "tags": ["review"]}` fits `tag skill` and `untag skill`.
+  No one of them runs: the answer asks for the operation.
 - `{"arguments": {"op": "use skill", "id": "kanban"}}` is the same call as
   `{"op": "use skill", "id": "kanban"}`.
 

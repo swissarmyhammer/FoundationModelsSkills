@@ -99,7 +99,8 @@ off. It does not load the skill.
 The model can also write skills. `add skill` makes a new skill from the full
 text of its `SKILL.md`, `edit skill` writes one file of a skill, and
 `remove skill` deletes a skill folder. `enable skill` and `disable skill` turn a
-skill on and off. The first three have the optional `layer`
+skill on and off, and `tag skill` and `untag skill` change its tags; for a
+marketplace skill they write the facts file of the user layer. The first three have the optional `layer`
 option: `user` (the user folder, for all projects) or `project` (the `.skills`
 folder of this project). A call with no `layer` writes `user`. After each
 write the registry reloads, thus `use skill` of a new skill works in the same
