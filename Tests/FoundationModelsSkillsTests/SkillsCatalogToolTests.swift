@@ -86,7 +86,7 @@ struct SkillsCatalogToolTests {
 
         #expect(idProperty["enum"] == nil, "a fixed enum would refuse a skill that a reload adds")
         #expect(idProperty["type"] as? String == Self.stringTypeName)
-        #expect(idProperty["description"] as? String == "The id of the skill to load.")
+        #expect(idProperty["description"] as? String == "The id of the skill, which is the name of its folder.")
     }
 
     // MARK: - A skill that a reload adds

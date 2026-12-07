@@ -97,7 +97,7 @@ public struct AddSkill: OperationDefinition {
     public static let parameterMetadata: [ParamMeta] = [
         ParamMeta(
             name: SkillWriteSupport.idKey, type: .string, required: true,
-            description: "The id of the new skill: the name of its folder."),
+            description: SharedParameterText.id),
         SkillWriteSupport.descriptionParameter,
         SkillWriteSupport.bodyParameter,
         SkillWriteSupport.contentParameter,

@@ -50,7 +50,7 @@ public struct ListResource: OperationDefinition {
     /// This operation's parameters, as the resolver and schema fusion need
     /// them: `id` (required).
     public static let parameterMetadata: [ParamMeta] = [
-        ParamMeta(name: idKey, type: .string, required: true, description: "The skill id whose resources to list.")
+        ParamMeta(name: idKey, type: .string, required: true, description: SharedParameterText.id)
     ]
 
     /// The `GeneratedContent` property name for `id`.

@@ -94,7 +94,7 @@ public struct EditSkill: OperationDefinition {
     public static let parameterMetadata: [ParamMeta] = [
         ParamMeta(
             name: SkillWriteSupport.idKey, type: .string, required: true,
-            description: "The id of the skill to change."),
+            description: SharedParameterText.id),
         ParamMeta(
             name: pathKey, type: .string, required: false,
             description: "The path of the file, relative to the skill folder. Leave it out for `\(SkillDiscovery.skillFileName)`."),

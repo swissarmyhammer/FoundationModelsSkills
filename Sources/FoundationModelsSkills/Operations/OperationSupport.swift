@@ -7,6 +7,20 @@ import Operations
 /// repeated across three `static let noun` declarations.
 internal let skillOperationNoun = "skill"
 
+/// The texts of the parameters that have one meaning in more than one
+/// operation.
+///
+/// The fused schema has one field for each parameter name, thus each operation
+/// gives the same text, which is true for all of them.
+internal enum SharedParameterText {
+    /// The text of `id`, in each operation that names one skill. For `add
+    /// skill` it is the id of the new skill.
+    internal static let id = "The id of the skill, which is the name of its folder."
+
+    /// The text of `arguments`, in `use skill` and `run script`.
+    internal static let arguments = "Positional arguments, for the text of the skill or for the script."
+}
+
 extension OperationDefinition {
     /// This operation's `Generable` schema.
     ///

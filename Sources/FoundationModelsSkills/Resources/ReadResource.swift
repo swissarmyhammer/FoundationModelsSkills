@@ -93,7 +93,7 @@ public struct ReadResource: OperationDefinition {
     /// This operation's parameters, as the resolver and schema fusion need
     /// them: `id`/`path` (required), `start`/`end` (optional).
     public static let parameterMetadata: [ParamMeta] = [
-        ParamMeta(name: idKey, type: .string, required: true, description: "The skill id owning the resource."),
+        ParamMeta(name: idKey, type: .string, required: true, description: SharedParameterText.id),
         ParamMeta(
             name: pathKey, type: .string, required: true,
             description: ResourcePathRules.pathParameterDescription),

@@ -50,7 +50,7 @@ public struct RemoveSkill: OperationDefinition {
     public static let parameterMetadata: [ParamMeta] = [
         ParamMeta(
             name: SkillWriteSupport.idKey, type: .string, required: true,
-            description: "The id of the skill to delete."),
+            description: SharedParameterText.id),
         SkillWriteSupport.layerParameter,
     ]
 

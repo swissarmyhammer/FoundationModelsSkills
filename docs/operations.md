@@ -44,7 +44,7 @@ of work.` and the line `No skills are installed now.`
 
 The `id` field of the schema is a plain string for every catalog, and is not
 an enum of the visible ids. The `id` field has the description
-`The id of the skill to load.` The schema root has no description, thus the
+`The id of the skill, which is the name of its folder.` The schema root has no description, thus the
 catalog is not in the prompt two times. The live registry checks the id at
 call time. An id that is not usable gets a corrective that names the closest
 usable ids and the `search skills` call. See

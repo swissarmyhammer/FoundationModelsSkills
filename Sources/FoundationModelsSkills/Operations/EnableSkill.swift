@@ -40,7 +40,7 @@ public struct EnableSkill: OperationDefinition {
     public static let parameterMetadata: [ParamMeta] = [
         ParamMeta(
             name: SkillWriteSupport.idKey, type: .string, required: true,
-            description: "The id of the skill to turn on.")
+            description: SharedParameterText.id)
     ]
 
     /// The sentence of a successful `enable skill`.

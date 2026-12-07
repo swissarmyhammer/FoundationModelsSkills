@@ -41,7 +41,8 @@ public struct ShowSkill: OperationDefinition {
 
     /// A human- and model-facing summary of what this operation does.
     public static let operationDescription =
-        "Show the fields and the source text of one skill, also one that is off. To do the work of a skill, "
+        "Show the fields and the source text of one skill, also one that is off. "
+        + "With no id, give the list of the skills. To do the work of a skill, "
         + "use `\(UseSkill.opString)`."
 
     /// This operation's parameter, as the resolver and schema fusion need
@@ -49,7 +50,7 @@ public struct ShowSkill: OperationDefinition {
     public static let parameterMetadata: [ParamMeta] = [
         ParamMeta(
             name: idKey, type: .string, required: false,
-            description: "The id of the skill to show. Leave it out for the list of the skills.")
+            description: SharedParameterText.id)
     ]
 
     /// The `GeneratedContent` property name for `id`.

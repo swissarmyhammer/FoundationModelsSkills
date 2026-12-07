@@ -77,15 +77,11 @@ public struct UseSkill: OperationDefinition {
 
     /// This operation's parameters, as the resolver and schema fusion need
     /// them: `id` (required) and `arguments` (optional).
-    ///
-    /// `use skill` is the first operation of the fused tool to declare
-    /// `id`, thus its description is the description of the fused `id`
-    /// field.
     public static let parameterMetadata: [ParamMeta] = [
-        ParamMeta(name: idKey, type: .string, required: true, description: "The id of the skill to load."),
+        ParamMeta(name: idKey, type: .string, required: true, description: SharedParameterText.id),
         ParamMeta(
             name: argumentsKey, type: .array(of: .string), required: false,
-            description: "Positional arguments substituted into the rendered body."),
+            description: SharedParameterText.arguments),
     ]
 
     /// The `GeneratedContent` property name for `id`.
