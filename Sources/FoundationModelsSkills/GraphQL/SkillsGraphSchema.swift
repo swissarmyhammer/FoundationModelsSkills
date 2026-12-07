@@ -223,6 +223,11 @@ struct SkillsGraphResolver: Sendable {
     /// The search of the endpoint, over ``registry``.
     let search: SkillSearch
 
+    /// The context of the `skills` tool: `useSkill` and `runScript` run the
+    /// operations of the tool in it, with the mode and the gates of the
+    /// tool.
+    let toolContext: SkillsToolContext
+
     /// The change log that `SkillChangeFeed` fills from the reloads of
     /// ``registry``.
     let changeLog: ChangeLog<ChangedIDs>
@@ -324,7 +329,7 @@ struct SkillsGraphAPI: API {
     /// - Throws: An error of the schema builder.
     init(resolver: SkillsGraphResolver) throws {
         self.resolver = resolver
-        schema = try SchemaBuilder(SkillsGraphResolver.self, SkillsGraphContext.self)
+        let builder = SchemaBuilder(SkillsGraphResolver.self, SkillsGraphContext.self)
             .addToolkitScalars()
             .addToolkitIDScalar()
             .addDiagnostics(at: SkillsGraphResolver.diagnostics)
@@ -421,6 +426,11 @@ struct SkillsGraphAPI: API {
                         .description("The copy of the skill in another layer that stays, or null when no copy stays.")
                 }
                 .description("What removeSkill deleted.")
+                Input(UseSkillInput.self) {
+                    InputField("id", at: \.id).description("The id of the skill, which is its name.")
+                    InputField("arguments", at: \.arguments).description("The arguments of the skill, in order.")
+                }
+                .description("The skill that useSkill loads, and its arguments.")
                 Input(AddSkillInput.self) {
                     InputField("id", at: \.id).description("The id of the new skill: the name of its folder.")
                     InputField("description", at: \.description)
@@ -514,6 +524,13 @@ struct SkillsGraphAPI: API {
                 .description("One skill, or null when no skill has the id.")
             }
             .addMutation {
+                Field("useSkill", at: SkillsGraphResolver.useSkill) {
+                    Argument("input", at: \.input).description("The skill to load and its arguments.")
+                }
+                .description(
+                    "Loads a skill: gives its rendered body and its files, as use skill of the tool. In the open mode "
+                        + "the render runs the shell commands of the body. Gives NOT_FOUND for an id that the tool "
+                        + "cannot use. An external client gets EXTERNAL_CLIENT_READ_ONLY.")
                 Field("addSkill", at: SkillsGraphResolver.addSkill) {
                     Argument("input", at: \.input).description("The new skill.")
                 }
@@ -552,6 +569,51 @@ struct SkillsGraphAPI: API {
                     "One change for each reload that adds, changes or removes a skill. "
                         + "A cursor that cannot resume gives RESYNC_REQUIRED.")
             }
-            .build()
+        if resolver.toolContext.mode == .open {
+            Self.addRunScript(to: builder)
+        }
+        schema = try builder.build()
+    }
+
+    /// Adds `runScript` and its type. The schema has them only in the open
+    /// mode, because the tool has `run script` only in that mode.
+    ///
+    /// - Parameter builder: The builder of the schema.
+    private static func addRunScript(to builder: SchemaBuilder<SkillsGraphResolver, SkillsGraphContext>) {
+        builder
+            .add {
+                Type(SkillsGraphScriptRun.self, as: "SkillScriptRun") {
+                    Field("id", at: \.id).description("The id of the skill.")
+                    Field("path", at: \.path).description("The path of the script, relative to the skill directory.")
+                    Field("status", at: \.status).description("completed, timed_out or failed.")
+                    Field("exitCode", at: \.exitCode)
+                        .description("The exit code of the process, or null when it did not exit normally.")
+                    Field("durationMs", at: \.durationMs).description("The time of the run, in milliseconds.")
+                    Field("lines", at: \.lines).description("The count of the lines of the output, also when output is cut.")
+                    Field("output", at: \.output)
+                        .description("The lines of the output and of the errors, in order, each as n: text.")
+                }
+                .description("The result of one run of a script of a skill.")
+            }
+            .add {
+                Input(RunScriptInput.self) {
+                    InputField("id", at: \.id).description("The id of the skill, which is its name.")
+                    InputField("path", at: \.path)
+                        .description("The path of the script, in the scripts folder of the skill, for example scripts/build.sh.")
+                    InputField("arguments", at: \.arguments).description("The arguments of the script, in order.")
+                    InputField("timeout", at: \.timeout)
+                        .description("The time limit of the run in seconds. Leave it out for no limit.")
+                }
+                .description("The script that runScript runs, its arguments and its time limit.")
+            }
+            .addMutation {
+                Field("runScript", at: SkillsGraphResolver.runScript) {
+                    Argument("input", at: \.input).description("The script to run.")
+                }
+                .description(
+                    "Runs a script of a skill, with the gates of the tool: the tool mode, the grant of the skill "
+                        + "and the trust of the host. Gives NOT_FOUND, INVALID_SKILL or SCRIPT_REFUSED. "
+                        + "An external client gets EXTERNAL_CLIENT_READ_ONLY.")
+            }
     }
 }

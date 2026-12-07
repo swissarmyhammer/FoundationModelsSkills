@@ -106,9 +106,17 @@ enum SkillsGraphError: CodedError, Equatable {
     /// `INVALID_SKILL`: the writer refused the skill. The message tells why.
     case invalidSkill(message: String)
 
+    /// `SCRIPT_REFUSED`: a gate of `run script` refused the run: the tool
+    /// mode or the grant of the skill. The message tells which.
+    case scriptRefused(message: String)
+
     /// Each code of this type, for rule 8 of EXTRAS-9. The endpoint gives
     /// also ``toolkitCodes``.
-    static let codes = catalogCodes.all
+    static let codes = catalogCodes.all + [scriptRefusedCode]
+
+    /// The code of a run that a gate of `run script` refused. No code of the
+    /// catalog contract covers a refused run, thus the noun adds it.
+    static let scriptRefusedCode = "SCRIPT_REFUSED"
 
     /// The codes of the catalog contract for the noun `skill`:
     /// `SKILL_EXISTS`, `SKILL_READ_ONLY` and `INVALID_SKILL`.
@@ -124,6 +132,7 @@ enum SkillsGraphError: CodedError, Equatable {
         case .skillExists: Self.catalogCodes.exists
         case .skillReadOnly, .readOnlyLayer: Self.catalogCodes.readOnly
         case .invalidSkill: Self.catalogCodes.invalid
+        case .scriptRefused: Self.scriptRefusedCode
         }
     }
 
@@ -138,7 +147,7 @@ enum SkillsGraphError: CodedError, Equatable {
                 + "and the layer USER or PROJECT: that copy overrides it."
         case .readOnlyLayer(let layer):
             "The layer \(layer.rawValue) is read-only. Give the layer USER or PROJECT."
-        case .invalidSkill(let message):
+        case .invalidSkill(let message), .scriptRefused(let message):
             message
         }
     }

@@ -35,6 +35,9 @@ public struct RemoveSkill: OperationDefinition {
         self.layer = layer
     }
 
+    /// What the operation does, for the deny rules: `[.delete]`. It deletes the folder of a skill.
+    public static let facts: [Fact] = [.delete]
+
     /// The action this operation performs: `"remove"`.
     public static let verb = "remove"
 

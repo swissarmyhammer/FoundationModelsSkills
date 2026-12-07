@@ -222,6 +222,9 @@ internal struct PlainTextMarker<Target: OperationDefinition>: OperationDefinitio
     /// The `isReadOnly` of `Target`.
     internal static var isReadOnly: Bool { Target.isReadOnly }
 
+    /// The `facts` of `Target`.
+    internal static var facts: [Fact] { Target.facts }
+
     /// Creates a marker from any payload. A marker reads no field.
     ///
     /// - Parameter content: The payload, which the marker does not read.

@@ -81,7 +81,7 @@ struct SkillsGraphTests {
         defer { fixture.remove() }
 
         #expect(fixture.graph.name == "skills")
-        #expect(fixture.graph.version == "2")
+        #expect(fixture.graph.version == "3")
         #expect(fixture.graph.scope == .sessionFolder)
     }
 
@@ -114,7 +114,9 @@ struct SkillsGraphTests {
 
         let mutation = try #require(try buildSchema(source: fixture.graph.schema).mutationType)
 
-        #expect(try mutation.fields().keys.sorted() == ["addSkill", "removeSkill", "updateSkill"])
+        #expect(
+            try mutation.fields().keys.sorted()
+                == ["addSkill", "removeSkill", "runScript", "updateSkill", "useSkill"])
     }
 
     // MARK: - skills

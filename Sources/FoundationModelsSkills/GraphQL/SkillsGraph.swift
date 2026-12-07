@@ -64,7 +64,20 @@ public final class SkillsGraph: GraphQLEndpoint {
     public let name = endpointName
 
     /// The version of the schema. Version 2 has no marketplace field (D249).
-    public let version = "2"
+    /// Version 3: `skills` and `diagnostics` give pages, and `useSkill`,
+    /// `runScript`, `listResources` and `readResource` are new.
+    public let version = "3"
+
+    /// The marks of the root fields: an external viewer can select each
+    /// query and subscription field and no mutation, and each field that
+    /// runs an operation of the `skills` tool names it, with its facts.
+    public let fieldMarks: GraphQLFieldMarks
+
+    /// The name rules of the endpoint (``rules``), so that the gate of a
+    /// call sees the canonical names.
+    public var nameRules: GraphQLNameRules {
+        Self.rules
+    }
 
     /// The scope of the endpoint: the folder of a session.
     public let scope = GraphQLEndpointScope.sessionFolder
@@ -102,25 +115,80 @@ public final class SkillsGraph: GraphQLEndpoint {
     ///   - registry: The registry whose skills the endpoint gives.
     ///   - changeLog: The change log of the endpoint. The endpoint is its one
     ///     writer.
-    /// - Throws: An error of the schema builder.
+    /// - Throws: An error of the schema builder, or the error of the mode of
+    ///   the registry (`ToolMode.validate(probe:)`).
     convenience init(registry: SkillsRegistry, changeLog: ChangeLog<ChangedIDs>) throws {
         let agent = SkillSearchAgent(searcher: MetadataSearcher(items: registry.searchItems(), mode: .retrieval))
-        try self.init(search: SkillSearch(agent: agent, registry: registry), changeLog: changeLog)
+        try self.init(
+            context: SkillsToolContext(registry: registry, searchAgent: agent, mode: registry.mode),
+            changeLog: changeLog)
     }
 
-    /// Makes the endpoint over the search of a `skills` tool, thus the tool
-    /// and the endpoint give the same items for the same query.
+    /// Makes the endpoint over the context of a `skills` tool, thus the tool
+    /// and the endpoint give the same items for the same query, and
+    /// `useSkill` and `runScript` run the operations of the tool with the
+    /// same mode and the same gates.
     ///
     /// - Parameters:
-    ///   - search: The search, with the registry whose skills the endpoint
-    ///     gives.
+    ///   - context: The context of the tool, with the registry whose skills
+    ///     the endpoint gives and its search.
     ///   - changeLog: The change log of the endpoint. The endpoint is its one
     ///     writer.
     /// - Throws: An error of the schema builder.
-    init(search: SkillSearch, changeLog: ChangeLog<ChangedIDs>) throws {
+    init(context: SkillsToolContext, changeLog: ChangeLog<ChangedIDs>) throws {
         api = try SkillsGraphAPI(
-            resolver: SkillsGraphResolver(registry: search.registry, search: search, changeLog: changeLog))
-        feed = SkillChangeFeed(registry: search.registry, changeLog: changeLog)
+            resolver: SkillsGraphResolver(
+                registry: context.registry, search: context.search, toolContext: context, changeLog: changeLog))
+        feed = SkillChangeFeed(registry: context.registry, changeLog: changeLog)
+        fieldMarks = Self.fieldMarks(descriptors: try SkillsTool.operationDescriptors(for: context))
+    }
+
+    /// The root field of each operation of the tool, by the op of the
+    /// operation, and the parameters whose name in the endpoint is another
+    /// name.
+    private static let operationFields: [(coordinate: String, op: String, renamed: [String: String])] = [
+        ("Query.skills", "list skills", pageRenames),
+        ("Query.searchSkills", "search skills", pageRenames),
+        ("Query.skill", "show skill", [:]),
+        ("Query.listResources", "list resource", pageRenames),
+        ("Query.readResource", "read resource", [:]),
+        ("Query.diagnostics", "list diagnostics", pageRenames),
+        ("Mutation.addSkill", "add skill", [:]),
+        ("Mutation.updateSkill", "edit skill", [:]),
+        ("Mutation.removeSkill", "remove skill", [:]),
+        ("Mutation.useSkill", "use skill", [:]),
+        ("Mutation.runScript", "run script", [:]),
+    ]
+
+    /// The names of the page parameters: `limit` and `cursor` in the tool,
+    /// `first` and `after` in the endpoint.
+    private static let pageRenames = ["limit": GraphQLPage.firstArgument, "cursor": GraphQLPage.afterArgument]
+
+    /// The root fields that run no operation of the tool. An external viewer
+    /// can select them: they only read.
+    private static let readFieldsWithNoOperation = ["Query.cursor", "Subscription.changes"]
+
+    /// Makes the marks of the root fields.
+    ///
+    /// A field whose operation the tool does not have in its mode (`run
+    /// script` in the sandboxed mode) has no mark, and the schema has no
+    /// such field.
+    ///
+    /// - Parameter descriptors: The operations of the tool in its mode.
+    /// - Returns: The marks.
+    private static func fieldMarks(descriptors: [OperationDescriptor]) -> GraphQLFieldMarks {
+        var marks: [String: GraphQLFieldMark] = [:]
+        for field in operationFields {
+            guard let descriptor = descriptors.first(where: { $0.opString == field.op }) else { continue }
+            marks[field.coordinate] = GraphQLFieldMark(
+                externalViewer: field.coordinate.hasPrefix("Query."),
+                operation: GraphQLFieldOperation(
+                    tool: SkillsTool.toolName, descriptor: descriptor, renamedParameters: field.renamed))
+        }
+        for coordinate in readFieldsWithNoOperation {
+            marks[coordinate] = GraphQLFieldMark(externalViewer: true)
+        }
+        return GraphQLFieldMarks(marks)
     }
 
     /// The schema of the endpoint in SDL.

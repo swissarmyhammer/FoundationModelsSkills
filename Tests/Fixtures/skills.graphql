@@ -247,6 +247,15 @@ type RemoveSkillPayload {
   skill: Skill
 }
 
+"""The skill that useSkill loads, and its arguments."""
+input UseSkillInput {
+  """The id of the skill, which is its name."""
+  id: ID!
+
+  """The arguments of the skill, in order."""
+  arguments: [String!]
+}
+
 """The fields of addSkill."""
 input AddSkillInput {
   """The id of the new skill: the name of its folder."""
@@ -333,6 +342,47 @@ type SkillChange {
 
   """The ids of the skills that the reload removed."""
   removed: [ID!]!
+}
+
+"""The result of one run of a script of a skill."""
+type SkillScriptRun {
+  """The id of the skill."""
+  id: String!
+
+  """The path of the script, relative to the skill directory."""
+  path: String!
+
+  """completed, timed_out or failed."""
+  status: String!
+
+  """The exit code of the process, or null when it did not exit normally."""
+  exitCode: Int
+
+  """The time of the run, in milliseconds."""
+  durationMs: Int!
+
+  """The count of the lines of the output, also when output is cut."""
+  lines: Int!
+
+  """The lines of the output and of the errors, in order, each as n: text."""
+  output: [String!]!
+}
+
+"""The script that runScript runs, its arguments and its time limit."""
+input RunScriptInput {
+  """The id of the skill, which is its name."""
+  id: ID!
+
+  """
+  The path of the script, in the scripts folder of the skill, for example scripts/build.sh.
+  """
+  path: String!
+
+  """The arguments of the script, in order."""
+  arguments: [String!]
+
+  """The time limit of the run in seconds. Leave it out for no limit."""
+  timeout: Int
 }
 
 type Query {
@@ -424,6 +474,14 @@ type Query {
 
 type Mutation {
   """
+  Loads a skill: gives its rendered body and its files, as use skill of the tool. In the open mode the render runs the shell commands of the body. Gives NOT_FOUND for an id that the tool cannot use. An external client gets EXTERNAL_CLIENT_READ_ONLY.
+  """
+  useSkill(
+    """The skill to load and its arguments."""
+    input: UseSkillInput!
+  ): String!
+
+  """
   Makes a new skill: its folder and its SKILL.md. Gives the skill that wins for the id, or SKILL_EXISTS, SKILL_READ_ONLY or INVALID_SKILL. An external client gets EXTERNAL_CLIENT_READ_ONLY.
   """
   addSkill(
@@ -446,6 +504,14 @@ type Mutation {
     """The skill to delete."""
     input: RemoveSkillInput!
   ): RemoveSkillPayload
+
+  """
+  Runs a script of a skill, with the gates of the tool: the tool mode, the grant of the skill and the trust of the host. Gives NOT_FOUND, INVALID_SKILL or SCRIPT_REFUSED. An external client gets EXTERNAL_CLIENT_READ_ONLY.
+  """
+  runScript(
+    """The script to run."""
+    input: RunScriptInput!
+  ): SkillScriptRun!
 }
 
 type Subscription {

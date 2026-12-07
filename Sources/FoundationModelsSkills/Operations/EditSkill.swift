@@ -101,6 +101,9 @@ public struct EditSkill: OperationDefinition {
         self.layer = layer
     }
 
+    /// What the operation does, for the deny rules: `[.change]`. It writes a file of a skill.
+    public static let facts: [Fact] = [.change]
+
     /// The action this operation performs: `"edit"`.
     public static let verb = "edit"
 

@@ -74,7 +74,21 @@ public enum SkillsTool {
             description: SkillsToolDescription.make(catalog: catalog, characterLimit: catalogCharacterLimit),
             operations: operations(for: context.mode),
             resolver: makeResolver(), skillIDs: catalog.map(\.id),
-            skillsGraph: SkillsGraph(search: context.search, changeLog: ChangeLog()))
+            skillsGraph: SkillsGraph(context: context, changeLog: ChangeLog()))
+    }
+
+    /// The descriptors of the operations of the tool in the mode of
+    /// `context`, with the facts of each operation and the aliases of its
+    /// parameters. The `skills` endpoint names them in its field marks.
+    ///
+    /// - Parameter context: The context of the tool.
+    /// - Returns: The descriptors, in schema order.
+    /// - Throws: The error of the schema fusion of `OperationTool`.
+    internal static func operationDescriptors(for context: SkillsToolContext) throws -> [OperationDescriptor] {
+        try OperationTool(
+            name: toolName, description: "", context: context, operations: operations(for: context.mode),
+            resolver: makeResolver()
+        ).operationDescriptors
     }
 
     /// The operations of the tool in `mode`, in schema order.

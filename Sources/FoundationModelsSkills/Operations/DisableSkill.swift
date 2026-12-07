@@ -27,6 +27,9 @@ public struct DisableSkill: OperationDefinition {
         self.id = id
     }
 
+    /// What the operation does, for the deny rules: `[.change]`. It writes the `enabled` key of a skill.
+    public static let facts: [Fact] = [.change]
+
     /// The action this operation performs: `"disable"`.
     public static let verb = "disable"
 

@@ -134,11 +134,21 @@ internal enum ResourceIDLookup {
         id: String, context: SkillsToolContext, whenGranted: (SkillOverlay) async throws -> CorrectiveOutcome<Success>
     ) async rethrows -> CorrectiveOutcome<Success> {
         guard Self.isUsable(id: id, context: context) else {
-            return .corrective(
-                UnusableSkillIDText.message(
-                    id: id, catalog: context.registry.metadata(), visibilityPredicate: context.visibilityPredicate))
+            return .corrective(Self.unusableMessage(id: id, context: context))
         }
         return try await whenGranted(Self.overlay(id: id, context: context))
+    }
+
+    /// The corrective message of an id that is not usable: the closest
+    /// usable ids and the `search skills` call.
+    ///
+    /// - Parameters:
+    ///   - id: The skill id that did not resolve.
+    ///   - context: The shared context supplying the registry.
+    /// - Returns: The message.
+    internal static func unusableMessage(id: String, context: SkillsToolContext) -> String {
+        UnusableSkillIDText.message(
+            id: id, catalog: context.registry.metadata(), visibilityPredicate: context.visibilityPredicate)
     }
 
     /// Resolves `id`, then finds the path of `path` relative to a layer
@@ -187,7 +197,7 @@ internal enum ResourceIDLookup {
     ///   - context: The shared context supplying the registry and which
     ///     entries `context.visibilityPredicate` accepts.
     /// - Returns: Whether an operation of this surface may use `id`.
-    private static func isUsable(id: String, context: SkillsToolContext) -> Bool {
+    internal static func isUsable(id: String, context: SkillsToolContext) -> Bool {
         context.registry.metadata().contains { $0.id == id && context.visibilityPredicate($0) }
             && context.registry.skillDirectory(id: id) != nil
     }

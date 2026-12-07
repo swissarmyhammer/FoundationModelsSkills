@@ -45,7 +45,7 @@ struct SkillCatalogConformanceTests {
 
     /// The codes of the mutations are the codes of the contract.
     @Test func theCodesAreTheCodesOfTheContract() {
-        #expect(SkillsGraphError.codes == ["SKILL_EXISTS", "SKILL_READ_ONLY", "INVALID_SKILL"])
+        #expect(SkillsGraphError.codes == ["SKILL_EXISTS", "SKILL_READ_ONLY", "INVALID_SKILL", "SCRIPT_REFUSED"])
         #expect(SkillsGraphError.toolkitCodes == ["EXTERNAL_CLIENT_READ_ONLY"])
     }
 

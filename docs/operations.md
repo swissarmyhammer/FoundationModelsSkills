@@ -98,7 +98,8 @@ come from the catalog contract of `FoundationModelsExtras`.
 |---|---|---|
 | `search skills`, `searchSkills` | `find`, `discover` | — |
 | `list skills`, `skills` | `all` | `listSkills`, `allSkills` |
-| `use skill` | `call`, `invoke` | — |
+| `use skill`, `useSkill(input:)` | `call`, `invoke` | — |
+| `run script`, `runScript(input:)` | — | — |
 | `show skill`, `skill(id:)` | `get` | `getSkill`, `showSkill` |
 | `list resource`, `listResources(id:first:after:)` | — | — |
 | `read resource`, `readResource(id:path:start:end:)` | — | — |
@@ -125,6 +126,18 @@ the same skills on the two sides.
 `list resource` and `read resource`, with the same names of the fields. They
 read the files of each skill that `skill(id:)` gives, also a skill that is off.
 The endpoint does not cut a page or a file for the context of a model.
+
+`useSkill(input:)` and `runScript(input:)` run the work of `use skill` and
+`run script` of the tool, in the context of the tool: the same mode, the same
+skills that the model can use, and the three gates of a script. They are
+mutations: in the open mode the render of a body runs its shell commands, and a
+script can do anything. Thus each one declares each fact of
+`OperationFact` for the deny rules, and an external client gets
+`EXTERNAL_CLIENT_READ_ONLY`. The schema has `runScript` only in the open mode.
+The field marks of the endpoint name the operation of each root field, with its
+facts; a host calls `GraphQLGate.check` before it runs a call. The schema is
+version 3: the lists are pages, and the four fields of the files and the work
+are new.
 
 ### The search
 
@@ -198,7 +211,8 @@ the same way.
 | `NOT_FOUND` | `updateSkill` or `removeSkill` of an id that no layer, or not the given layer, holds. `listResources` or `readResource` of an id that no skill has, or `readResource` of a path that no layer of the skill holds. |
 | `SKILL_EXISTS` | `addSkill` of an id that the layer already holds. |
 | `SKILL_READ_ONLY` | A write to a read-only layer, or a change of a skill that only read-only layers hold. |
-| `INVALID_SKILL` | The fields or the new file are not valid, or `readResource` has a path outside the skill or a file that cannot be read. The message tells why. |
+| `INVALID_SKILL` | The fields or the new file are not valid, or `readResource` or `runScript` has a path outside the skill (or outside `scripts/`), or a file that cannot be read or run. The message tells why. |
+| `SCRIPT_REFUSED` | A gate of `run script` refused `runScript`: the tool mode or the grant of the skill. The message tells which. |
 | `INVALID_PAGE_SIZE` | `skills`, `searchSkills` or `listResources` with a `first` below 1. |
 | `INVALID_QUERY` | The text of a `query` or a `filter` is not a query. The message names the place. |
 | `INVALID_CURSOR` | `skills`, `searchSkills` or `listResources` with an `after` that is not a cursor of the same list or query. |

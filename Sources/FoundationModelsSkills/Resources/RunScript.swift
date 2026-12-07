@@ -63,6 +63,9 @@ public struct RunScript: OperationDefinition {
         self.timeout = timeout
     }
 
+    /// What the operation does, for the deny rules: `OperationFact.allCases`. It runs a script that this package does not know, which can do anything, thus the operation declares each fact.
+    public static let facts: [Fact] = OperationFact.allCases
+
     /// The action this operation performs: `"run"`.
     public static let verb = "run"
 
@@ -77,10 +80,13 @@ public struct RunScript: OperationDefinition {
     /// This operation's parameters, as the resolver and schema fusion need
     /// them: `id`/`path` (required), `arguments`/`timeout` (optional).
     public static let parameterMetadata: [ParamMeta] = [
-        ParamMeta(name: idKey, type: .string, required: true, description: SharedParameterText.id),
+        ParamMeta(
+            name: idKey, type: .string, required: true, description: SharedParameterText.id,
+            aliases: NounAliasTable.skillAliases(ofParameter: idKey)),
         ParamMeta(
             name: pathKey, type: .string, required: true,
-            description: ResourcePathRules.pathParameterDescription),
+            description: ResourcePathRules.pathParameterDescription,
+            aliases: NounAliasTable.skillAliases(ofParameter: pathKey)),
         ParamMeta(
             name: argumentsKey, type: .array(of: .string), required: false,
             description: SharedParameterText.arguments),
@@ -153,13 +159,55 @@ public struct RunScript: OperationDefinition {
     /// - Throws: `CancellationError` when a cancel of the call killed a script
     ///   with no timeout, and the error of the token counter of the host.
     public func execute(in context: SkillsToolContext) async throws -> RunScriptOutput {
-        if case .corrective(let message) = ScriptGate.evaluateMode(context.mode) {
-            return .corrective(message)
+        switch try await outcome(in: context) {
+        case .success(let result): .success(result)
+        case .failure(let failure): .corrective(failure.message)
         }
+    }
 
-        return try await ResourceIDLookup.withResolvedPath(path, id: id, context: context) { relativePath, overlay in
-            try await run(relativePath, in: overlay, context: context)
+    /// Why a `run script` call gave no result, with the corrective message
+    /// of the tool. The `runScript` field of the endpoint gives the code of
+    /// each kind; the tool gives the message.
+    internal enum Failure: Error, Equatable {
+        /// No usable skill has the id, or no layer holds the script.
+        case notFound(String)
+
+        /// The path is outside the skill or outside `scripts/`, or the file
+        /// has no execute bit or no shebang.
+        case invalid(String)
+
+        /// A gate refused the run: the tool mode or the grant of the skill.
+        case refused(String)
+
+        /// The corrective message of the failure.
+        var message: String {
+            switch self {
+            case .notFound(let message), .invalid(let message), .refused(let message): message
+            }
         }
+    }
+
+    /// Runs the script under each gate, or gives the failure.
+    ///
+    /// The mode gate comes first, before the id lookup and the path checks,
+    /// thus a sandboxed context gives the same refusal for each `path`.
+    ///
+    /// - Parameter context: The shared context supplying the registry.
+    /// - Returns: The result of the process, or the failure.
+    /// - Throws: `CancellationError` when a cancel of the call killed a script
+    ///   with no timeout, and the error of the token counter of the host.
+    internal func outcome(in context: SkillsToolContext) async throws -> Result<RunScriptResult, Failure> {
+        if case .corrective(let message) = ScriptGate.evaluateMode(context.mode) {
+            return .failure(.refused(message))
+        }
+        guard ResourceIDLookup.isUsable(id: id, context: context) else {
+            return .failure(.notFound(ResourceIDLookup.unusableMessage(id: id, context: context)))
+        }
+        let overlay = ResourceIDLookup.overlay(id: id, context: context)
+        guard let relativePath = overlay.relativePath(for: path) else {
+            return .failure(.invalid(ResourcePathRules.deniedMessage(path: path)))
+        }
+        return try await run(relativePath, in: overlay, context: context)
     }
 
     /// Runs the winning copy of `relativePath` under the path gates, the
@@ -175,30 +223,30 @@ public struct RunScript: OperationDefinition {
     ///     the skill. The result and each corrective message name it.
     ///   - overlay: The combined view of the layer directories of the skill.
     ///   - context: The shared context supplying the registry.
-    /// - Returns: `.success(_:)` carrying the process's outcome;
-    ///   `.corrective(_:)` for a confinement/scripts-prefix violation, a gate
-    ///   refusal, or a missing executable bit/shebang.
+    /// - Returns: The process's outcome, or the failure for a
+    ///   confinement/scripts-prefix violation, a gate refusal, a missing
+    ///   script, or a missing executable bit/shebang.
     /// - Throws: Whatever `result(ofRunning:at:in:outputFolder:)` throws.
     private func run(
         _ relativePath: String, in overlay: SkillOverlay, context: SkillsToolContext
-    ) async throws -> RunScriptOutput {
+    ) async throws -> Result<RunScriptResult, Failure> {
         guard relativePath.hasPrefix(scriptsDirectoryPrefix) else {
-            return .corrective(Self.notUnderScriptsMessage(path: relativePath))
+            return .failure(.invalid(Self.notUnderScriptsMessage(path: relativePath)))
         }
         guard overlay.confines(relativePath) else {
-            return .corrective(ResourcePathRules.deniedMessage(path: relativePath))
+            return .failure(.invalid(ResourcePathRules.deniedMessage(path: relativePath)))
         }
 
         let allowedTools = context.registry.allowedTools(id: id) ?? []
         if case .corrective(let message) = ScriptGate.evaluateGrant(path: relativePath, allowedTools: allowedTools) {
-            return .corrective(message)
+            return .failure(.refused(message))
         }
 
         guard let winning = overlay.resolve(relativePath) else {
-            return .corrective(Self.missingScriptMessage(path: relativePath))
+            return .failure(.notFound(Self.missingScriptMessage(path: relativePath)))
         }
         if let issue = Self.executabilityIssue(path: relativePath, in: overlay) {
-            return .corrective(issue)
+            return .failure(.invalid(issue))
         }
 
         return .success(
