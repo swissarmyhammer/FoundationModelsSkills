@@ -34,16 +34,9 @@ struct SkillTagEdit: Sendable {
         self.remove = remove
     }
 
-    /// The tags of a list after this change (`TagEdit.applied(to:)`).
-    ///
-    /// - Parameter tags: The tags of the list now, in their order.
-    /// - Returns: The new tags, in their order.
-    func applied(to tags: [String]) -> [String] {
-        edit.applied(to: tags)
-    }
-
     /// The corrective of a change that `CatalogTags.edit(add:remove:)`
-    /// refused. No file changes. The endpoint gives it as `INVALID_SKILL`.
+    /// refused, in the tool. No file changes. The endpoint gives the code of
+    /// the error, `INVALID_TAGS`.
     ///
     /// - Parameter error: Why the change was refused.
     /// - Returns: The message: the message of Extras, which names the tag.
