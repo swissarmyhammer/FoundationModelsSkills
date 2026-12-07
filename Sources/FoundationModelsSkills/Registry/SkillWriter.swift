@@ -248,13 +248,11 @@ public struct SkillWriter: Sendable {
             guard target.holdsFolder, let current = DotfolderStack(layers: [target.layer]).content(relativePath) else {
                 return .corrective(missingFolderMessage(target, for: .edit))
             }
-            let split = FrontmatterDocument.split(text: current)
-            guard
-                let text = try SkillFileText.changed(split, description: description, body: body, enabled: enabled)
-            else {
-                return .corrective(
-                    "The frontmatter of the `\(Self.skillFileName)` of `\(name)` is not a YAML mapping, thus no "
-                        + "key of it can change. Write the whole file with `edit`.")
+            let text: String
+            do throws(FrontmatterEditError) {
+                text = try SkillFileText.changed(current, description: description, body: body, enabled: enabled)
+            } catch {
+                return .corrective(Self.lineEditMessage(error, name: name))
             }
             let fileURL = target.folder.appendingPathComponent(Self.skillFileName)
             let changesContent = description != nil || body != nil
@@ -264,6 +262,19 @@ public struct SkillWriter: Sendable {
             try text.write(to: fileURL, atomically: true, encoding: .utf8)
             return .success(target.result(path: fileURL))
         }
+    }
+
+    /// The corrective of an edit of a key that the line edit refused. The
+    /// file does not change.
+    ///
+    /// - Parameters:
+    ///   - error: Why the line edit refused.
+    ///   - name: The name of the skill.
+    /// - Returns: The message: what is wrong, and what the person can do.
+    private static func lineEditMessage(_ error: FrontmatterEditError, name: String) -> String {
+        let reason = error.errorDescription ?? "The frontmatter cannot be edited by lines."
+        return "The `\(skillFileName)` of `\(name)` did not change. \(reason) "
+            + "Give the full text of the file with `content`, or change the file by hand."
     }
 
     // MARK: - The target of a write

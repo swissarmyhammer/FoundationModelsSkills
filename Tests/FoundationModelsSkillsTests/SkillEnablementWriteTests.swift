@@ -154,22 +154,22 @@ struct SkillEnablementWriteTests {
 
     // MARK: - The file text
 
-    /// The write keeps the other keys in their order, and the body.
-    @Test func theWriteKeepsTheOtherKeysAndTheBody() throws {
-        let text = try #require(
-            try SkillFileText.changed(
-                (frontmatter: "name: mine\nenabled: true\nlicense: MIT\n", body: "Say hello.\n"),
-                description: nil, body: nil, enabled: false))
+    /// The write changes only the line of `enabled`. Each comment, quote,
+    /// blank line and unknown key, and the body, stay byte for byte.
+    @Test func theWriteKeepsEachOtherByte() throws {
+        let text = try SkillFileText.changed(
+            "---\nname: mine # the id\n\nenabled: true\nlicense: 'MIT'\n---\nSay hello.\n",
+            description: nil, body: nil, enabled: false)
 
-        #expect(text == "---\nname: mine\nenabled: false\nlicense: MIT\n---\nSay hello.\n")
+        #expect(text == "---\nname: mine # the id\n\nenabled: false\nlicense: 'MIT'\n---\nSay hello.\n")
     }
 
-    /// A frontmatter that is not a mapping cannot change.
-    @Test func aFrontmatterThatIsNotAMappingGivesNil() throws {
-        let text = try SkillFileText.changed(
-            (frontmatter: "- a\n- b\n", body: ""), description: nil, body: nil, enabled: false)
-
-        #expect(text == nil)
+    /// A frontmatter that is not a mapping cannot change, and the error says
+    /// why.
+    @Test func aFrontmatterThatIsNotAMappingThrows() throws {
+        #expect(throws: FrontmatterEditError.self) {
+            try SkillFileText.changed("---\n- a\n- b\n---\n", description: nil, body: nil, enabled: false)
+        }
     }
 
     // MARK: - The endpoint

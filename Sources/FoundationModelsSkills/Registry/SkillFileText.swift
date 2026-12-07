@@ -1,5 +1,4 @@
 import FoundationModelsExtras
-import Yams
 
 /// Makes and changes the text of a `SKILL.md` from its parts: the
 /// description, the body and the `enabled` key.
@@ -7,11 +6,10 @@ import Yams
 /// The `skills` GraphQL endpoint (D190) edits a skill by its fields, not by
 /// the full text of the file. This type turns the fields into the full text,
 /// and `SkillWriter` then checks and writes that text, the same as for the
-/// `add skill` and `edit skill` operations of the `skills` tool.
+/// `add skill` and `edit skill` operations of the `skills` tool. Each change
+/// is a line edit of FoundationModelsExtras, thus the bytes that a change does
+/// not name stay as they are.
 enum SkillFileText {
-    /// The fence line that opens and closes the frontmatter block.
-    private static let fence = "---"
-
     /// The frontmatter key of the name.
     private static let nameKey = "name"
 
@@ -21,6 +19,9 @@ enum SkillFileText {
     /// The text of a new `SKILL.md`: a frontmatter block with the name, the
     /// description and the `enabled` key, and then the body.
     ///
+    /// The line edit of FoundationModelsExtras writes the keys into a text
+    /// with no frontmatter, thus a new file and an edit have one writer.
+    ///
     /// - Parameters:
     ///   - name: The name of the skill: the name of its folder.
     ///   - description: The description of the skill.
@@ -28,81 +29,66 @@ enum SkillFileText {
     ///   - enabled: The `enabled` value, or `nil` for a file with no such key,
     ///     which is a skill that is on.
     /// - Returns: The full text of the file.
-    /// - Throws: An error of the YAML emitter.
-    static func make(name: String, description: String, body: String, enabled: Bool?) throws -> String {
-        var mapping = Node.Mapping([
-            (Node(nameKey), quoted(name)),
-            (Node(descriptionKey), quoted(description)),
-        ])
-        setEnabled(enabled, in: &mapping)
-        return try joined(frontmatter: Yams.serialize(node: .mapping(mapping)), body: body)
+    /// - Throws: `FrontmatterEditError` when a value does not read back as
+    ///   itself.
+    static func make(
+        name: String, description: String, body: String, enabled: Bool?
+    ) throws(FrontmatterEditError) -> String {
+        var changes: [FrontmatterChange] = [.set(nameKey, .scalar(name)), .set(descriptionKey, value(of: description))]
+        if let enabled {
+            changes.append(.set(FrontmatterEnablement.key, .boolean(enabled)))
+        }
+        return try FrontmatterLineEdit.edited(bodyText(body), changes: changes)
     }
 
     /// The text of an existing `SKILL.md` with a new description, a new
     /// body, a new `enabled` value, or more than one of them.
     ///
-    /// A change of the description or of the `enabled` key writes the
-    /// frontmatter again from its YAML node,
-    /// thus the other keys stay, in their order. A body change keeps the
-    /// frontmatter text as it is.
+    /// The change is a line edit of the frontmatter (`FrontmatterLineEdit` of
+    /// FoundationModelsExtras): it changes only the lines of the keys that it
+    /// sets. Each comment, each quote, the style and the order of the other
+    /// keys, the blank lines and the line breaks stay byte for byte. A body
+    /// change keeps the frontmatter text as it is. The frontmatter is never
+    /// written again from its parsed form, because that loses each comment.
     ///
     /// - Parameters:
-    ///   - current: The frontmatter text and the body of the current file,
-    ///     as `SkillWriter` splits them.
-    ///   - description: The new description, or `nil` for no change.
+    ///   - fileText: The full text of the current file.
+    ///   - description: The new description, or `nil` for no change. A text
+    ///     with a line break is a block literal.
     ///   - body: The new body, or `nil` for no change.
     ///   - enabled: The new `enabled` value, or `nil` for no change. It
     ///     replaces each current value, also one that is not a bool.
-    /// - Returns: The full new text, or `nil` when the frontmatter is not a
-    ///   YAML mapping, thus no key of it can change.
-    /// - Throws: An error of the YAML emitter.
+    /// - Returns: The full new text.
+    /// - Throws: `FrontmatterEditError` when the frontmatter cannot be edited
+    ///   by lines; then nothing changes.
     static func changed(
-        _ current: (frontmatter: String?, body: String), description: String?, body: String?, enabled: Bool?
-    ) throws -> String? {
-        var frontmatter = current.frontmatter ?? ""
-        if description != nil || enabled != nil {
-            guard case .mapping(var mapping)? = try? Yams.compose(yaml: frontmatter) ?? .mapping([:]) else {
-                return nil
-            }
-            if let description {
-                mapping[descriptionKey] = quoted(description)
-            }
-            setEnabled(enabled, in: &mapping)
-            frontmatter = try Yams.serialize(node: .mapping(mapping))
+        _ fileText: String, description: String?, body: String?, enabled: Bool?
+    ) throws(FrontmatterEditError) -> String {
+        var changes: [FrontmatterChange] = []
+        if let description {
+            changes.append(.set(descriptionKey, value(of: description)))
         }
-        return joined(frontmatter: frontmatter, body: body ?? current.body)
+        if let enabled {
+            changes.append(.set(FrontmatterEnablement.key, .boolean(enabled)))
+        }
+        return try FrontmatterLineEdit.edited(fileText, changes: changes, body: body.map(bodyText))
     }
 
-    /// A scalar node of `text` that the emitter writes in double quotes,
-    /// thus each text reads back as the same string.
+    /// Gives a body that ends with a line break, as a new file has it.
     ///
-    /// - Parameter text: The text.
-    /// - Returns: The node.
-    private static func quoted(_ text: String) -> Node {
-        Node(text, Tag(.str), .doubleQuoted)
+    /// - Parameter body: The body.
+    /// - Returns: The body, with a line break at the end when it has text.
+    private static func bodyText(_ body: String) -> String {
+        body.isEmpty || body.hasSuffix("\n") ? body : body + "\n"
     }
 
-    /// Writes the `enabled` key of a frontmatter mapping, as a bool with no
-    /// quotes.
+    /// The value of a description: a block literal for a text with a line
+    /// break, and else a scalar.
     ///
-    /// - Parameters:
-    ///   - enabled: The value, or `nil` to leave the mapping as it is.
-    ///   - mapping: The mapping to change.
-    private static func setEnabled(_ enabled: Bool?, in mapping: inout Node.Mapping) {
-        guard let enabled else { return }
-        mapping[FrontmatterEnablement.key] = Node(String(enabled), Tag(.bool), .plain)
+    /// - Parameter description: The description.
+    /// - Returns: The value.
+    private static func value(of description: String) -> FoundationModelsExtras.FrontmatterValue {
+        description.contains(where: \.isNewline) ? .text(description) : .scalar(description)
     }
 
-    /// The frontmatter block and the body as one text.
-    ///
-    /// - Parameters:
-    ///   - frontmatter: The YAML text between the fences, which ends in a
-    ///     newline or is empty.
-    ///   - body: The body.
-    /// - Returns: The full text of the file.
-    private static func joined(frontmatter: String, body: String) -> String {
-        let block = frontmatter.isEmpty || frontmatter.hasSuffix("\n") ? frontmatter : frontmatter + "\n"
-        let text = body.isEmpty || body.hasSuffix("\n") ? body : body + "\n"
-        return "\(fence)\n\(block)\(fence)\n\(text)"
-    }
 }
