@@ -34,6 +34,19 @@ internal enum SkillWriteSupport {
         + "(the .skills folder of this project). With no layer, add skill writes user, and each other "
         + "operation writes the highest of these layers that holds the skill."
 
+    /// The `GeneratedContent` property name for `enabled`.
+    internal static let enabledKey = "enabled"
+
+    /// The optional `enabled` parameter of `add skill` and `edit skill`, with
+    /// one text that is true for the two.
+    ///
+    /// The text says the effect of `false`, as the first sentence of `disable
+    /// skill` does.
+    internal static let enabledParameter = ParamMeta(
+        name: enabledKey, type: .boolean, required: false,
+        description: "Whether the skill is on. False turns it off, thus no session can load it, and its files stay. "
+            + "A new skill is on.")
+
     /// The optional `layer` parameter of each write operation.
     internal static let layerParameter = ParamMeta(
         name: layerKey, type: .string, required: false, description: layerGuide)

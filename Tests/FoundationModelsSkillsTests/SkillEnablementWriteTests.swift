@@ -56,6 +56,29 @@ struct SkillEnablementWriteTests {
         #expect(answer == "\(action) the skill `\(Self.skillID)` in the user layer: `\(path)`.")
     }
 
+    /// `edit skill` with `enabled` writes the same file and gives the same
+    /// sentence as `enable skill` and `disable skill`, with the action of an
+    /// edit.
+    @Test(arguments: [(true, "enable skill"), (false, "disable skill")])
+    func editSkillWithEnabledDoesWhatEnableAndDisableDo(isEnabled: Bool, op: String) async throws {
+        let edited = try Fixture()
+        defer { edited.remove() }
+        try edited.writeSkill(in: .user, extraFrontmatter: "enabled: \(!isEnabled)\n")
+        let other = try Fixture()
+        defer { other.remove() }
+        try other.writeSkill(in: .user, extraFrontmatter: "enabled: \(!isEnabled)\n")
+
+        let answer = try await edited.tool.call(
+            arguments: GeneratedContent(
+                properties: ["op": "edit skill", "id": Self.skillID, "enabled": isEnabled]))
+        _ = try await other.call(op: op)
+
+        #expect(edited.isEnabled == isEnabled)
+        #expect(try edited.text(in: .user) == (try other.text(in: .user)))
+        let path = edited.skillFile(in: .user).path
+        #expect(answer == "Edited the skill `\(Self.skillID)` in the user layer: `\(path)`.")
+    }
+
     /// The write goes to the writable layer of the highest precedence that
     /// holds the skill, and the other copy stays as it is.
     @Test func disableSkillWritesTheHighestWritableLayer() async throws {
@@ -228,7 +251,7 @@ struct SkillEnablementWriteTests {
         let registry: SkillsRegistry
 
         /// The tool under test.
-        private let tool: SkillsCatalogTool
+        let tool: SkillsCatalogTool
 
         /// The endpoint under test.
         private let graph: SkillsGraph

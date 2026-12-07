@@ -49,7 +49,7 @@ struct SkillsGraphTests {
     private static let goldenFilePath = "Tests/Fixtures/skills.graphql"
 
     /// The selection of each field of a `Skill`.
-    private static let skillFields = "id name description parameters source marketplace marketplaceId enabled"
+    private static let skillFields = "id name description parameters layer { name } marketplace marketplaceId enabled"
 
     // MARK: - Rule 11
 
@@ -131,7 +131,7 @@ struct SkillsGraphTests {
         #expect(skill["name"] as? String == Self.onSkillID)
         #expect(skill["description"] as? String == Self.skillDescription)
         #expect(skill["parameters"] as? [String] == [Self.parameterSummary])
-        #expect(skill["source"] as? String == Self.projectSource)
+        #expect((skill["layer"] as? [String: Any])?["name"] as? String == Self.projectSource)
         #expect(skill["marketplace"] is NSNull)
         #expect(skill["marketplaceId"] is NSNull)
         #expect(skill["enabled"] as? Bool == true)

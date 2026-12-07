@@ -88,11 +88,6 @@ type Skill {
   layer: SkillLayer!
 
   """
-  The kind of the layer that gives the skill. Use layer { name } in place of it.
-  """
-  source: SkillLayerName!
-
-  """
   The marketplace of the skill, for example name@1a2b3c4, or null for a local skill.
   """
   marketplace: String

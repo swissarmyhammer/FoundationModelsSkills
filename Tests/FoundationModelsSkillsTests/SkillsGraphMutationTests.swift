@@ -47,7 +47,7 @@ struct SkillsGraphMutationTests {
     private static let keptFrontmatterLine = "license: MIT"
 
     /// The selection of a `Skill` in each mutation.
-    private static let skillSelection = "{ id rawDescription body source }"
+    private static let skillSelection = "{ id rawDescription body layer { name } }"
 
     /// A client that is not a device of the user.
     private static let externalClient = GraphQLViewer(clientId: "external-client", trust: .external)
@@ -278,18 +278,17 @@ struct SkillsGraphMutationTests {
     // MARK: - The layer
 
     /// `Skill.layer` gives the kind and the root of the layer that gives the
-    /// skill, and `source` gives the same kind.
+    /// skill.
     @Test func skillGivesItsLayer() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
 
-        let reply = try await fixture.run("{ skill(id: \"\(Self.userSkillID)\") { source layer { name root } } }")
+        let reply = try await fixture.run("{ skill(id: \"\(Self.userSkillID)\") { layer { name root } } }")
         let skill = try #require(reply.data?["skill"] as? [String: Any])
         let layer = try #require(skill["layer"] as? [String: Any])
 
         #expect(layer["name"] as? String == "USER")
         #expect(layer["root"] as? String == fixture.directories[1].path)
-        #expect(skill["source"] as? String == "USER")
     }
 
     /// A mutation that names a read-only layer gives `SKILL_READ_ONLY`.

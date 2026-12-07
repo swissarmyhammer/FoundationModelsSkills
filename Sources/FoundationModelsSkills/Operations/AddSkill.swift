@@ -102,14 +102,10 @@ public struct AddSkill: OperationDefinition {
         SkillWriteSupport.descriptionParameter,
         SkillWriteSupport.bodyParameter,
         SkillWriteSupport.contentParameter,
-        ParamMeta(
-            name: enabledKey, type: .boolean, required: false,
-            description: "Optional. False to make a skill that is off. A new skill is on."),
+        SkillWriteSupport.enabledParameter,
         SkillWriteSupport.layerParameter,
     ]
 
-    /// The `GeneratedContent` property name for `enabled`.
-    private static let enabledKey = "enabled"
 
     /// The sentence of a successful `add skill`.
     private static let sentence = SkillWriteSupport.Sentence(action: "Added", preposition: "to")
@@ -125,7 +121,7 @@ public struct AddSkill: OperationDefinition {
         description = try content.value(String?.self, forProperty: SkillWriteSupport.descriptionKey)
         body = try content.value(String?.self, forProperty: SkillWriteSupport.bodyKey)
         self.content = try content.value(String?.self, forProperty: SkillWriteSupport.contentKey)
-        enabled = try content.value(Bool?.self, forProperty: Self.enabledKey)
+        enabled = try content.value(Bool?.self, forProperty: SkillWriteSupport.enabledKey)
         layer = try content.value(String?.self, forProperty: SkillWriteSupport.layerKey)
     }
 
@@ -136,7 +132,7 @@ public struct AddSkill: OperationDefinition {
             required: [(SkillWriteSupport.idKey, id)],
             optional: [
                 (SkillWriteSupport.descriptionKey, description), (SkillWriteSupport.bodyKey, body),
-                (SkillWriteSupport.contentKey, content), (Self.enabledKey, enabled),
+                (SkillWriteSupport.contentKey, content), (SkillWriteSupport.enabledKey, enabled),
                 (SkillWriteSupport.layerKey, layer),
             ])
     }

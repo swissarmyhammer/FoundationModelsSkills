@@ -4,8 +4,9 @@ import Operations
 /// Writes one file of a skill in the user layer or the project layer:
 /// `SKILL.md`, or another file of the skill folder.
 ///
-/// A call gives `description`, `body` or the two, which change only these
-/// parts of the `SKILL.md`, or `content`: the full new text of one file. The
+/// A call gives `description`, `body`, `enabled` or more than one of them,
+/// which change only these parts of the `SKILL.md`, or `content`: the full new
+/// text of one file. `enabled` does what `enable skill` and `disable skill` do. The
 /// write goes to `SkillWriter.edit(name:fields:layer:)`. The skill
 /// folder must be in the layer, and the path uses the rules of
 /// `ReadResource`. A write of `SKILL.md` must be a valid skill file. The
@@ -38,6 +39,9 @@ public struct EditSkill: OperationDefinition {
     /// separate fields.
     public var content: String?
 
+    /// Whether the skill is on, or `nil` for no change.
+    public var enabled: Bool?
+
     /// The layer to write, `user` or `project`; `nil` is the writable
     /// layer of the highest precedence that holds the skill.
     public var layer: String?
@@ -68,11 +72,32 @@ public struct EditSkill: OperationDefinition {
     ///   - layer: The layer to write; `nil` is the writable layer of the
     ///     highest precedence that holds the skill.
     public init(id: String, path: String?, description: String?, body: String?, content: String?, layer: String?) {
+        self.init(
+            id: id, path: path, description: description, body: body, content: content, enabled: nil, layer: layer)
+    }
+
+    /// Creates an `EditSkill` operation with each field, `enabled` too.
+    ///
+    /// - Parameters:
+    ///   - id: The id of the skill.
+    ///   - path: The path of the file that `content` goes to, or `nil` for
+    ///     `SKILL.md`.
+    ///   - description: The description of the skill, or `nil`.
+    ///   - body: The Markdown body of the skill, or `nil`.
+    ///   - content: The full text of the file, in place of the two, or `nil`.
+    ///   - enabled: Whether the skill is on, or `nil` for no change.
+    ///   - layer: The layer to write; `nil` is the writable layer of the
+    ///     highest precedence that holds the skill.
+    public init(
+        id: String, path: String?, description: String?, body: String?, content: String?, enabled: Bool?,
+        layer: String?
+    ) {
         self.id = id
         self.path = path
         self.description = description
         self.body = body
         self.content = content
+        self.enabled = enabled
         self.layer = layer
     }
 
@@ -101,6 +126,7 @@ public struct EditSkill: OperationDefinition {
         SkillWriteSupport.descriptionParameter,
         SkillWriteSupport.bodyParameter,
         SkillWriteSupport.contentParameter,
+        SkillWriteSupport.enabledParameter,
         SkillWriteSupport.layerParameter,
     ]
 
@@ -122,6 +148,7 @@ public struct EditSkill: OperationDefinition {
         description = try content.value(String?.self, forProperty: SkillWriteSupport.descriptionKey)
         body = try content.value(String?.self, forProperty: SkillWriteSupport.bodyKey)
         self.content = try content.value(String?.self, forProperty: SkillWriteSupport.contentKey)
+        enabled = try content.value(Bool?.self, forProperty: SkillWriteSupport.enabledKey)
         layer = try content.value(String?.self, forProperty: SkillWriteSupport.layerKey)
     }
 
@@ -133,7 +160,7 @@ public struct EditSkill: OperationDefinition {
             optional: [
                 (Self.pathKey, path), (SkillWriteSupport.descriptionKey, description),
                 (SkillWriteSupport.bodyKey, body), (SkillWriteSupport.contentKey, content),
-                (SkillWriteSupport.layerKey, layer),
+                (SkillWriteSupport.enabledKey, enabled), (SkillWriteSupport.layerKey, layer),
             ])
     }
 
@@ -149,7 +176,8 @@ public struct EditSkill: OperationDefinition {
         ) { writer, layer in
             try writer.edit(
                 name: id,
-                fields: SkillWriteFields(description: description, body: body, content: content, path: path),
+                fields: SkillWriteFields(
+                    description: description, body: body, enabled: enabled, content: content, path: path),
                 layer: layer)
         }
     }

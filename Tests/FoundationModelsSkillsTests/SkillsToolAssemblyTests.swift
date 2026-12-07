@@ -331,7 +331,7 @@ struct SkillsToolAssemblyTests {
         "read resource": ["id", "path", "start", "end"],
         "run script": ["id", "path", "arguments", "timeout"],
         "add skill": ["id", "description", "body", "content", "enabled", "layer"],
-        "edit skill": ["id", "path", "description", "body", "content", "layer"],
+        "edit skill": ["id", "path", "description", "body", "content", "enabled", "layer"],
         "remove skill": ["id", "layer"],
         "enable skill": ["id"],
         "disable skill": ["id"],

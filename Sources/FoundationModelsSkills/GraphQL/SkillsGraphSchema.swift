@@ -79,10 +79,6 @@ struct SkillsGraphSkill: Sendable {
     /// The layer that gives the skill.
     let layer: SkillsGraphLayer
 
-    /// The kind of ``layer``. The field is older than ``layer`` and has
-    /// another type, thus it stays as its own field and is not an alias.
-    let source: SkillsGraphLayerName
-
     /// The marketplace of the skill, or `nil` for a local skill.
     let marketplace: String?
 
@@ -116,7 +112,6 @@ struct SkillsGraphSkill: Sendable {
         parameters = record.parameters
         let layerName = SkillsGraphLayerName(record.layer)
         layer = SkillsGraphLayer(name: layerName, root: content.layerRoot)
-        source = layerName
         marketplace = record.marketplace
         marketplaceId = record.marketplaceID.map { ToolkitID($0) }
         enabled = record.isEnabled
@@ -335,8 +330,6 @@ struct SkillsGraphAPI: API {
                     Field("parameters", at: \.parameters)
                         .description("The placeholder of each parameter, in order, for example <message> or [env].")
                     Field("layer", at: \.layer).description("The layer that gives the SKILL.md of the skill.")
-                    Field("source", at: \.source)
-                        .description("The kind of the layer that gives the skill. Use layer { name } in place of it.")
                     Field("marketplace", at: \.marketplace)
                         .description("The marketplace of the skill, for example name@1a2b3c4, or null for a local skill.")
                     Field("marketplaceId", at: \.marketplaceId)
