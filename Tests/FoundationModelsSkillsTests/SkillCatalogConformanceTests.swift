@@ -38,7 +38,7 @@ struct SkillCatalogConformanceTests {
 
         let problems = await GraphQLCatalogConformance.problems(
             tool: fixture.tool, endpoint: fixture.graph, rules: SkillsGraph.rules, noun: .skill,
-            columns: [.layer, .enabled, .diagnostics, .content, .path, .search])
+            columns: [.layer, .enabled, .diagnostics, .content, .path, .search, .tags])
 
         #expect(problems == [])
     }
@@ -158,6 +158,9 @@ struct SkillCatalogConformanceTests {
         /// The `enabled` field of the call, or `nil`.
         var enabled: Bool?
 
+        /// The `tags` field of the call, or `nil`.
+        var tags: [String]?
+
         /// The mutation of the endpoint.
         let mutation: String
 
@@ -197,6 +200,9 @@ struct SkillCatalogConformanceTests {
             input: #"id: "mine", enabled: false"#),
         Write(
             op: "enable skill", fields: ["id": skillID], mutation: "updateSkill", input: #"id: "mine", enabled: true"#),
+        Write(
+            op: "tag skill", fields: ["id": skillID], tags: ["Bug Fix", "review"], mutation: "updateSkill",
+            input: #"id: "mine", addTags: ["Bug Fix", "review"]"#),
     ]
 
     /// A write of the tool and the same write of the endpoint leave the same
@@ -210,7 +216,7 @@ struct SkillCatalogConformanceTests {
         }
         let before = try toolSide.files()
 
-        _ = try await toolSide.call(op: write.op, write.fields, enabled: write.enabled)
+        _ = try await toolSide.call(op: write.op, write.fields, enabled: write.enabled, tags: write.tags)
         let reply = try await endpointSide.run("mutation { \(write.mutation)(input: { \(write.input) }) { id } }")
 
         #expect(reply.codes.isEmpty)
@@ -292,12 +298,16 @@ struct SkillCatalogConformanceTests {
         ///   - op: The op string.
         ///   - fields: The text fields of the call.
         ///   - enabled: The `enabled` field, or `nil`.
+        ///   - tags: The `tags` field, or `nil`.
         /// - Returns: The answer.
         /// - Throws: An error of the tool.
-        func call(op: String, _ fields: [String: String] = [:], enabled: Bool? = nil) async throws -> String {
+        func call(
+            op: String, _ fields: [String: String] = [:], enabled: Bool? = nil, tags: [String]? = nil
+        ) async throws -> String {
             var properties: [(String, any ConvertibleToGeneratedContent)] = [("op", op)]
             properties += fields.map { ($0.key, $0.value) }
             if let enabled { properties.append(("enabled", enabled)) }
+            if let tags { properties.append(("tags", tags)) }
             return try await tool.call(
                 arguments: GeneratedContent(properties: properties, uniquingKeysWith: { _, new in new }))
         }

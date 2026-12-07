@@ -76,8 +76,9 @@ enum SkillFileText {
     ///
     /// The tags are the top-level `tags` key. A tag edit reads the current
     /// value of that key, applies the edit, and writes the list again; a key
-    /// that has a list keeps its form, flow or block. The `tags` of the
-    /// `metadata` map do not change. Each other byte stays, the same as for
+    /// that has a list keeps its form, flow or block. An edit that gives the
+    /// same tags writes no line. The `tags` of the `metadata` map do not
+    /// change. Each other byte stays, the same as for
     /// ``changed(_:description:body:enabled:)``.
     ///
     /// - Parameters:
@@ -100,7 +101,11 @@ enum SkillFileText {
             changes.append(.set(FrontmatterEnablement.key, .boolean(enabled)))
         }
         if let tagEdit {
-            changes.append(.set(tagsKey, .list(tagEdit.applied(to: topLevelTags(in: fileText)))))
+            let current = topLevelTags(in: fileText)
+            let tags = tagEdit.applied(to: current)
+            if tags != current {
+                changes.append(.set(tagsKey, .list(tags)))
+            }
         }
         return try FrontmatterLineEdit.edited(fileText, changes: changes, body: body.map(bodyText))
     }

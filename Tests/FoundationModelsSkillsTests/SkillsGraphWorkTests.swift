@@ -174,10 +174,13 @@ struct SkillsGraphWorkTests {
 
     /// The operations of the tool that have no root field of their own:
     /// the catalog contract puts `enable <noun>` and `disable <noun>` in the
-    /// field `enabled` of the input of `update<Noun>`.
+    /// field `enabled` of the input of `update<Noun>`, and `tag <noun>` and
+    /// `untag <noun>` in the fields `addTags` and `removeTags`.
     private static let operationsWithNoField: [GraphQLOperationException] = [
         .operation("enable skill", reason: "the field enabled of the input of updateSkill does it (catalog contract)"),
         .operation("disable skill", reason: "the field enabled of the input of updateSkill does it (catalog contract)"),
+        .operation("tag skill", reason: "the field addTags of the input of updateSkill does it (catalog contract)"),
+        .operation("untag skill", reason: "the field removeTags of the input of updateSkill does it (catalog contract)"),
     ]
 
     /// The statement of the one read-only operation on a mutation: in the
