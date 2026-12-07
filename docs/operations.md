@@ -67,8 +67,9 @@ whole session:
 
 `search skills`, `list skills`, `show skill`, `list resource`, `read resource`
 and `list diagnostics` have the read-only mark: a call changes nothing that the
-user, another session or a later call can see. `use skill` does not have it,
-because the body of a skill can run shell commands. The first sentence of the
+user, another session or a later call can see. `use skill` has it only when
+the tool mode is `.sandboxed`. In the `.open` mode, the load of a
+skill runs the shell commands of its body, and the description says so. The first sentence of the
 description of each operation with no mark names its worst effect.
 
 | op | parameters | behavior |

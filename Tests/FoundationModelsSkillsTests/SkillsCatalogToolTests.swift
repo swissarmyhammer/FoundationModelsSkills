@@ -158,7 +158,7 @@ struct SkillsCatalogToolTests {
 
         #expect(
             descriptions["use skill"]
-                == "Load the instructions of a skill, which can run the shell commands in its text. "
+                == "Load the instructions of a skill, and run the shell commands that the skill text has. "
                 + "Follow the instructions.")
         #expect(
             descriptions["search skills"]

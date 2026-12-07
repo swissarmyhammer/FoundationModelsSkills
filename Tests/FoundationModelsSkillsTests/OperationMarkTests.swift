@@ -1,4 +1,5 @@
 import FoundationModelsExtras
+import FoundationModelsMetadataRegistry
 import Testing
 
 @testable import FoundationModelsSkills
@@ -14,7 +15,7 @@ struct OperationMarkTests {
     /// The first sentence of each operation that can change something. A model
     /// reads only this sentence, thus it must name the worst effect.
     private static let firstSentences = [
-        "use skill: Load the instructions of a skill, which can run the shell commands in its text.",
+        "use skill: Load the instructions of a skill, and run the shell commands that the skill text has.",
         "run script: Run a script of a skill with the rights of the user, thus it can change or delete files "
             + "and start programs.",
         "add skill: Make a new skill, which takes the place of a skill with the same id in a lower layer.",
@@ -40,6 +41,22 @@ struct OperationMarkTests {
         #expect(OperationMarkCheck.operationsWithNoFirstSentence(in: descriptors).isEmpty)
         let sentences = descriptors.filter { !$0.isReadOnly }.map { "\($0.opString): \($0.firstSentence)" }
         #expect(sentences == Self.firstSentences)
+    }
+
+    /// In the sandboxed mode, the load of a skill runs no command, thus `use
+    /// skill` only reads.
+    @Test(arguments: [(ToolMode.open, false), (ToolMode.sandboxed, true)])
+    func useSkillOnlyReadsInTheSandboxedMode(mode: ToolMode, isReadOnly: Bool) throws {
+        let registry = SkillsRegistry(roots: [], mode: mode)
+        let agent = SkillSearchAgent(searcher: MetadataSearcher(items: [SkillMetadata]()))
+        let context = try SkillsToolContext(
+            registry: registry, searchAgent: agent, mode: mode, sandboxProbe: .fixed(false))
+
+        let descriptors = try SkillsTool.make(context: context).operationDescriptors
+        let use = try #require(descriptors.first { $0.opString == "use skill" })
+
+        #expect(use.isReadOnly == isReadOnly)
+        #expect(use.description.contains("shell commands") == !isReadOnly)
     }
 
     /// No operation with the mark has a verb that usually changes something,

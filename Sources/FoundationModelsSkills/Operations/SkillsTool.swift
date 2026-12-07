@@ -79,15 +79,18 @@ public enum SkillsTool {
 
     /// The operations of the tool in `mode`, in schema order.
     ///
-    /// - Parameter mode: The mode of the tools of the host.
-    /// - Returns: All the operations in `ToolMode.open`; each one but
-    ///   `RunScript` in `ToolMode.sandboxed`.
+    /// - Parameter mode: The mode of the tools of the host, which is also the
+    ///   mode of the registry.
+    /// - Returns: All the operations in `ToolMode.open`. In
+    ///   `ToolMode.sandboxed`, each one but `RunScript`, with
+    ///   `SandboxedUseSkill` in place of `UseSkill`.
     private static func operations(for mode: ToolMode) -> [AnyOperation<SkillsToolContext>] {
         let scriptOperations = mode == .open ? [AnyOperation(RunScript.self)] : []
+        let useOperation = mode == .open ? AnyOperation(UseSkill.self) : AnyOperation(SandboxedUseSkill.self)
         return [
             AnyOperation(SearchSkill.self),
             AnyOperation(ListSkill.self),
-            AnyOperation(UseSkill.self),
+            useOperation,
             AnyOperation(ShowSkill.self),
             AnyOperation(ListResource.self),
             AnyOperation(ReadResource.self),
