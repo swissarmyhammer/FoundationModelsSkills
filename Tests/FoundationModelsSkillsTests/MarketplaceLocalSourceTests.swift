@@ -108,7 +108,7 @@ struct MarketplaceLocalSourceTests {
         stack.layers = [DotfolderStack.Layer(source: .project, root: localRoot)]
         let events = GivenFolderEvents()
         let watcher = FolderWatcher(
-            events: events, groupingLatency: ReloadTestSupport.groupingLatency, clock: GivenClock())
+            events: events, clock: GivenClock())
         let registry = SkillsRegistry(marketplaces: provider, stack: stack, mode: .open, folderWatcher: watcher)
 
         _ = await events.nextMarker()

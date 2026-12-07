@@ -29,19 +29,9 @@ import Testing
 /// has Apple Intelligence.
 @Suite("Gated live-model hot-reload twin")
 struct HotReloadLiveTests {
-    /// The grouping latency of the folder watcher of this test: 200 ms.
-    ///
-    /// OPEN POINT (coordinator, 2026-12-07): this value has no source. It is
-    /// the quiet period of the earlier `DotfolderWatcher`, a choice and no
-    /// measurement. FolderWatch is to give one default with a measurement as
-    /// its source; then this test uses that default by name.
-    private static let groupingLatency = Duration.milliseconds(groupingLatencyMilliseconds)
-
-    /// The milliseconds of ``groupingLatency``: the open point above.
-    private static let groupingLatencyMilliseconds = 200
-
-    /// The one real folder watcher of this test, as a host has one.
-    private static let folderWatcher = FolderWatcher(groupingLatency: groupingLatency)
+    /// The one real folder watcher of this test, as a host has one, with the
+    /// measured default grouping latency of FolderWatch.
+    private static let folderWatcher = FolderWatcher()
 
     @Test(
         "an MCP-style add/remove burst stays searchable through a real .selection MetadataSearcher backed by the on-device model",

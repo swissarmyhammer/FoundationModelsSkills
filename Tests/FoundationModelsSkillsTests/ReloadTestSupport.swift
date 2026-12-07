@@ -15,21 +15,9 @@ import Testing
 /// The marketplace suites also use the `SKILL.md` helpers, so that the test
 /// target has one builder of `SKILL.md` text.
 enum ReloadTestSupport {
-    /// The grouping latency of the real folder watcher of the tests that
-    /// still wait on a real watch: 200 ms.
-    ///
-    /// OPEN POINT (coordinator, 2026-12-07): this value has no source. It is
-    /// the quiet period of the earlier `DotfolderWatcher`, a choice and no
-    /// measurement. FolderWatch is to give one default with a measurement as
-    /// its source. The tests with a real watch move to `GivenFolderEvents`
-    /// (a card after this one); the fake events need no real latency.
-    static let groupingLatency = Duration.milliseconds(groupingLatencyMilliseconds)
-
-    /// The milliseconds of ``groupingLatency``: the open point above.
-    private static let groupingLatencyMilliseconds = 200
-
-    /// The one real folder watcher of the tests, as a host has one.
-    static let folderWatcher = FolderWatcher(groupingLatency: groupingLatency)
+    /// The one real folder watcher of the tests, as a host has one, with the
+    /// measured default grouping latency of FolderWatch.
+    static let folderWatcher = FolderWatcher()
 
     /// A folder watcher whose events the test gives (`GivenFolderEvents`),
     /// with a clock that the test owns: no real FSEvents stream and no wait
@@ -42,7 +30,7 @@ enum ReloadTestSupport {
         let watcher: FolderWatcher
 
         init() {
-            watcher = FolderWatcher(events: events, groupingLatency: ReloadTestSupport.groupingLatency, clock: GivenClock())
+            watcher = FolderWatcher(events: events, clock: GivenClock())
         }
 
         /// Makes the watch of `root` live: waits for the marker of the

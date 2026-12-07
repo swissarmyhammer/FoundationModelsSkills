@@ -42,7 +42,7 @@ struct SkillsRegistryWatchTests {
                 try ReloadTestSupport.writeSkillFile(id: id, in: root)
             }
             let watcher = FolderWatcher(
-                events: events, groupingLatency: ReloadTestSupport.groupingLatency, clock: GivenClock())
+                events: events, clock: GivenClock())
             registry = SkillsRegistry(
                 layers: [DotfolderStack.Layer(source: .project, root: root)], mode: .open, policy: RenderPolicy(),
                 folderWatcher: watcher, telemetry: SkillsTracing.Telemetry(tracer: tracer))

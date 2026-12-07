@@ -4,19 +4,9 @@ import FoundationModelsSkills
 /// Builds the registry and the fused `skills` tool every demo mode shares,
 /// over the `FixtureStack` fixture library.
 enum SkillsDemoAssembly {
-    /// The grouping latency of the folder watcher of the demo: 200 ms.
-    ///
-    /// OPEN POINT (coordinator, 2026-12-07): this value has no source. It is
-    /// the quiet period of the earlier `DotfolderWatcher`, which was a choice
-    /// and no measurement. FolderWatch is to give one default with a
-    /// measurement as its source; then the demo uses that default by name.
-    static let groupingLatency = Duration.milliseconds(groupingLatencyMilliseconds)
-
-    /// The milliseconds of ``groupingLatency``: the open point above.
-    private static let groupingLatencyMilliseconds = 200
-
-    /// The folder watcher of the demo, the one watcher of this host.
-    static let folderWatcher = FolderWatcher(groupingLatency: groupingLatency)
+    /// The folder watcher of the demo, the one watcher of this host, with the
+    /// measured default grouping latency of FolderWatch.
+    static let folderWatcher = FolderWatcher()
 
     /// Builds a `SkillsRegistry` over `FixtureStack.make()`.
     ///
