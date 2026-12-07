@@ -745,6 +745,9 @@ public struct SkillsRegistry: Sendable {
         let provenance: SkillDiagnostic.Provenance
         /// The dates of the winning `SKILL.md`, read with this generation.
         let fileDates: FileDates
+        /// The effective tags: the tags of the winning `SKILL.md` and the
+        /// tags of the facts file, each tag one time by `TagKey`.
+        let tags: [String]
         let isModelVisible: Bool
         let isUserInvocable: Bool
         let isPreloaded: Bool
@@ -764,9 +767,12 @@ public struct SkillsRegistry: Sendable {
         ///     gives it.
         ///   - marketplace: The marketplace that layer came from, or `nil`
         ///     for a local skill.
+        ///   - facts: The entry of the skill in the facts file, or `nil`
+        ///     when the file has no entry for it.
         init(
             validated: ValidatedSkill, discovered: DiscoveredSkill, winningLayer: DotfolderStack.Layer,
-            contributingDirectories: [ContributingDirectory], marketplace: MarketplaceProvenance?
+            contributingDirectories: [ContributingDirectory], marketplace: MarketplaceProvenance?,
+            facts: ItemFacts?
         ) {
             id = validated.id
             frontmatter = validated.frontmatter
@@ -777,6 +783,7 @@ public struct SkillsRegistry: Sendable {
             self.marketplace = marketplace
             provenance = SkillDiagnostic.Provenance(discovered: discovered, marketplace: marketplace)
             fileDates = FileDates(of: SkillDiscovery.skillFileURL(in: discovered.skillDirectory))
+            tags = CatalogTags.effective(fileTags: validated.frontmatter.fileTags, facts: facts)
 
             let visibility = ResolvedVisibility(validated: validated)
             isModelVisible = visibility.isModelVisible
@@ -891,6 +898,11 @@ public struct SkillsRegistry: Sendable {
     /// preload, and not the user `/` menu. It goes into the `disabled` part
     /// of the generation instead, which only `records()` reads.
     ///
+    /// The facts file of the user layer (`SkillFactsFile`) gives more tags to
+    /// each skill. For a read-only skill, its `enabled` value also replaces
+    /// the `enabled` key of the `SKILL.md`, because the person cannot write
+    /// that file.
+    ///
     /// - Parameter plan: The layers to build the catalog over, lowest
     ///   precedence first, and the marketplace each of them came from.
     /// - Returns: The catalog, the skills that are off, both keyed by id,
@@ -901,19 +913,22 @@ public struct SkillsRegistry: Sendable {
         var disabled: [String: CatalogEntry] = [:]
         var diagnostics: [SkillDiagnostic] = []
         let documents = Self.skillDocuments(layers: plan.layers)
+        let facts = SkillFactsFile.facts(in: plan.layers)
 
         for discovered in SkillDiscovery(layers: plan.layers).discover() {
+            let winningLayer = plan.layers[discovered.rootIndex]
+            let itemFacts = facts?.facts(of: discovered.id)
             let validation = Self.validate(
                 discovered: discovered, document: documents[discovered.id]?.value,
-                marketplaces: plan.marketplaces, diagnostics: &diagnostics)
+                enabledFact: Self.enabledFact(itemFacts, of: winningLayer), marketplaces: plan.marketplaces,
+                diagnostics: &diagnostics)
             guard let loaded = validation, !loaded.validated.isHidden else {
                 continue
             }
             let entry = CatalogEntry(
-                validated: loaded.validated, discovered: discovered,
-                winningLayer: plan.layers[discovered.rootIndex],
+                validated: loaded.validated, discovered: discovered, winningLayer: winningLayer,
                 contributingDirectories: plan.contributingDirectories(for: discovered),
-                marketplace: plan.marketplaces.provenance(atLayerIndex: discovered.rootIndex))
+                marketplace: plan.marketplaces.provenance(atLayerIndex: discovered.rootIndex), facts: itemFacts)
             guard loaded.isEnabled else {
                 disabled[discovered.id] = entry
                 continue
@@ -925,6 +940,19 @@ public struct SkillsRegistry: Sendable {
         }
 
         return CatalogGeneration(catalog: catalog, disabled: disabled, diagnostics: diagnostics)
+    }
+
+    /// The `enabled` value of the facts file that a skill obeys.
+    ///
+    /// Only a read-only skill obeys it: a skill of the user layer or of the
+    /// project layer keeps its `enabled` key in its own `SKILL.md`.
+    ///
+    /// - Parameters:
+    ///   - facts: The entry of the skill in the facts file, or `nil`.
+    ///   - layer: The layer that gives the winning `SKILL.md` of the skill.
+    /// - Returns: The value, or `nil` when the skill obeys its `SKILL.md`.
+    private static func enabledFact(_ facts: ItemFacts?, of layer: DotfolderStack.Layer) -> Bool? {
+        SkillWriteLayer(source: layer.source) == nil ? facts?.enabled : nil
     }
 
     /// Runs `ParameterInference` over `validated` and converts every
@@ -1002,10 +1030,17 @@ public struct SkillsRegistry: Sendable {
     /// off, and it gets one `.skip` diagnostic with the text that Extras
     /// gives.
     ///
+    /// The `enabled` value of the facts file of a read-only skill replaces
+    /// the `enabled` key of its `SKILL.md`. Then the key of the file has no
+    /// effect, and a value of that key that is not a bool gives no
+    /// diagnostic.
+    ///
     /// - Parameters:
     ///   - discovered: The skill's discovery record.
     ///   - document: The winning `SKILL.md` of this id, or `nil` when the
     ///     stack could not read it.
+    ///   - enabledFact: The `enabled` value of the facts file that the skill
+    ///     obeys, or `nil` when the skill obeys its `SKILL.md`.
     ///   - marketplaces: Which marketplace each layer came from, so every
     ///     diagnostic names it.
     ///   - diagnostics: Accumulates every diagnostic raised.
@@ -1014,7 +1049,7 @@ public struct SkillsRegistry: Sendable {
     ///   unreadable `SKILL.md`.
     private static func validate(
         discovered: DiscoveredSkill,
-        document: FrontmatterDocument<FrontmatterDecoder.MetadataOutcome>?,
+        document: FrontmatterDocument<FrontmatterDecoder.MetadataOutcome>?, enabledFact: Bool?,
         marketplaces: MarketplaceProvenanceIndex, diagnostics: inout [SkillDiagnostic]
     ) -> LoadedSkill? {
         guard let document else {
@@ -1024,19 +1059,20 @@ public struct SkillsRegistry: Sendable {
                     message: Self.unreadableSkillFileMessage))
             return nil
         }
-        if case .invalid(let message) = document.enablement {
+        if enabledFact == nil, case .invalid(let message) = document.enablement {
             diagnostics.append(
                 Self.skipDiagnostic(
                     code: .invalidEnabled, discovered: discovered, marketplaces: marketplaces, message: message))
         }
+        let isEnabled = enabledFact ?? document.isEnabled
         let result = SkillValidator.validate(
             discovered: discovered,
             outcome: FrontmatterDecoder.Outcome(metadata: document.metadata, body: document.content),
             marketplaces: marketplaces)
-        if document.isEnabled {
+        if isEnabled {
             diagnostics.append(contentsOf: result.diagnostics)
         }
-        return result.skill.map { validated in LoadedSkill(validated: validated, isEnabled: document.isEnabled) }
+        return result.skill.map { validated in LoadedSkill(validated: validated, isEnabled: isEnabled) }
     }
 
     /// The text of the `.skip` diagnostic for a discovered skill whose
@@ -1360,7 +1396,7 @@ public struct SkillsRegistry: Sendable {
             source: entry.marketplace?.displayText)
         row.searchMetadata = SearchMetadata(
             ofSkill: entry.id, description: description, frontmatter: entry.frontmatter.values,
-            dates: entry.fileDates, layer: entry.winningLayer.source, isEnabled: isEnabled,
+            tags: entry.tags, dates: entry.fileDates, layer: entry.winningLayer.source, isEnabled: isEnabled,
             marketplaceID: entry.marketplace?.id)
         row.body = entry.body
         return row
@@ -1445,7 +1481,7 @@ public struct SkillsRegistry: Sendable {
         SkillRecord(
             id: entry.id, description: renderedDescription(entry: entry), parameters: parameterSummaries(entry: entry),
             layer: entry.winningLayer.source, marketplace: entry.marketplace?.displayText,
-            marketplaceID: entry.marketplace?.id, isEnabled: isEnabled)
+            marketplaceID: entry.marketplace?.id, isEnabled: isEnabled, tags: entry.tags)
     }
 
     // MARK: - commandListing()

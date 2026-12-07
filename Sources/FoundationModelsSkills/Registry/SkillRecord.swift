@@ -2,7 +2,7 @@ import FoundationModelsExtras
 
 /// One skill on disk, as `SkillsRegistry.records()` gives it to a host view:
 /// its id, its rendered description, its parameter placeholders, the layer
-/// and the marketplace it comes from, and whether it is on.
+/// and the marketplace it comes from, whether it is on, and its tags.
 ///
 /// A record exists for each skill that loads, also for a skill that its
 /// `enabled` key turns off. That is the difference to `SkillMetadata`, which
@@ -33,6 +33,14 @@ public struct SkillRecord: Sendable, Equatable {
     public var marketplaceID: String?
 
     /// Whether the skill is on: `false` when its `enabled` key turns it off,
-    /// or when that key holds a value that is not a bool.
+    /// or when that key holds a value that is not a bool. For a read-only
+    /// skill, the `enabled` value of the facts file of the user layer
+    /// replaces the key of the `SKILL.md`.
     public var isEnabled: Bool
+
+    /// The effective tags of the skill: the tags of its `SKILL.md`, and then
+    /// the tags that the facts file of the user layer gives it. Each tag is
+    /// here one time by the tag rule of FoundationModelsExtras (`TagKey`),
+    /// with its first spelling.
+    public var tags: [String]
 }

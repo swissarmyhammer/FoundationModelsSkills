@@ -5,10 +5,6 @@ extension SearchMetadata {
     /// The key of the layer of a skill, the name of the field of the endpoint.
     private static let layerKey = "layer"
 
-    /// The key of the tags in the `metadata` map, where the Agent Skills
-    /// specification puts the keys that it does not define.
-    private static let nestedTagsKey = "metadata.tags"
-
     /// The noun of the item that gives a marketplace skill. A query names the
     /// marketplace with `marketplace:<id>` or `@<id>`.
     private static let marketplaceNoun = "marketplace"
@@ -18,12 +14,15 @@ extension SearchMetadata {
     /// The frontmatter goes to the registry as it is. The id is the name of a
     /// skill, the rendered description replaces the raw one, and a date of the
     /// file is there only when the frontmatter does not have that date. The tags
-    /// are the top-level `tags` and the `tags` of the `metadata` map together.
+    /// are the effective tags of the skill: the top-level `tags` and the `tags`
+    /// of the `metadata` map together, and the tags of the facts file of the
+    /// user layer. Thus `#tag` and `tags:` find a tag that `tag skill` gave.
     ///
     /// - Parameters:
     ///   - id: The id of the skill.
     ///   - description: The rendered description.
     ///   - frontmatter: Each top-level key of the `SKILL.md` with its value.
+    ///   - tags: The effective tags of the skill (`SkillRecord.tags`).
     ///   - dates: The dates of the `SKILL.md`.
     ///   - layer: The layer that gives the skill.
     ///   - isEnabled: Whether the skill is on. The key `enabled` always has this
@@ -31,12 +30,11 @@ extension SearchMetadata {
     ///   - marketplaceID: The id of the marketplace, or `nil` for a local
     ///     skill.
     init(
-        ofSkill id: String, description: String, frontmatter: [String: FrontmatterValue], dates: FileDates,
-        layer: DotfolderStack.Source, isEnabled: Bool, marketplaceID: String?
+        ofSkill id: String, description: String, frontmatter: [String: FrontmatterValue], tags: [String],
+        dates: FileDates, layer: DotfolderStack.Source, isEnabled: Bool, marketplaceID: String?
     ) {
         var values = frontmatter.mapValues(MetadataValue.init)
-        let nestedTags = SearchMetadata(values)[Self.nestedTagsKey].map(MetadataValue.scalar)
-        values[Key.tags] = .list([values[Key.tags] ?? .null] + nestedTags)
+        values[Key.tags] = tags.isEmpty ? nil : .list(tags.map(MetadataValue.text))
         values[Key.name] = .text(id)
         values[Key.description] = .text(description)
         values[Self.layerKey] = .text(SkillsGraphLayerName(layer).rawValue)
