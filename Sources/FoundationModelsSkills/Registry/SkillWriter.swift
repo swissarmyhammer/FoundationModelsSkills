@@ -252,10 +252,10 @@ public struct SkillWriter: Sendable {
     /// tags, or more than one of them, into the `SKILL.md` of the skill
     /// `name` in `layer`.
     ///
-    /// With no tag change, all the changes are one line edit of the file.
-    /// With a tag change, the one call
+    /// The one call
     /// `CatalogTags.write(id:itemFile:changes:body:tags:facts:check:)` of
-    /// Extras does the whole edit (rule h of the tags design): the field
+    /// Extras does the whole edit (rules h and w of the tags design), with an
+    /// empty `TagEdit` when the call changes no tag: the field
     /// changes, the body and the added tags go to the `SKILL.md` in one line
     /// edit, a removed tag goes from the `SKILL.md` and from the facts entry
     /// of the skill, and Extras orders the two writes and puts the facts
@@ -301,20 +301,16 @@ public struct SkillWriter: Sendable {
                 }
             }
             do {
-                guard let tagEdit else {
-                    let text = try SkillFileText.changed(
-                        current, description: description, body: body, enabled: enabled)
-                    try check(text)
-                    try text.write(to: fileURL, atomically: true, encoding: .utf8)
-                    return .success(target.result(path: fileURL))
-                }
-                if let tag = SkillFileText.nestedOnlyTag(in: tagEdit.remove, of: current) {
+                if let tagEdit, let tag = SkillFileText.nestedOnlyTag(in: tagEdit.remove, of: current) {
                     return .corrective(Self.nestedTagMessage(tag, file: fileURL))
                 }
+                // A write with no tag change gives an empty `TagEdit`: each
+                // write of a writable skill is the one shared call (rule w).
+                let edit = try tagEdit?.edit ?? CatalogTags.edit(add: [], remove: [])
                 try CatalogTags.write(
                     id: name, itemFile: fileURL,
                     changes: SkillFileText.fieldChanges(description: description, enabled: enabled),
-                    body: body.map(SkillFileText.bodyText), tags: tagEdit.edit,
+                    body: body.map(SkillFileText.bodyText), tags: edit,
                     facts: SkillFactsFile.facts(in: registry.layers), check: check)
                 return .success(target.result(path: fileURL))
             } catch let error as InvalidSkillFile {

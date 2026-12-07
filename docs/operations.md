@@ -359,7 +359,11 @@ tags. The tags design of `FoundationModelsExtras` gives the rules:
   file. Extras writes the facts file first, and puts its entry back when the
   write of the `SKILL.md` fails; a failed write gives `FILE_FAILED`. The
   body of an `updateSkill` goes in the same call, and the check of the new
-  `SKILL.md` runs before any write. `untag` of a tag that only
+  `SKILL.md` runs before any write. A write with no tag change is the same
+  call with an empty tag change, thus each write of a writable skill has one
+  path. An added tag that the facts entry has moves to the `SKILL.md`.
+  `content` and a tag change in one `updateSkill` are refused with
+  `INVALID_SKILL`: the new content holds the key `tags`. `untag` of a tag that only
   `metadata.tags` has is refused: move the tags to the top-level key first. The facts `enabled` of a writable
   skill has no effect, and the advisory `IGNORED_FACTS_ENABLED` says so.
 - A read-only skill (only in a `defaults` or a `marketplace` layer) takes no

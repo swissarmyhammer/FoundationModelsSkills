@@ -226,6 +226,16 @@ struct SkillDiagnosticCodeTests {
         #expect(tested.sorted() == SkillDiagnostic.Code.allCases.map(\.rawValue).sorted())
     }
 
+    /// The codes of the tags design are the code constants of Extras. A raw
+    /// value of an enum must be a literal, thus this test keeps the two equal.
+    @Test(arguments: [
+        (SkillDiagnostic.Code.invalidTags, CatalogTags.Code.invalidTags),
+        (SkillDiagnostic.Code.ignoredFactsEnabled, CatalogTags.Code.ignoredFactsEnabled),
+    ])
+    func theTagCodesAreTheCodesOfExtras(code: SkillDiagnostic.Code, constant: String) {
+        #expect(code.rawValue == constant)
+    }
+
     /// The initializer with no code gives `DECODE_NOTE`.
     @Test func theInitializerWithNoCodeGivesDecodeNote() {
         let diagnostic = SkillDiagnostic(

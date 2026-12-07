@@ -554,6 +554,18 @@ struct SkillTagWriteTests {
         #expect(reply.codes == ["INVALID_SKILL"] && (try fixture.localText()) == before)
     }
 
+    /// Full new content and a tag change in one `updateSkill` are refused
+    /// with `INVALID_SKILL` (rule y): the content holds the key `tags`.
+    @Test func contentAndTagsInOneCallAreRefused() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+
+        let reply = try await fixture.update(
+            Self.localID, "content: \"---\\nname: mine\\n---\\n\", addTags: [\"\(Self.writtenTag)\"]")
+
+        #expect(reply.codes == ["INVALID_SKILL"])
+    }
+
     /// An empty tag gives `INVALID_TAGS`.
     @Test func anEmptyTagIsRefusedByTheEndpoint() async throws {
         let fixture = try Fixture()

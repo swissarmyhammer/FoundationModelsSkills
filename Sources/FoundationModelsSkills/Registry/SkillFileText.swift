@@ -42,37 +42,12 @@ enum SkillFileText {
         return try FrontmatterLineEdit.edited(bodyText(body), changes: changes)
     }
 
-    /// The text of an existing `SKILL.md` with a new description, a new
-    /// body, a new `enabled` value, or more than one of them.
-    ///
-    /// The change is a line edit of the frontmatter (`FrontmatterLineEdit` of
-    /// FoundationModelsExtras): it changes only the lines of the keys that it
-    /// sets. Each comment, each quote, the style and the order of the other
-    /// keys, the blank lines and the line breaks stay byte for byte. A body
-    /// change keeps the frontmatter text as it is. The frontmatter is never
-    /// written again from its parsed form, because that loses each comment.
-    ///
-    /// - Parameters:
-    ///   - fileText: The full text of the current file.
-    ///   - description: The new description, or `nil` for no change. A text
-    ///     with a line break is a block literal.
-    ///   - body: The new body, or `nil` for no change.
-    ///   - enabled: The new `enabled` value, or `nil` for no change. It
-    ///     replaces each current value, also one that is not a bool.
-    /// - Returns: The full new text.
-    /// - Throws: `FrontmatterEditError` when the frontmatter cannot be edited
-    ///   by lines; then nothing changes.
-    static func changed(
-        _ fileText: String, description: String?, body: String?, enabled: Bool?
-    ) throws(FrontmatterEditError) -> String {
-        try FrontmatterLineEdit.edited(
-            fileText, changes: fieldChanges(description: description, enabled: enabled), body: body.map(bodyText))
-    }
-
     /// The frontmatter changes of a new description, a new `enabled` value,
-    /// or the two. `SkillWriter` gives them to `CatalogTags.write(id:itemFile:changes:tags:facts:)`
-    /// of Extras for a write with tags, and to ``changed(_:description:body:enabled:)``
-    /// for a write with no tags.
+    /// or the two. `SkillWriter` gives them to
+    /// `CatalogTags.write(id:itemFile:changes:body:tags:facts:check:)` of
+    /// Extras, which changes only the lines of these keys: each comment, each
+    /// quote, the other keys, the blank lines and the line breaks stay byte
+    /// for byte.
     ///
     /// - Parameters:
     ///   - description: The new description, or `nil` for no change. A text

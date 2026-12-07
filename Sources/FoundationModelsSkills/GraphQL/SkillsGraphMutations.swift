@@ -130,15 +130,15 @@ enum SkillsGraphError: CodedError, Equatable {
 
     /// The code of `TagEditError` of Extras, the same for each noun of the
     /// catalog contract.
-    static let invalidTagsCode = "INVALID_TAGS"
+    static let invalidTagsCode = CatalogTags.Code.invalidTags
 
     /// The code of `TagWriteError` of Extras: a write of tags could not write
     /// a file.
-    static let fileFailedCode = "FILE_FAILED"
+    static let fileFailedCode = CatalogTags.Code.fileFailed
 
     /// The code of `FrontmatterEditError` of Extras: the line edit cannot
     /// change the frontmatter of the file.
-    static let uneditableFileCode = "UNEDITABLE_FILE"
+    static let uneditableFileCode = CatalogTags.Code.uneditableFile
 
     /// The code of a run that a gate of `run script` refused. No code of the
     /// catalog contract covers a refused run, thus the noun adds it.

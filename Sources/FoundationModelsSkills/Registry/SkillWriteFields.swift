@@ -64,6 +64,9 @@ struct SkillWriteFields: Sendable, Equatable {
 
     /// The corrective of a combination that is not permitted, or `nil`.
     fileprivate var conflictMessage: String? {
+        if content != nil, hasTagField {
+            return "The new content holds the key tags; give the tags there, or change them in a call of their own."
+        }
         if content != nil, hasSeparateField {
             return "`content` is the full text of the file. Give `content`, or give the separate fields "
                 + "(`description`, `body`, `enabled`, the tags), and not the two."

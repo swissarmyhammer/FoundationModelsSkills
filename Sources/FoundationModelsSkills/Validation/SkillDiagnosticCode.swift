@@ -61,14 +61,17 @@ extension SkillDiagnostic {
 
         /// The `tags` key is not a list of texts, for example `tags: git`, or
         /// the tags are in the `metadata` map. The skill loads with the tags
-        /// that `CatalogTags.fileTags(of:)` reads.
+        /// that `CatalogTags.fileTags(of:)` reads. A raw value must be a
+        /// literal; `SkillDiagnosticCodeTests` checks that it is
+        /// `CatalogTags.Code.invalidTags`.
         case invalidTags = "INVALID_TAGS"
 
         // MARK: The facts file
 
         /// The facts file gives `enabled` to a skill of the user or the
         /// project layer. Its own `SKILL.md` holds `enabled`, thus the value
-        /// of the facts file has no effect.
+        /// of the facts file has no effect. `SkillDiagnosticCodeTests` checks
+        /// that the raw value is `CatalogTags.Code.ignoredFactsEnabled`.
         case ignoredFactsEnabled = "IGNORED_FACTS_ENABLED"
 
         // MARK: The render
