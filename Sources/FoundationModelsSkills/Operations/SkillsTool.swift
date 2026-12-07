@@ -19,14 +19,6 @@ public enum SkillsTool {
     /// `search skills` or `list skills` answer.
     internal static let toolName = "skills"
 
-    /// The limit that each `make` factory had before the limit was optional.
-    /// No code of this package reads it.
-    @available(
-        *, deprecated,
-        message: "The catalog list has no default limit. Give nil for the full list, or the limit of the host."
-    )
-    public static let defaultCatalogCharacterLimit = 8_000
-
     /// Builds the fused `skills` tool over `context`.
     ///
     /// The operations dispatch through `AnyOperation` against the shared
