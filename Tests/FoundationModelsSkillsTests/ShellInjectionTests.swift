@@ -94,6 +94,14 @@ struct ShellInjectionTests {
                 name: "a fenced block executes, replacing the whole fenced region",
                 body: "```!\nprintf fenced\n```", expected: "fenced"
             ),
+            (
+                name: "spaces and tabs after the opening marker do not change a fenced block",
+                body: "```! \t \nprintf fenced\n```", expected: "fenced"
+            ),
+            (
+                name: "a fenced block with more text after the marker does not execute",
+                body: "```! bash\nprintf nope\n```", expected: "```! bash\nprintf nope\n```"
+            ),
         ])
     func recognitionGrammarMatchesExpectedForm(name: String, body: String, expected: String) async throws {
         let workingDirectory = try makeTempDirectory()

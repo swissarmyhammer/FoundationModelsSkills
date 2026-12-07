@@ -252,10 +252,11 @@ public struct ShellInjection: ShellRenderPass {
     /// fenced ` ```! ` block, anchored to its own lines via `.anchorsMatchLines` so `^`/`$` bind
     /// per line rather than only at the whole text's start and end. The fenced content capture
     /// (`[\s\S]*?`) matches across newlines without needing `.dotMatchesLineSeparators`, and its
-    /// closing fence tolerates trailing horizontal whitespace before end-of-line.
+    /// opening and closing fences each permit spaces and tabs before the end of the line, as
+    /// CommonMark does.
     private static let injectionPattern = try! NSRegularExpression(
         pattern:
-            #"(?<![^\s])!`(?<\#(GroupName.inlineCommand)>[^`\n]+)`|^```!\n(?<\#(GroupName.fencedCommand)>[\s\S]*?)\n```[ \t]*$"#,
+            #"(?<![^\s])!`(?<\#(GroupName.inlineCommand)>[^`\n]+)`|^```![ \t]*\n(?<\#(GroupName.fencedCommand)>[\s\S]*?)\n```[ \t]*$"#,
         options: [.anchorsMatchLines])
 
     /// The matching options `parts(of:precededBy:)` scans each span under.
