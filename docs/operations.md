@@ -86,7 +86,7 @@ description of each operation with no mark names its worst effect.
 | `remove skill` | `id` (req), `layer?` | Deletes the folder of the skill, with all its files, from one writable layer. A copy in another layer stays. The answer is one plain-text sentence that names the skill, the layer and the path of the folder. |
 | `enable skill` | `id` (req) | Turns a skill on: writes `enabled: true` into its `SKILL.md`, in the writable layer of the highest precedence that holds the skill. The answer is one plain-text sentence that names the skill, the layer and the path of the file. |
 | `disable skill` | `id` (req) | Turns a skill off: writes `enabled: false`, with the same rules as `enable skill`. The files stay, and no model surface shows the skill. |
-| `list diagnostics` | — | Lists each finding of the load of the skills, one line each: the severity, the code, the id of the skill, the path of its `SKILL.md`, and the message. A skill that does not load is in the list too. See [The diagnostics](#the-diagnostics). |
+| `list diagnostics` | `limit?`, `cursor?` | Lists one page of the findings of the load of the skills, one line each: the severity, the code, the id of the skill, the path of its `SKILL.md`, and the message. A skill that does not load is in the list too. See [The diagnostics](#the-diagnostics). |
 
 ### The other names of an operation
 
@@ -163,8 +163,9 @@ of the endpoint.
 
 ### The pages
 
-`search skills`, `list skills` and `list resource` of the tool, and the queries
-`skills` and `searchSkills` of the endpoint, give pages. The page types and the
+`search skills`, `list skills`, `list resource` and `list diagnostics` of the
+tool, and the queries `skills`, `searchSkills`, `listResources` and
+`diagnostics` of the endpoint, give pages. The page types and the
 cursor come from FoundationModelsExtras, thus each noun of the family pages in
 the same way.
 
@@ -184,8 +185,11 @@ the same way.
   shows the skills that fit whole, and the cursor gives the first skill that
   was cut. When the first skill alone does not fit, the page shows it cut, and
   the cursor follows it, so that each call moves forward.
-- `list diagnostics` and `diagnostics` give no page yet: the shared
-  diagnostics field of FoundationModelsExtras has no `first` and no `after`.
+- `list diagnostics` and `diagnostics` give pages too. A finding has no
+  unique id, thus their cursor names a position with a check value of the
+  finding (`CatalogDiagnostic.page(of:request:)` of FoundationModelsExtras).
+  When the list changed so that the finding at that position is not the
+  same, the call gives `INVALID_CURSOR`, and the caller starts again.
 
 ### The error codes of the endpoint
 

@@ -241,8 +241,8 @@ struct SkillDiagnosticCodeTests {
         let fixture = try Fixture(texts: [Self.brokenText])
         defer { fixture.remove() }
 
-        let data = try await fixture.data(of: "{ found: \(field) { \(Self.diagnosticFields) } skills { items { id } } }")
-        let findings = try #require(data["found"] as? [[String: Any]])
+        let data = try await fixture.data(of: "{ found: \(field) { items { \(Self.diagnosticFields) } } skills { items { id } } }")
+        let findings = try #require((data["found"] as? [String: Any])?["items"] as? [[String: Any]])
 
         #expect(findings.count == 1)
         #expect(findings.first?["code"] as? String == "DECODE_FAILURE")

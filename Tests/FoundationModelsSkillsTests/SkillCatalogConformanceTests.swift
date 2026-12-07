@@ -135,8 +135,8 @@ struct SkillCatalogConformanceTests {
         try fixture.write("---\nname: [unterminated\n---\nBody.\n", id: Self.brokenSkillID)
 
         let answer = try await fixture.call(op: "list diagnostics")
-        let data = try #require(try await fixture.run("{ diagnostics { code severity id path message } }").data)
-        let diagnostics = try #require(data["diagnostics"] as? [[String: Any]])
+        let diagnostics = try await fixture.run("{ diagnostics { items { code severity id path message } } }")
+            .items(at: "diagnostics")
         let lines = diagnostics.map { diagnostic in
             let field = { (name: String) in diagnostic[name] as? String ?? "" }
             return "- \(field("severity")) \(field("code")) `\(field("id"))` (`\(field("path"))`): \(field("message"))"

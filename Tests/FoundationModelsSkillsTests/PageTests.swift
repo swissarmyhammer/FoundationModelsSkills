@@ -204,4 +204,32 @@ struct PageTests {
         #expect(await GraphQLPageConformance.problems(ofList: "skills", on: endpoint) == [])
         #expect(await GraphQLPageConformance.problems(ofList: "listSkills", on: endpoint) == [])
     }
+
+    // MARK: - The diagnostics
+
+    /// `list diagnostics` gives pages of 10 with a cursor, each finding one
+    /// time, and the query `diagnostics` passes the page check of
+    /// FoundationModelsExtras. Each of the 11 skills does not load, thus each
+    /// gives one finding with its own id.
+    @Test func theDiagnosticsGivePagesOfTen() async throws {
+        let root = try HotReloadTestSupport.makeTempDirectory()
+        defer { LayerFixtureSupport.removeDirectories([root]) }
+        let brokenIDs = (1...GraphQLPageConformance.itemCount).map { String(format: "broken-%02d", $0) }
+        for id in brokenIDs {
+            _ = try LayerFixtureSupport.writeTextFile("---\nname: [unterminated\n---\nBody.\n", at: "\(id)/SKILL.md", in: root)
+        }
+        let context = try FixtureLibrary.makeSkillsToolContext(registry: SkillsRegistry(roots: [root], mode: .open))
+        let endpoint = try #require(try SkillsTool.make(context: context).graphQLEndpoints.first)
+
+        let pages = try await Self.pages { cursor in
+            let text = try await ListDiagnostics(limit: nil, cursor: cursor).execute(in: context)
+            return (text, brokenIDs.filter { text.contains("`\($0)`") })
+        }
+
+        #expect(pages.map(\.count) == [10, 1])
+        #expect(pages.flatMap { $0 }.sorted() == brokenIDs)
+        #expect(await GraphQLPageConformance.problems(ofList: "diagnostics", on: endpoint) == [])
+        #expect(try await ListDiagnostics(limit: 0, cursor: nil).execute(in: context).hasPrefix("INVALID_PAGE_SIZE: "))
+        #expect(try await ListDiagnostics(limit: nil, cursor: "no").execute(in: context).hasPrefix("INVALID_CURSOR: "))
+    }
 }

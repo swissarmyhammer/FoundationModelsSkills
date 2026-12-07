@@ -17,7 +17,9 @@ extension Page {
     ///
     /// When the answer shows each item, the cursor is ``Page/nextCursor``.
     /// When it shows fewer, the cursor names the last item that it shows, so
-    /// that the next page starts with the first item that was cut.
+    /// that the next page starts with the first item that was cut. This is
+    /// the cursor that `ListPaging.page(of:id:order:request:)` gives for an
+    /// item with no order value.
     ///
     /// - Parameters:
     ///   - count: The number of items that the answer shows.
