@@ -100,6 +100,35 @@ struct SkillNounAliasTests {
         #expect(try GraphQLTestSupport.codes(of: response).isEmpty && response.contains(Self.skillID))
     }
 
+    /// The endpoint takes the other names that the tool takes: `discover`
+    /// for `search`, `call` and `invoke` for `use`, and `file` for
+    /// `resource`. Each alias gives the result of its field.
+    @Test(arguments: [
+        ("discoverSkills(query: \"mine\") { items { item { id } } }", "discoverSkills"),
+        ("listFiles(id: \"mine\") { total }", "listFiles"),
+    ])
+    func eachVerbAliasOfAQueryResolves(field: String, key: String) async throws {
+        let fixture = try await Fixture()
+        defer { fixture.remove() }
+
+        let response = try await fixture.run("{ \(field) }")
+
+        #expect(try GraphQLTestSupport.codes(of: response).isEmpty)
+        #expect(try GraphQLTestSupport.data(of: response)[key] != nil)
+    }
+
+    /// `callSkill` and `invokeSkill` are aliases of `useSkill`.
+    @Test(arguments: ["callSkill", "invokeSkill"])
+    func eachVerbAliasOfUseSkillResolves(field: String) async throws {
+        let fixture = try await Fixture()
+        defer { fixture.remove() }
+
+        let response = try await fixture.run("mutation { \(field)(input: { id: \"\(Self.skillID)\" }) }")
+
+        #expect(try GraphQLTestSupport.codes(of: response).isEmpty)
+        #expect(try GraphQLTestSupport.data(of: response)[field] is String)
+    }
+
     /// Each alias of `id` names the skill in `skill(id:)` and in the input of
     /// a mutation.
     @Test(arguments: ["id", "name", "skillName", "skillId", "skillID"])

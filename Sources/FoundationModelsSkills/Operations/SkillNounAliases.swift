@@ -29,8 +29,8 @@ extension NounAliasTable {
 
     static let skill: NounAliasTable = {
         var table = makeCatalog(singular: skillOperationNoun, plural: SkillsTool.toolName)
-        table.verbs[SearchSkill.verb, default: []].append("discover")
-        table.verbs[UseSkill.verb] = ["call", "invoke"]
+        table.verbs[SearchSkill.verb, default: []].append(discoverVerb)
+        table.verbs[UseSkill.verb] = useVerbAliases
         // `listResources` gives a page, thus its arguments `first` and
         // `after` take the names of the tool, `limit` and `cursor`, as the
         // list and the search of a skill do.
@@ -39,10 +39,23 @@ extension NounAliasTable {
         // The root fields of the work verbs and of the files of a skill are
         // fields of the noun too, thus the aliases of `id` reach their
         // arguments and their `input` fields. They have no other name.
-        table.rootFields["Query", default: [:]]["listResources"] = []
-        table.rootFields["Query", default: [:]]["readResource"] = []
-        table.rootFields["Mutation", default: [:]]["useSkill"] = []
+        // The endpoint takes the same other names as the tool: the verbs
+        // `call` and `invoke` for `use`, `discover` for `search`, and the
+        // noun `file` for `resource`. Until Extras derives the aliases of
+        // the root fields from the verbs, this table states them.
+        table.rootFields["Query", default: [:]]["listResources"] = ["listFiles"]
+        table.rootFields["Query", default: [:]]["readResource"] = ["readFile"]
+        table.rootFields["Query", default: [:]]["searchSkills", default: []].append(discoverVerb + "Skills")
+        table.rootFields["Mutation", default: [:]]["useSkill"] = useVerbAliases.map { $0 + "Skill" }
         table.rootFields["Mutation", default: [:]]["runScript"] = []
         return table
     }()
+
+    /// The verb aliases of `use skill` in the tool, and the start of the
+    /// aliases of `useSkill` in the endpoint.
+    private static let useVerbAliases = ["call", "invoke"]
+
+    /// The verb alias of `search skills` in the tool, and the start of the
+    /// alias of `searchSkills` in the endpoint.
+    private static let discoverVerb = "discover"
 }
