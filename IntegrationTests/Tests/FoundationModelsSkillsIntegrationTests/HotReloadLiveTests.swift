@@ -1,3 +1,4 @@
+import FolderWatch
 import Foundation
 import FoundationModels
 import FoundationModelsMetadataRegistry
@@ -28,6 +29,17 @@ import Testing
 /// has Apple Intelligence.
 @Suite("Gated live-model hot-reload twin")
 struct HotReloadLiveTests {
+    /// The grouping latency of the folder watcher of this test: 200 ms.
+    ///
+    /// OPEN POINT (coordinator, 2026-12-07): this value has no source. It is
+    /// the quiet period of the earlier `DotfolderWatcher`, a choice and no
+    /// measurement. FolderWatch is to give one default with a measurement as
+    /// its source; then this test uses that default by name.
+    private static let groupingLatency = Duration.milliseconds(200)
+
+    /// The one real folder watcher of this test, as a host has one.
+    private static let folderWatcher = FolderWatcher(groupingLatency: groupingLatency)
+
     @Test(
         "an MCP-style add/remove burst stays searchable through a real .selection MetadataSearcher backed by the on-device model",
         .enabled(
@@ -41,13 +53,13 @@ struct HotReloadLiveTests {
         try Self.writeSkillFile(id: "toolA", in: root, descriptionSuffix: "reads a file from disk")
 
         let config = SelectionConfig(model: SystemLanguageModel.default)
-        // `watch: true` -- the twin's whole point is to drive a REAL reload
-        // through the registry, not to read a catalog frozen at construction
-        // time. `SkillsRegistry(roots:mode:)` alone defaults to `watch: false`
-        // (`metadata()` never changes after `init`, regardless of later
-        // filesystem writes). With a frozen catalog, `toolA` stays in the
-        // catalog, and the removal assertion below proves nothing.
-        let registry = SkillsRegistry(roots: [root], mode: .open, watch: true)
+        // A real folder watcher -- the twin's whole point is to drive a REAL
+        // reload through the registry, not to read a catalog frozen at
+        // construction time. `SkillsRegistry(roots:mode:)` alone watches no
+        // folder (`metadata()` never changes after `init`, regardless of
+        // later filesystem writes). With a frozen catalog, `toolA` stays in
+        // the catalog, and the removal assertion below proves nothing.
+        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: Self.folderWatcher)
         let searcher = MetadataSearcher(
             items: registry.metadata().filter(\.isModelVisible), mode: .selection, selection: config)
         let agent = SkillSearchAgent(searcher: searcher)

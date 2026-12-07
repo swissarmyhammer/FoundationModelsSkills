@@ -5,12 +5,12 @@ import Testing
 
 @testable import FoundationModelsSkills
 
-/// Tests for `SkillsRegistry`'s reloadable half: `watch: true` watches every
-/// layer root with `SkillsRegistry.defaultFolderWatcher` and rebuilds the
-/// catalog once for each batch of events, the rebuild swaps the
+/// Tests for `SkillsRegistry`'s reloadable half: a registry with the real
+/// folder watcher of the tests (`ReloadTestSupport.folderWatcher`) watches
+/// every layer root and rebuilds the catalog once for each batch of events, the rebuild swaps the
 /// catalog atomically so a concurrent reader never
 /// observes a half-built catalog, `onReload` publishes the refreshed
-/// `[SkillMetadata]` exactly once per rebuild, `watch: false` performs no
+/// `[SkillMetadata]` exactly once per rebuild, `folderWatcher: nil` performs no
 /// watching at all, and the watcher's lifecycle is owned by the registry --
 /// stopped once the registry (and every copy of it) is deinitialized.
 ///
@@ -28,7 +28,7 @@ struct SkillsRegistryReloadTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: "editable-skill", in: root, descriptionSuffix: "before edit")
 
-        let registry = SkillsRegistry(roots: [root], mode: .open, watch: true)
+        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher)
         let tally = ReloadTestSupport.EventTally()
         let subscription = ReloadTestSupport.tally(registry.onReload, into: tally)
         defer { subscription.cancel() }
@@ -60,7 +60,7 @@ struct SkillsRegistryReloadTests {
         try ReloadTestSupport.writeSkillFile(
             id: "preload-skill", in: root, extraFrontmatter: "preload: true\n", body: "Preload body v1.")
 
-        let registry = SkillsRegistry(roots: [root], mode: .open, watch: true)
+        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher)
         #expect(await registry.preloadedBodies().contains("Preload body v1."))
         #expect(registry.diagnostics.isEmpty)
 
@@ -103,7 +103,7 @@ struct SkillsRegistryReloadTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: "well-formed-skill", in: root)
 
-        let registry = SkillsRegistry(roots: [root], mode: .open, watch: true)
+        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher)
         #expect(registry.diagnostics.isEmpty)
 
         let tally = ReloadTestSupport.EventTally()
@@ -142,7 +142,7 @@ struct SkillsRegistryReloadTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: "callable-skill", in: root, body: "v1")
 
-        let registry = SkillsRegistry(roots: [root], mode: .open, watch: true)
+        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher)
         let tally = ReloadTestSupport.EventTally()
         let subscription = ReloadTestSupport.tally(registry.onReload, into: tally)
         defer { subscription.cancel() }
@@ -162,7 +162,7 @@ struct SkillsRegistryReloadTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: "existing-skill", in: root, descriptionSuffix: "v1")
 
-        let registry = SkillsRegistry(roots: [root], mode: .open, watch: true)
+        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher)
         let tally = ReloadTestSupport.EventTally()
         let subscription = ReloadTestSupport.tally(registry.onReload, into: tally)
         defer { subscription.cancel() }
@@ -180,7 +180,7 @@ struct SkillsRegistryReloadTests {
         try ReloadTestSupport.writeSkillFile(id: "surviving-skill", in: root, descriptionSuffix: "v1")
         try ReloadTestSupport.writeSkillFile(id: "doomed-skill", in: root, descriptionSuffix: "v1")
 
-        let registry = SkillsRegistry(roots: [root], mode: .open, watch: true)
+        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher)
         let tally = ReloadTestSupport.EventTally()
         let subscription = ReloadTestSupport.tally(registry.onReload, into: tally)
         defer { subscription.cancel() }
@@ -202,7 +202,7 @@ struct SkillsRegistryReloadTests {
             try ReloadTestSupport.writeSkillFile(id: id, in: root, descriptionSuffix: "v1")
         }
 
-        let registry = SkillsRegistry(roots: [root], mode: .open, watch: true)
+        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher)
         let readerDeadline = ContinuousClock.now.advanced(by: .milliseconds(600))
 
         try await withThrowingTaskGroup(of: Void.self) { group in
@@ -244,7 +244,7 @@ struct SkillsRegistryReloadTests {
         }
     }
 
-    // MARK: - watch: false performs no watching
+    // MARK: - folderWatcher: nil performs no watching
 
     @Test func watchDefaultsToFalseWhenOmitted() throws {
         let root = try WatcherTestSupport.makeTempDirectory()
@@ -261,7 +261,7 @@ struct SkillsRegistryReloadTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: "static-skill", in: root, descriptionSuffix: "before edit")
 
-        let registry = SkillsRegistry(roots: [root], mode: .open, watch: false)
+        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: nil)
 
         try await ReloadTestSupport.waitForAControlWatcher(of: root) {
             try ReloadTestSupport.writeSkillFile(id: "static-skill", in: root, descriptionSuffix: "after edit")
@@ -279,7 +279,7 @@ struct SkillsRegistryReloadTests {
     @Test func reloadPutsAWrittenSkillIntoMetadataBeforeItReturns() throws {
         let root = try WatcherTestSupport.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
-        let registry = SkillsRegistry(roots: [root], mode: .open, watch: false)
+        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: nil)
 
         try ReloadTestSupport.writeSkillFile(id: "written-skill", in: root)
         registry.reload()
@@ -294,7 +294,7 @@ struct SkillsRegistryReloadTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(
             id: "editable-skill", in: root, descriptionSuffix: "before edit")
-        let registry = SkillsRegistry(roots: [root], mode: .open, watch: false)
+        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: nil)
         let tally = ReloadTestSupport.EventTally()
         let subscription = ReloadTestSupport.tally(registry.onReload, into: tally)
         defer { subscription.cancel() }
@@ -314,7 +314,7 @@ struct SkillsRegistryReloadTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(
             id: "editable-skill", in: root, descriptionSuffix: "before edit")
-        let registry = SkillsRegistry(roots: [root], mode: .open, watch: true)
+        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher)
         let tally = ReloadTestSupport.EventTally()
         let subscription = ReloadTestSupport.tally(registry.onReload, into: tally)
         defer { subscription.cancel() }
@@ -331,7 +331,7 @@ struct SkillsRegistryReloadTests {
         let root = try WatcherTestSupport.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: "static-skill", in: root)
-        let registry = SkillsRegistry(roots: [root], mode: .open, watch: false)
+        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: nil)
         let tally = ReloadTestSupport.EventTally()
         let subscription = ReloadTestSupport.tally(registry.onReload, into: tally)
         defer { subscription.cancel() }
@@ -353,7 +353,7 @@ struct SkillsRegistryReloadTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(
             id: "raced-skill", in: root, descriptionSuffix: "before edit")
-        let registry = SkillsRegistry(roots: [root], mode: .open, watch: true)
+        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher)
         let tally = ReloadTestSupport.EventTally()
         let subscription = ReloadTestSupport.tally(registry.onReload, into: tally)
         defer { subscription.cancel() }
@@ -378,7 +378,7 @@ struct SkillsRegistryReloadTests {
         defer { try? FileManager.default.removeItem(at: privateDirectory) }
         let lateRoot = privateDirectory.appendingPathComponent("skills-arrive-later", isDirectory: true)
 
-        let registry = SkillsRegistry(roots: [lateRoot], mode: .open, watch: true)
+        let registry = SkillsRegistry(roots: [lateRoot], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher)
         #expect(registry.metadata().isEmpty)
         let tally = ReloadTestSupport.EventTally()
         let subscription = ReloadTestSupport.tally(registry.onReload, into: tally)
@@ -397,7 +397,7 @@ struct SkillsRegistryReloadTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: "burst-skill", in: root, descriptionSuffix: "v0")
 
-        let registry = SkillsRegistry(roots: [root], mode: .open, watch: true)
+        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher)
         let onReloadTally = ReloadTestSupport.EventTally()
         let onReloadSubscription = ReloadTestSupport.tally(registry.onReload, into: onReloadTally)
         defer { onReloadSubscription.cancel() }
@@ -424,7 +424,7 @@ struct SkillsRegistryReloadTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: "late-subscriber-skill", in: root, descriptionSuffix: "v0")
 
-        let registry = SkillsRegistry(roots: [root], mode: .open, watch: true)
+        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher)
         let earlyTally = ReloadTestSupport.EventTally()
         let earlySubscription = ReloadTestSupport.tally(registry.commandUpdates, into: earlyTally)
         defer { earlySubscription.cancel() }
@@ -452,7 +452,7 @@ struct SkillsRegistryReloadTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: "deinit-fanout-skill", in: root, descriptionSuffix: "v0")
 
-        var registry: SkillsRegistry? = SkillsRegistry(roots: [root], mode: .open, watch: true)
+        var registry: SkillsRegistry? = SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher)
         let onReloadStream = try #require(registry?.onReload)
         let commandUpdatesStream = try #require(registry?.commandUpdates)
         registry = nil
@@ -482,7 +482,7 @@ struct SkillsRegistryReloadTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: "short-lived-skill", in: root, descriptionSuffix: "v1")
 
-        var registry: SkillsRegistry? = SkillsRegistry(roots: [root], mode: .open, watch: true)
+        var registry: SkillsRegistry? = SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher)
         let stream = try #require(registry?.onReload)
         registry = nil
 

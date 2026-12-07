@@ -280,7 +280,7 @@ struct SkillOperationsTests {
     }
 
     /// Writes a single `widget` skill via `writeWidgetSkill`, then builds a
-    /// static (`watch: false`) `SkillsToolContext` over just that root.
+    /// static (`folderWatcher: nil`) `SkillsToolContext` over just that root.
     ///
     /// - Parameters:
     ///   - argumentsLine: Forwarded to `writeWidgetSkill`.
@@ -357,7 +357,7 @@ struct SkillOperationsTests {
     /// How long the injected race hook waits for the watcher-driven rebuild
     /// to drop the deleted skill from the live catalog before it gives up.
     /// Generous relative to the 200 ms grouping latency of
-    /// `SkillsRegistry.defaultFolderWatcher` (mirrors
+    /// `ReloadTestSupport.folderWatcher` (mirrors
     /// `SkillsRegistryReloadTests.expectedSignalTimeout`).
     private static let reloadRaceTimeout: TimeInterval = 10
 
@@ -385,7 +385,7 @@ struct SkillOperationsTests {
     /// and the catalog already rebuilt, so that call returns at once.
     ///
     /// - Parameters:
-    ///   - registry: The live, `watch: true` registry whose catalog the
+    ///   - registry: The live, `folderWatcher: ReloadTestSupport.folderWatcher` registry whose catalog the
     ///     hook waits on.
     ///   - skillDirectory: The directory of the skill to delete.
     /// - Returns: The predicate to install as `SkillsToolContext.visibilityPredicate`.
@@ -411,7 +411,7 @@ struct SkillOperationsTests {
         // snapshot, so `widget` still lists as usable there.
         let root = try Self.writeWidgetSkill()
         defer { try? FileManager.default.removeItem(at: root) }
-        let registry = SkillsRegistry(roots: [root], mode: .open, watch: true)
+        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher)
         #expect(registry.metadata().map(\.id) == [Self.widgetSkillID])
 
         let searcher = MetadataSearcher(items: registry.metadata())

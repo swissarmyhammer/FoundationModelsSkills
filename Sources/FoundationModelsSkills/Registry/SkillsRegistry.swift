@@ -133,10 +133,9 @@ public struct UnknownSkillError: Error, Sendable, Equatable {
 /// method below only ever sees the skills that survived validation
 /// un-hidden.
 ///
-/// With `watch: false` (the default), the catalog changes only when the
+/// With no folder watcher (the default), the catalog changes only when the
 /// host calls `reload()` (or, for a marketplace-backed registry, on a
-/// provider update). With `watch: true`, or with a `FolderWatcher` of the
-/// host, the registry also watches every layer root with FolderWatch and
+/// provider update). With the `FolderWatcher` of the host, the registry also watches every layer root with FolderWatch and
 /// rebuilds the catalog once for each batch of events. The watch starts
 /// after the first read of the catalog, and the first batch of each root
 /// that FSEvents proves (`.live`) reads the catalog again, thus a change in
@@ -150,7 +149,7 @@ public struct UnknownSkillError: Error, Sendable, Equatable {
 /// `[SkillMetadata]` once for each rebuild that changes the catalog -- the
 /// seam a `SkillSearchAgent`'s `update(items:)` and preload refresh hang
 /// off. A rebuild that finds the same catalog publishes nothing. The watcher
-/// this registry wires is owned by it: every copy of a `watch: true`
+/// this registry wires is owned by it: every copy of a watching
 /// registry shares one underlying watcher, stopped (and `onReload` finished)
 /// once the last copy is deinitialized. `stopWatching()` stops the watcher
 /// and the follow of the marketplace updates before that, for a registry
@@ -229,7 +228,7 @@ public struct SkillsRegistry: Sendable {
     /// Each element is the full, current `metadata()` list -- not an
     /// incremental diff, the same full-catalog contract `metadata()` itself
     /// carries. A rebuild comes from `reload()`, from the watcher of a
-    /// `watch: true` registry, and from each update of a marketplace
+    /// watching registry, and from each update of a marketplace
     /// provider, thus every registry publishes here, whatever `watch` is.
     /// Every subscription finishes once this registry (and every copy
     /// sharing its coordinator) is deinitialized.
@@ -250,9 +249,9 @@ public struct SkillsRegistry: Sendable {
     ///
     /// This is the same rebuild that the watcher and a marketplace update
     /// run. A host calls it after it writes a skill, thus a registry with
-    /// `watch: false` sees the write too. The rebuild publishes one
+    /// registry with no folder watcher sees the write too. The rebuild publishes one
     /// `onReload` value only when the new catalog differs from the current
-    /// one, thus a write that the watcher of a `watch: true` registry also
+    /// one, thus a write that the watcher of a watching registry also
     /// sees still gives exactly one value, and a `reload()` with no change
     /// on disk gives none.
     ///
@@ -275,7 +274,7 @@ public struct SkillsRegistry: Sendable {
     /// The call waits until a rebuild that a change started is complete.
     /// Thus no `onReload` value of a change comes after the call returns.
     ///
-    /// A second call does nothing. A registry with `watch: false` and no
+    /// A second call does nothing. A registry with no folder watcher and no
     /// marketplace provider follows no change, thus the call does nothing.
     /// A read-only view (`detachedReader`) does not own the coordinator,
     /// and its call does nothing.
@@ -355,150 +354,6 @@ public struct SkillsRegistry: Sendable {
 
     // MARK: - Construction
 
-    /// Creates a `SkillsRegistry` over an explicit, ordered list of layer
-    /// roots, building its catalog once, immediately.
-    ///
-    /// A bare `URL` carries no signal about whether it roots a trusted,
-    /// consumer-shipped directory or an editable one, so every root here
-    /// renders under Stencil's untrusted rule -- there is no
-    /// "shipped defaults" concept this initializer can recognize on its
-    /// own. A host that already tracks that distinction (e.g. by way of a
-    /// `DotfolderStack`) uses `init(stack:mode:policy:watch:templateContext:)` instead, which
-    /// preserves each layer's own trust tag rather than assuming every
-    /// root is untrusted.
-    ///
-    /// - Parameters:
-    ///   - roots: The layer roots to build the catalog over, lowest
-    ///     precedence first; a later root's copy of an id fully replaces an
-    ///     earlier root's copy of the same id.
-    ///   - mode: The mode of the tools of the host. In `ToolMode.sandboxed`
-    ///     a body render starts no process. It has no default: each host
-    ///     states its mode.
-    ///   - policy: The render policy every render call this registry makes
-    ///     honors. Defaults to `RenderPolicy()`, no limit.
-    ///   - watch: Whether to watch every root with ``defaultFolderWatcher``
-    ///     and rebuild the catalog on change. Defaults to `false` -- a static catalog,
-    ///     matching this initializer's prior behavior.
-    ///   - templateContext: The session template context of the host: the
-    ///     structured values, for example `tools.kanban.enabled`, that every
-    ///     render of this registry interpolates -- the body, each
-    ///     `description`/`metadata.*` value, and each file of the skill that
-    ///     an `{% include %}` names. It sits below the named arguments of a
-    ///     skill and above the environment. Defaults to empty.
-    public init(
-        roots: [URL], mode: ToolMode, policy: RenderPolicy = RenderPolicy(), watch: Bool = false,
-        templateContext: [String: TemplateValue] = [:]
-    ) {
-        self.init(
-            roots: roots, mode: mode, policy: policy, folderWatcher: Self.folderWatcher(watch: watch),
-            templateContext: templateContext)
-    }
-
-    /// Creates a `SkillsRegistry` over a `DotfolderStack`'s own layers,
-    /// building its catalog once, immediately.
-    ///
-    /// A one-line convenience for hosts that already use `DotfolderStack`
-    /// to compute their layer roots -- and, unlike `init(roots:mode:policy:watch:templateContext:)`,
-    /// this one preserves each layer's real trust tag rather than
-    /// assuming every root is untrusted: the layer the host tagged as its
-    /// shipped-defaults directory renders trusted, every other layer
-    /// renders untrusted, exactly Stencil's default trust rule.
-    ///
-    /// - Parameters:
-    ///   - stack: The dotfolder stack to build the catalog over.
-    ///   - mode: The mode of the tools of the host. In `ToolMode.sandboxed`
-    ///     a body render starts no process. It has no default: each host
-    ///     states its mode.
-    ///   - policy: The render policy every render call this registry makes
-    ///     honors. Defaults to `RenderPolicy()`, no limit.
-    ///   - watch: Whether to watch every layer root with
-    ///     ``defaultFolderWatcher`` and rebuild the catalog on change. Defaults to `false` -- a static catalog,
-    ///     matching this initializer's prior behavior.
-    ///   - templateContext: The session template context of the host: the
-    ///     structured values, for example `tools.kanban.enabled`, that every
-    ///     render of this registry interpolates -- the body, each
-    ///     `description`/`metadata.*` value, and each file of the skill that
-    ///     an `{% include %}` names. It sits below the named arguments of a
-    ///     skill and above the environment. Defaults to empty.
-    public init(
-        stack: DotfolderStack, mode: ToolMode, policy: RenderPolicy = RenderPolicy(), watch: Bool = false,
-        templateContext: [String: TemplateValue] = [:]
-    ) {
-        self.init(
-            stack: stack, mode: mode, policy: policy, folderWatcher: Self.folderWatcher(watch: watch),
-            templateContext: templateContext)
-    }
-
-    /// Creates a `SkillsRegistry` over explicitly trust-labeled layers,
-    /// building its catalog once, immediately.
-    ///
-    /// The general constructor `init(roots:mode:policy:watch:templateContext:)`
-    /// and `init(stack:mode:policy:watch:templateContext:)` both funnel through: a host that wants a
-    /// bare-`[URL]` root labeled `.defaults` (so its skills render Stencil-
-    /// trusted) without going through a full
-    /// `DotfolderStack` builds its own `[DotfolderStack.Layer]` and calls
-    /// this initializer directly -- the one sanctioned way to influence
-    /// `StencilPass`'s trust mapping; there is no separate override
-    /// mechanism.
-    ///
-    /// - Parameters:
-    ///   - layers: The layers to build the catalog over, lowest precedence
-    ///     first; a later layer's copy of an id fully replaces an earlier
-    ///     layer's copy of the same id.
-    ///   - mode: The mode of the tools of the host. In `ToolMode.sandboxed`
-    ///     a body render starts no process. It has no default: each host
-    ///     states its mode.
-    ///   - policy: The render policy every render call this registry makes
-    ///     honors. Defaults to `RenderPolicy()`, no limit.
-    ///   - watch: Whether to watch every layer root with
-    ///     ``defaultFolderWatcher`` and rebuild the catalog on change. Defaults to `false` -- a static catalog.
-    ///   - templateContext: The session template context of the host: the
-    ///     structured values, for example `tools.kanban.enabled`, that every
-    ///     render of this registry interpolates -- the body, each
-    ///     `description`/`metadata.*` value, and each file of the skill that
-    ///     an `{% include %}` names. It sits below the named arguments of a
-    ///     skill and above the environment. Defaults to empty.
-    public init(
-        layers: [DotfolderStack.Layer], mode: ToolMode, policy: RenderPolicy = RenderPolicy(), watch: Bool = false,
-        templateContext: [String: TemplateValue] = [:]
-    ) {
-        self.init(
-            layers: layers, mode: mode, policy: policy, folderWatcher: Self.folderWatcher(watch: watch),
-            templateContext: templateContext)
-    }
-
-    /// Creates a `SkillsRegistry` over explicitly trust-labeled layers, with
-    /// explicit telemetry.
-    ///
-    /// `init(layers:mode:policy:watch:templateContext:)` calls this one with the default
-    /// telemetry. A test gives its own tracer, metrics factory or logger, and
-    /// reads the records back. The rebuild of a hot reload runs on the queue
-    /// of the watcher, where no task-local tracer or factory reaches, thus a
-    /// test of a reload gives them here.
-    ///
-    /// - Parameters:
-    ///   - layers: The layers to build the catalog over, lowest precedence
-    ///     first.
-    ///   - mode: The mode of the tools of the host. In `ToolMode.sandboxed`
-    ///     a body render starts no process. It has no default: each host
-    ///     states its mode.
-    ///   - policy: The render policy every render call this registry makes
-    ///     honors.
-    ///   - watch: Whether to watch every layer root with
-    ///     ``defaultFolderWatcher`` and rebuild the catalog on change.
-    ///   - telemetry: The tracer, the metrics factory and the logger of each
-    ///     catalog load and each skill load.
-    ///   - templateContext: The session template context of every render.
-    ///     Defaults to empty.
-    init(
-        layers: [DotfolderStack.Layer], mode: ToolMode, policy: RenderPolicy, watch: Bool,
-        telemetry: SkillsTracing.Telemetry, templateContext: [String: TemplateValue] = [:]
-    ) {
-        self.init(
-            layers: layers, mode: mode, policy: policy, folderWatcher: Self.folderWatcher(watch: watch),
-            telemetry: telemetry, templateContext: templateContext)
-    }
-
     /// Creates a registry with an explicit telemetry and an explicit folder
     /// watcher. Internal: a test gives a watcher with fake events.
     ///
@@ -520,89 +375,16 @@ public struct SkillsRegistry: Sendable {
             templateContext: templateContext)
     }
 
-    /// The grouping latency of ``defaultFolderWatcher``: 200 ms.
-    ///
-    /// The value is the quiet period of the earlier `DotfolderWatcher` of
-    /// FoundationModelsExtras, which was a choice and no measurement: a
-    /// larger value makes each rebuild later, and a smaller value can divide
-    /// one save into more batches. A batch gives one rebuild.
-    public static let defaultGroupingLatency = Duration.milliseconds(defaultGroupingLatencyMilliseconds)
+    // MARK: - The public initializers
 
-    /// The number of milliseconds of ``defaultGroupingLatency``: the quiet
-    /// period of the earlier `DotfolderWatcher` of FoundationModelsExtras, a
-    /// choice and no measurement.
-    private static let defaultGroupingLatencyMilliseconds = 200
-
-    /// The watcher of each registry that a caller makes with `watch: true`.
+    /// Creates a registry over `roots`, each one an untrusted layer, lowest
+    /// precedence first, and builds its catalog once, immediately.
     ///
-    /// A host that has a ``FolderWatcher`` of its own gives it to an
-    /// initializer with `folderWatcher:`, so that one FSEvents stream watches
-    /// the folders of all its packages.
-    public static let defaultFolderWatcher = FolderWatcher(groupingLatency: defaultGroupingLatency)
-
-    /// The watcher of `watch`.
-    ///
-    /// - Parameter watch: Whether to watch every layer root.
-    /// - Returns: ``defaultFolderWatcher`` for `true`, and `nil` for `false`.
-    private static func folderWatcher(watch: Bool) -> FolderWatcher? {
-        watch ? defaultFolderWatcher : nil
-    }
-
-    /// Creates a `SkillsRegistry` over a marketplace provider's layers in
-    /// front of a `DotfolderStack`'s own layers, building its catalog once,
-    /// immediately.
-    ///
-    /// The layer order is `url[0] < … < url[n] < defaults < user <
-    /// project`: a local skill always wins over a marketplace copy of the
-    /// same id, and the last marketplace wins among themselves.
-    ///
-    /// The registry stays a pure disk reader: it reads only what the
-    /// provider already materialized, and it never waits on the network. A
-    /// marketplace layer root is the stable `<cache>/<id>/current` path,
-    /// and a swap of that path sends no reliable file-system event, thus
-    /// each value of `marketplaces.layerUpdates` -- not the watcher -- asks
-    /// the provider for its layers again (the commit and the catalog
-    /// version change) and then runs exactly the rebuild the watcher runs:
-    /// one atomic catalog swap, and one `onReload` publication when the
-    /// catalog changed, also when `watch` is `false`.
-    ///
-    /// - Parameters:
-    ///   - marketplaces: The provider of the marketplace layers.
-    ///   - stack: The dotfolder stack whose layers sit above them.
-    ///   - mode: The mode of the tools of the host. In `ToolMode.sandboxed`
-    ///     a body render starts no process. It has no default: each host
-    ///     states its mode.
-    ///   - policy: The render policy every render call this registry makes
-    ///     honors. Defaults to `RenderPolicy()`, no limit.
-    ///   - watch: Whether to watch every local layer root, and the root of
-    ///     each marketplace layer that a folder on this computer backs, and
-    ///     rebuild the catalog on change.
-    ///     Defaults to `false`; a provider update still rebuilds, and a
-    ///     cache-backed marketplace root rebuilds on that update only.
-    ///   - templateContext: The session template context of the host: the
-    ///     structured values, for example `tools.kanban.enabled`, that every
-    ///     render of this registry interpolates -- the body, each
-    ///     `description`/`metadata.*` value, and each file of the skill that
-    ///     an `{% include %}` names. It sits below the named arguments of a
-    ///     skill and above the environment. Defaults to empty.
-    public init(
-        marketplaces: some MarketplaceLayerProviding, stack: DotfolderStack, mode: ToolMode,
-        policy: RenderPolicy = RenderPolicy(), watch: Bool = false,
-        templateContext: [String: TemplateValue] = [:]
-    ) {
-        self.init(
-            marketplaces: marketplaces, stack: stack, mode: mode, policy: policy,
-            folderWatcher: Self.folderWatcher(watch: watch), templateContext: templateContext)
-    }
-
-    // MARK: - A folder watcher of the host
-
-    /// Creates a registry over `roots` that watches them with the watcher of
-    /// the host.
-    ///
-    /// The same registry as ``init(roots:mode:policy:watch:templateContext:)``
-    /// with `watch: true`, with `folderWatcher` in place of
-    /// ``defaultFolderWatcher``.
+    /// With a `folderWatcher`, the registry watches each root and rebuilds
+    /// its catalog once for each batch of events. A host gives its one
+    /// `FolderWatcher`, so that one FSEvents stream watches the folders of
+    /// all its packages. With no watcher (the default), the catalog changes
+    /// only on `reload()`.
     ///
     /// - Parameters:
     ///   - roots: The layer roots, lowest precedence first.
@@ -611,7 +393,7 @@ public struct SkillsRegistry: Sendable {
     ///   - folderWatcher: The watcher of the host, or `nil` to watch no folder.
     ///   - templateContext: The session template context of every render.
     public init(
-        roots: [URL], mode: ToolMode, policy: RenderPolicy = RenderPolicy(), folderWatcher: FolderWatcher?,
+        roots: [URL], mode: ToolMode, policy: RenderPolicy = RenderPolicy(), folderWatcher: FolderWatcher? = nil,
         templateContext: [String: TemplateValue] = [:]
     ) {
         self.init(
@@ -619,8 +401,8 @@ public struct SkillsRegistry: Sendable {
             templateContext: templateContext)
     }
 
-    /// Creates a registry over a stack that watches its layers with the
-    /// watcher of the host.
+    /// Creates a registry over the layers of a stack, and builds its catalog
+    /// once, immediately. With a `folderWatcher`, it watches each layer root.
     ///
     /// - Parameters:
     ///   - stack: The stack of the layers.
@@ -629,14 +411,15 @@ public struct SkillsRegistry: Sendable {
     ///   - folderWatcher: The watcher of the host, or `nil` to watch no folder.
     ///   - templateContext: The session template context of every render.
     public init(
-        stack: DotfolderStack, mode: ToolMode, policy: RenderPolicy = RenderPolicy(), folderWatcher: FolderWatcher?,
+        stack: DotfolderStack, mode: ToolMode, policy: RenderPolicy = RenderPolicy(), folderWatcher: FolderWatcher? = nil,
         templateContext: [String: TemplateValue] = [:]
     ) {
         self.init(layers: stack.layers, mode: mode, policy: policy, folderWatcher: folderWatcher, templateContext: templateContext)
     }
 
-    /// Creates a registry over some layers that watches them with the
-    /// watcher of the host.
+    /// Creates a registry over some layers, lowest precedence first, and
+    /// builds its catalog once, immediately. With a `folderWatcher`, it
+    /// watches each layer root.
     ///
     /// - Parameters:
     ///   - layers: The layers, lowest precedence first.
@@ -646,15 +429,18 @@ public struct SkillsRegistry: Sendable {
     ///   - templateContext: The session template context of every render.
     public init(
         layers: [DotfolderStack.Layer], mode: ToolMode, policy: RenderPolicy = RenderPolicy(),
-        folderWatcher: FolderWatcher?, templateContext: [String: TemplateValue] = [:]
+        folderWatcher: FolderWatcher? = nil, templateContext: [String: TemplateValue] = [:]
     ) {
         self.init(
             layers: layers, mode: mode, policy: policy, folderWatcher: folderWatcher,
             telemetry: SkillsTracing.Telemetry(), templateContext: templateContext)
     }
 
-    /// Creates a registry over the marketplace layers and a stack that
-    /// watches the local roots with the watcher of the host.
+    /// Creates a registry over the marketplace layers and a stack, and builds
+    /// its catalog once, immediately. It rebuilds on each update of the
+    /// provider. With a `folderWatcher`, it also watches each local root and
+    /// the root of each marketplace layer that a folder on this computer
+    /// backs.
     ///
     /// - Parameters:
     ///   - marketplaces: The provider of the marketplace layers.
@@ -665,7 +451,7 @@ public struct SkillsRegistry: Sendable {
     ///   - templateContext: The session template context of every render.
     public init(
         marketplaces: some MarketplaceLayerProviding, stack: DotfolderStack, mode: ToolMode,
-        policy: RenderPolicy = RenderPolicy(), folderWatcher: FolderWatcher?,
+        policy: RenderPolicy = RenderPolicy(), folderWatcher: FolderWatcher? = nil,
         templateContext: [String: TemplateValue] = [:]
     ) {
         let localLayers = stack.layers
@@ -763,7 +549,7 @@ public struct SkillsRegistry: Sendable {
         /// Which marketplace each entry of `layers` came from.
         let marketplaces: MarketplaceProvenanceIndex
 
-        /// The roots that a `watch: true` registry watches: every local root,
+        /// The roots that a watching registry watches: every local root,
         /// and the root of each marketplace layer that a folder on this
         /// computer backs.
         ///

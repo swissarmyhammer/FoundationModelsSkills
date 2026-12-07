@@ -1,3 +1,4 @@
+import FolderWatch
 import Foundation
 import FoundationModelsExtras
 import Testing
@@ -134,7 +135,7 @@ struct SkillsGraphChangesTests {
     /// A registry that does not watch gets one change log entry after a
     /// write and one `reload()`.
     @Test func aWriteAndReloadOnARegistryThatDoesNotWatchGivesOneEvent() async throws {
-        let fixture = try FolderFixture(watch: false)
+        let fixture = try FolderFixture(folderWatcher: nil)
         defer { fixture.remove() }
         let start = try await fixture.endpoint.cursor()
 
@@ -375,14 +376,15 @@ struct SkillsGraphChangesTests {
 
         /// Writes the skill into a new root, and builds the endpoint.
         ///
-        /// - Parameter watch: Whether the registry watches the root. The
-        ///   default is `true`, thus a write to `SKILL.md` reloads it.
+        /// - Parameter folderWatcher: The watcher of the root, or `nil` to
+        ///   watch no folder. The default is the real watcher of the tests,
+        ///   thus a write to `SKILL.md` reloads it.
         /// - Throws: Whatever the directory, the file write, or the schema
         ///   builder throws.
-        init(watch: Bool = true) throws {
+        init(folderWatcher: FolderWatcher? = ReloadTestSupport.folderWatcher) throws {
             root = try WatcherTestSupport.makeTempDirectory()
             try ReloadTestSupport.writeSkillFile(id: SkillsGraphChangesTests.firstSkillID, in: root)
-            registry = SkillsRegistry(roots: [root], mode: .open, watch: watch)
+            registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: folderWatcher)
             endpoint = Endpoint(graph: try SkillsGraph(registry: registry))
         }
 

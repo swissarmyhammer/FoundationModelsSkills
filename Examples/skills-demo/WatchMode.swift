@@ -28,7 +28,7 @@ enum WatchMode {
         // while the registry or the tool is in construction must exit with
         // status 0, not terminate the process with the default disposition.
         Self.installTerminationHandler()
-        let registry = SkillsDemoAssembly.makeRegistry(watch: true)
+        let registry = SkillsDemoAssembly.makeRegistry(folderWatcher: SkillsDemoAssembly.folderWatcher)
         let reloads = registry.onReload
 
         do {

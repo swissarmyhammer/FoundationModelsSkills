@@ -21,8 +21,8 @@ struct StopWatchingTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: "alpha", in: root)
 
-        let stopped = SkillsRegistry(roots: [root], mode: .open, watch: true)
-        let control = SkillsRegistry(roots: [root], mode: .open, watch: true)
+        let stopped = SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher)
+        let control = SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher)
         #expect(stopped.isFollowingChanges)
         #expect(control.isFollowingChanges)
 
@@ -51,7 +51,7 @@ struct StopWatchingTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: "alpha", in: root)
 
-        let registry = SkillsRegistry(roots: [root], mode: .open, watch: true)
+        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher)
         await registry.stopWatching()
         await registry.stopWatching()
         #expect(!registry.isFollowingChanges)
@@ -64,7 +64,7 @@ struct StopWatchingTests {
         #expect(!registry.isFollowingChanges)
     }
 
-    /// A registry with `watch: false` and no provider follows no change, and
+    /// A registry with `folderWatcher: nil` and no provider follows no change, and
     /// the call does nothing.
     @Test
     func unwatchedRegistryStopDoesNothing() async throws {

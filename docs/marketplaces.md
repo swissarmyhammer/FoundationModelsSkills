@@ -44,7 +44,7 @@ let stack = DotfolderStack(
     userDirectory: userConfigURL)
 
 // This call reads only the cache. It never waits on the network.
-let registry = SkillsRegistry(marketplaces: store, stack: stack, mode: .open, watch: true)
+let registry = SkillsRegistry(marketplaces: store, stack: stack, mode: .open, folderWatcher: hostFolderWatcher)
 
 // Fetch a cold cache and check each remote one time. The registry rebuilds
 // its catalog on each update.
@@ -153,7 +153,7 @@ The parser applies these rules to a URL:
 - The GitHub shorthand must be `github:owner/repo`.
 
 A folder on this computer is the layer root itself. The store makes no copy, it
-keeps no cache entry, and it fetches nothing. A `watch: true` registry watches
+keeps no cache entry, and it fetches nothing. A registry with a folder watcher watches
 that folder as it watches a local layer.
 
 ## Identity

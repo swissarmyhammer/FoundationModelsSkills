@@ -7,7 +7,7 @@ import Testing
 /// local skill always wins and the last marketplace wins among themselves;
 /// a diagnostic carries the marketplace it came from; the shadow advisory
 /// names the marketplace that lost; and one provider update rebuilds the
-/// catalog one time, also for a `watch: false` registry.
+/// catalog one time, also for a `folderWatcher: nil` registry.
 struct MarketplaceRegistryTests {
     /// The id of the skill every precedence test writes into each layer.
     private static let sharedSkillID = "commit"

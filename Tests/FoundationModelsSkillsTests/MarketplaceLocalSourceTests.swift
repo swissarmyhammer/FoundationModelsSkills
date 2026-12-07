@@ -68,7 +68,7 @@ struct MarketplaceLocalSourceTests {
         defer { try? FileManager.default.removeItem(at: folder) }
         let fixture = try MarketplaceStoreFixture(
             sources: [MarketplaceSource(Self.url(ofFolder: folder))])
-        let registry = fixture.makeRegistry(watch: true)
+        let registry = fixture.makeRegistry(folderWatcher: ReloadTestSupport.folderWatcher)
         let stream = registry.onReload
         let tally = ReloadTestSupport.EventTally()
         let subscription = ReloadTestSupport.tally(stream, into: tally)
@@ -108,7 +108,7 @@ struct MarketplaceLocalSourceTests {
         stack.layers = [DotfolderStack.Layer(source: .project, root: localRoot)]
         let events = GivenFolderEvents()
         let watcher = FolderWatcher(
-            events: events, groupingLatency: SkillsRegistry.defaultGroupingLatency, clock: GivenClock())
+            events: events, groupingLatency: ReloadTestSupport.groupingLatency, clock: GivenClock())
         let registry = SkillsRegistry(marketplaces: provider, stack: stack, mode: .open, folderWatcher: watcher)
 
         _ = await events.nextMarker()

@@ -98,7 +98,7 @@ struct SkillsCatalogToolTests {
         let root = try HotReloadTestSupport.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: Self.skillBeforeReload, in: root)
-        let registry = SkillsRegistry(roots: [root], mode: .open, watch: true)
+        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher)
         let tool = try await SkillsTool.make(registry: registry)
         let tally = ReloadTestSupport.EventTally()
         let subscription = ReloadTestSupport.tally(registry.onReload, into: tally)

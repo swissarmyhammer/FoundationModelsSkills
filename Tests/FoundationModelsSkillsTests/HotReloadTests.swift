@@ -38,7 +38,7 @@ struct HotReloadTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: "alpha", in: root, descriptionSuffix: "v1")
 
-        let registry = SkillsRegistry(roots: [root], mode: .open, watch: true)
+        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher)
         let embedGate = EmbedGate()
         let embedder = FakeEmbedder(vectorLength: 2, gate: embedGate)
         let diagnostics = Recorder<MetadataDiagnostic>()
@@ -94,7 +94,7 @@ struct HotReloadTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: "alpha", in: root, descriptionSuffix: "v1")
 
-        let registry = SkillsRegistry(roots: [root], mode: .open, watch: true)
+        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher)
         let model = ScriptedLanguageModel(#"{"ids":["alpha"]}"#, #"{"ids":["bravo"]}"#)
         let searcher = MetadataSearcher(
             items: registry.metadata().filter(\.isModelVisible), mode: .selection,

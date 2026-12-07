@@ -115,7 +115,7 @@ enum ChatMode {
     /// evaluates every scripted prompt in turn.
     private static func runValidation() async {
         do {
-            let registry = SkillsDemoAssembly.makeRegistry(watch: false)
+            let registry = SkillsDemoAssembly.makeRegistry(folderWatcher: nil)
             let tool = try await SkillsDemoAssembly.makeTool(registry: registry)
             let preloaded = await registry.preloadedBodies()
             let session = LanguageModelSession(

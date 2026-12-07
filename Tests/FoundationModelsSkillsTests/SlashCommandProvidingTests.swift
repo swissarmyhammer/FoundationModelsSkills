@@ -1,3 +1,4 @@
+import FolderWatch
 import Foundation
 import FoundationModelsExtras
 import FoundationModelsSkills
@@ -182,12 +183,12 @@ struct SlashCommandProvidingTests {
     // MARK: - commandUpdates reload tick
 
     @Test func editingASkillFileProducesACommandUpdatesTickWithTheChangedCommandSet() async throws {
-        let command = try await Self.onlyCommandUpdateAfterAnEdit(watch: true) { _ in }
+        let command = try await Self.onlyCommandUpdateAfterAnEdit(folderWatcher: ReloadTestSupport.folderWatcher) { _ in }
         #expect(command.description == Self.editedDescription)
     }
 
     @Test func watchFalseRegistryTicksCommandUpdatesAfterAWriteAndReload() async throws {
-        let command = try await Self.onlyCommandUpdateAfterAnEdit(watch: false) { registry in
+        let command = try await Self.onlyCommandUpdateAfterAnEdit(folderWatcher: nil) { registry in
             registry.reload()
         }
         #expect(command.description == Self.editedDescription)
@@ -195,7 +196,7 @@ struct SlashCommandProvidingTests {
 
     // MARK: - Test helpers
 
-    /// The id of the skill that `onlyCommandUpdateAfterAnEdit(watch:afterEdit:)`
+    /// The id of the skill that `onlyCommandUpdateAfterAnEdit(folderWatcher:afterEdit:)`
     /// edits.
     private static let editedCommandID = "editable-command"
 
@@ -208,18 +209,19 @@ struct SlashCommandProvidingTests {
     /// command set arrives.
     ///
     /// - Parameters:
-    ///   - watch: Whether the registry watches the root.
+    ///   - folderWatcher: The watcher of the root, or `nil` to watch no
+    ///     folder.
     ///   - afterEdit: What the test does after the edit, for example
     ///     `reload()` on a registry that does not watch.
     /// - Returns: The command of the edited skill in the one command set.
     /// - Throws: Whatever a file write throws, or a failure of `#require`.
     private static func onlyCommandUpdateAfterAnEdit(
-        watch: Bool, afterEdit: (SkillsRegistry) -> Void
+        folderWatcher: FolderWatcher?, afterEdit: (SkillsRegistry) -> Void
     ) async throws -> SlashCommand {
         let root = try makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         try writeEditedCommand(description: "before edit", in: root)
-        let registry = SkillsRegistry(roots: [root], mode: .open, watch: watch)
+        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: folderWatcher)
         let stream = try #require(registry.commandUpdates)
         let recorder = SlashCommandUpdateRecorder()
         let subscription = Task {

@@ -22,7 +22,7 @@ struct SkillsReloadFollowerTests {
 
     /// How long a case waits for a watcher-driven reload to reach the
     /// assembled tool. Generous against the 200 ms grouping latency of
-    /// `SkillsRegistry.defaultFolderWatcher`, thus scheduler and filesystem-event jitter never fails a
+    /// `ReloadTestSupport.folderWatcher`, thus scheduler and filesystem-event jitter never fails a
     /// case (mirrors `HotReloadTests.expectedSignalTimeout`).
     private static let reloadTimeout: Duration = .seconds(10)
 
@@ -41,7 +41,7 @@ struct SkillsReloadFollowerTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: Self.seededSkillID, in: root)
 
-        let tool = try await SkillsTool.make(registry: SkillsRegistry(roots: [root], mode: .open, watch: true))
+        let tool = try await SkillsTool.make(registry: SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher))
         try ReloadTestSupport.writeSkillFile(id: Self.reloadedSkillID, in: root)
 
         let answer = try await Self.searchOnceReloaded(through: tool, query: Self.reloadedSkillID) {
@@ -62,7 +62,7 @@ struct SkillsReloadFollowerTests {
         try ReloadTestSupport.writeSkillFile(id: Self.seededSkillID, in: root)
         try ReloadTestSupport.writeSkillFile(id: Self.reloadedSkillID, in: root)
 
-        let tool = try await SkillsTool.make(registry: SkillsRegistry(roots: [root], mode: .open, watch: true))
+        let tool = try await SkillsTool.make(registry: SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher))
         let seeded = try await Self.searchText(through: tool, query: Self.reloadedSkillID)
         #expect(
             Self.lists(Self.reloadedSkillID, in: seeded),
@@ -85,7 +85,7 @@ struct SkillsReloadFollowerTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: Self.seededSkillID, in: root)
 
-        let unwatched = try await Self.makeContext(registry: SkillsRegistry(roots: [root], mode: .open, watch: false))
+        let unwatched = try await Self.makeContext(registry: SkillsRegistry(roots: [root], mode: .open, folderWatcher: nil))
 
         #expect(unwatched.reloadFollower != nil, "reload() rebuilds a registry that does not watch")
     }
@@ -96,7 +96,7 @@ struct SkillsReloadFollowerTests {
         try ReloadTestSupport.writeSkillFile(id: Self.seededSkillID, in: root)
 
         let context = try await Self.makeContext(
-            registry: SkillsRegistry(roots: [root], mode: .open, watch: true), followReloads: false)
+            registry: SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher), followReloads: false)
 
         #expect(context.reloadFollower == nil, "a host that pumps the stream itself must get no follower")
     }

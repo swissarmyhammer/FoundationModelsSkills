@@ -198,7 +198,7 @@ extension SkillsTool {
     /// order matters: `registry.onReload` carries every publication from the
     /// point of subscription forward, thus reading `metadata()` first would
     /// drop a reload that lands between the two reads. Every registry
-    /// publishes on `onReload`, also with `watch: false`, since `reload()`
+    /// publishes on `onReload`, also with no folder watcher, since `reload()`
     /// rebuilds it.
     ///
     /// The context gets the tool mode of `registry`, thus the tool and the

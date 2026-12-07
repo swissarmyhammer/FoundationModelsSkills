@@ -1,3 +1,4 @@
+import FolderWatch
 import Foundation
 import FoundationModelsExtras
 import FoundationModelsSkills
@@ -13,6 +14,19 @@ import Testing
 /// The marketplace suites also use the `SKILL.md` helpers, so that the test
 /// target has one builder of `SKILL.md` text.
 enum ReloadTestSupport {
+    /// The grouping latency of the real folder watcher of the tests that
+    /// still wait on a real watch: 200 ms.
+    ///
+    /// OPEN POINT (coordinator, 2026-12-07): this value has no source. It is
+    /// the quiet period of the earlier `DotfolderWatcher`, a choice and no
+    /// measurement. FolderWatch is to give one default with a measurement as
+    /// its source. The tests with a real watch move to `GivenFolderEvents`
+    /// (a card after this one); the fake events need no real latency.
+    static let groupingLatency = Duration.milliseconds(200)
+
+    /// The one real folder watcher of the tests, as a host has one.
+    static let folderWatcher = FolderWatcher(groupingLatency: groupingLatency)
+
     // MARK: - Event tally
 
     /// Counts the events that a subscription observed.
@@ -281,7 +295,7 @@ enum ReloadTestSupport {
     ///   - change: Writes one change of a skill into `root`.
     /// - Throws: Whatever `change` throws.
     static func waitForAControlWatcher(of root: URL, after change: () throws -> Void) async throws {
-        let control = SkillsRegistry(roots: [root], mode: .open, watch: true)
+        let control = SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher)
         let tally = EventTally()
         let subscription = Self.tally(control.onReload, into: tally)
         defer { subscription.cancel() }

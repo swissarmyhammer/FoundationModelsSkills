@@ -25,6 +25,9 @@ let skillsPackage = "FoundationModelsSkills"
 /// root manifest, thus the package identity stays one.
 let registryPackage = "FoundationModelsMetadataRegistry"
 
+/// The folder watcher that the live test gives the registry, as a host does.
+let folderWatchPackage = "FolderWatch"
+
 let package = Package(
     name: "IntegrationTests",
     // macOS 27, the same floor as the root package.
@@ -34,6 +37,7 @@ let package = Package(
     dependencies: [
         .package(path: ".."),
         .package(url: "git@github.com:swissarmyhammer/\(registryPackage).git", branch: "main"),
+        .package(url: "git@github.com:swissarmyhammer/\(folderWatchPackage).git", branch: "main"),
     ],
     targets: [
         .testTarget(
@@ -41,6 +45,7 @@ let package = Package(
             dependencies: [
                 .product(name: skillsPackage, package: skillsPackage),
                 .product(name: registryPackage, package: registryPackage),
+                .product(name: folderWatchPackage, package: folderWatchPackage),
             ],
             path: "Tests/\(skillsPackage)IntegrationTests"
         ),

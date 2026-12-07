@@ -119,7 +119,7 @@ struct SkillsTelemetryTests {
         let capture = TelemetryRecording()
         let registry = SkillsRegistry(
             layers: [DotfolderStack.Layer(source: .project, root: root)], mode: .open, policy: RenderPolicy(),
-            watch: true,
+            folderWatcher: ReloadTestSupport.folderWatcher,
             telemetry: capture.telemetry)
         let initialSpans = capture.spans(named: SkillsTracing.SpanName.catalogLoad)
         let tally = ReloadTestSupport.EventTally()
@@ -155,7 +155,7 @@ struct SkillsTelemetryTests {
         let capture = TelemetryRecording()
         let registry = SkillsRegistry(
             layers: [DotfolderStack.Layer(source: .project, root: root)], mode: .open, policy: RenderPolicy(),
-            watch: false, telemetry: capture.telemetry)
+            folderWatcher: nil, telemetry: capture.telemetry)
 
         let preloaded = await registry.preloadedBodies()
 
@@ -172,7 +172,7 @@ struct SkillsTelemetryTests {
     /// - Returns: The registry.
     private static func fixtureRegistry(telemetry: SkillsTracing.Telemetry) -> SkillsRegistry {
         SkillsRegistry(
-            layers: FixtureLibrary.stack().layers, mode: .open, policy: RenderPolicy(), watch: false,
+            layers: FixtureLibrary.stack().layers, mode: .open, policy: RenderPolicy(), folderWatcher: nil,
             telemetry: telemetry)
     }
 }

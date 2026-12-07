@@ -73,7 +73,7 @@ struct SkillsCatalogNoticeTests {
         let root = try HotReloadTestSupport.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         let registry = SkillsRegistry(
-            layers: [DotfolderStack.Layer(source: .user, root: root)], mode: .open, watch: true)
+            layers: [DotfolderStack.Layer(source: .user, root: root)], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher)
         let tool = try await SkillsTool.make(registry: registry)
         let session = Session()
         session.mount(tool)
@@ -259,7 +259,7 @@ struct SkillsCatalogNoticeTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: Self.seededSkillID, in: root)
 
-        let unwatched = try await Self.makeContext(registry: SkillsRegistry(roots: [root], mode: .open, watch: false))
+        let unwatched = try await Self.makeContext(registry: SkillsRegistry(roots: [root], mode: .open, folderWatcher: nil))
 
         let follower = try #require(unwatched.catalogNoticeFollower)
         #expect(follower.board === unwatched.catalogNoticeBoard)
@@ -271,7 +271,7 @@ struct SkillsCatalogNoticeTests {
         try ReloadTestSupport.writeSkillFile(id: Self.seededSkillID, in: root)
 
         let context = try await Self.makeContext(
-            registry: SkillsRegistry(roots: [root], mode: .open, watch: true), followReloads: false)
+            registry: SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher), followReloads: false)
 
         #expect(context.reloadFollower == nil)
         #expect(context.catalogNoticeFollower != nil, "followReloads names the search agent, not the notices")
@@ -414,7 +414,7 @@ struct SkillsCatalogNoticeTests {
         init() async throws {
             root = try HotReloadTestSupport.makeTempDirectory()
             try ReloadTestSupport.writeSkillFile(id: SkillsCatalogNoticeTests.seededSkillID, in: root)
-            registry = SkillsRegistry(roots: [root], mode: .open, watch: true)
+            registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher)
             tool = try await SkillsTool.make(registry: registry)
         }
 
