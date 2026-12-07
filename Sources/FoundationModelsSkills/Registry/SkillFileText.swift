@@ -1,8 +1,7 @@
 import FoundationModelsExtras
-import FoundationModelsMetadataRegistry
 
 /// Makes and changes the text of a `SKILL.md` from its parts: the
-/// description, the body, the `enabled` key and the `tags` key.
+/// description, the body and the `enabled` key, and reads its tags.
 ///
 /// The `skills` GraphQL endpoint (D190) edits a skill by its fields, not by
 /// the full text of the file. This type turns the fields into the full text,
@@ -17,8 +16,6 @@ enum SkillFileText {
     /// The frontmatter key of the description.
     private static let descriptionKey = "description"
 
-    /// The frontmatter key of the tags: the key of the search metadata.
-    private static let tagsKey = SearchMetadata.Key.tags
 
     /// The text of a new `SKILL.md`: a frontmatter block with the name, the
     /// description and the `enabled` key, and then the body.
@@ -68,31 +65,21 @@ enum SkillFileText {
     static func changed(
         _ fileText: String, description: String?, body: String?, enabled: Bool?
     ) throws(FrontmatterEditError) -> String {
-        try changed(fileText, description: description, body: body, enabled: enabled, tagEdit: nil)
+        try FrontmatterLineEdit.edited(
+            fileText, changes: fieldChanges(description: description, enabled: enabled), body: body.map(bodyText))
     }
 
-    /// The text of an existing `SKILL.md` with a new description, a new
-    /// body, a new `enabled` value, new tags, or more than one of them.
-    ///
-    /// The tags are the top-level `tags` key. A tag edit reads the current
-    /// value of that key, applies the edit, and writes the list again; a key
-    /// that has a list keeps its form, flow or block. An edit that gives the
-    /// same tags writes no line. The `tags` of the `metadata` map do not
-    /// change. Each other byte stays, the same as for
-    /// ``changed(_:description:body:enabled:)``.
+    /// The frontmatter changes of a new description, a new `enabled` value,
+    /// or the two. `SkillWriter` gives them to `CatalogTags.write(id:itemFile:changes:tags:facts:)`
+    /// of Extras for a write with tags, and to ``changed(_:description:body:enabled:)``
+    /// for a write with no tags.
     ///
     /// - Parameters:
-    ///   - fileText: The full text of the current file.
-    ///   - description: The new description, or `nil` for no change.
-    ///   - body: The new body, or `nil` for no change.
+    ///   - description: The new description, or `nil` for no change. A text
+    ///     with a line break is a block literal.
     ///   - enabled: The new `enabled` value, or `nil` for no change.
-    ///   - tagEdit: The tags to add and to remove, or `nil` for no change.
-    /// - Returns: The full new text.
-    /// - Throws: `FrontmatterEditError` when the frontmatter cannot be edited
-    ///   by lines; then nothing changes.
-    static func changed(
-        _ fileText: String, description: String?, body: String?, enabled: Bool?, tagEdit: SkillTagEdit?
-    ) throws(FrontmatterEditError) -> String {
+    /// - Returns: The changes, in the order of the parameters.
+    static func fieldChanges(description: String?, enabled: Bool?) -> [FrontmatterChange] {
         var changes: [FrontmatterChange] = []
         if let description {
             changes.append(.set(descriptionKey, value(of: description)))
@@ -100,24 +87,7 @@ enum SkillFileText {
         if let enabled {
             changes.append(.set(FrontmatterEnablement.key, .boolean(enabled)))
         }
-        if let tagEdit {
-            let current = topLevelTags(in: fileText)
-            let tags = tagEdit.applied(to: current)
-            if tags != current {
-                changes.append(.set(tagsKey, .list(tags)))
-            }
-        }
-        return try FrontmatterLineEdit.edited(fileText, changes: changes, body: body.map(bodyText))
-    }
-
-    /// The tags of the top-level `tags` key of a `SKILL.md`, as
-    /// `CatalogTags.fileTags(of:)` reads them.
-    ///
-    /// - Parameter fileText: The full text of the file.
-    /// - Returns: The tags, or no tag when the file has no frontmatter, no
-    ///   such key, or a frontmatter that does not decode.
-    private static func topLevelTags(in fileText: String) -> [String] {
-        frontmatter(in: fileText)?.topLevelTags ?? []
+        return changes
     }
 
     /// The tags of a `SKILL.md`: the top-level `tags` and the `tags` of the
@@ -128,6 +98,22 @@ enum SkillFileText {
     ///   frontmatter that does not decode.
     static func fileTags(in fileText: String) -> [String] {
         frontmatter(in: fileText)?.fileTags.tags ?? []
+    }
+
+    /// The first tag of `tags` that only the `metadata` map of a `SKILL.md`
+    /// has, by `TagKey`. The line edit cannot change a nested key, thus an
+    /// `untag` of such a tag is refused (rule d2 of the tags design).
+    ///
+    /// - Parameters:
+    ///   - tags: The tags to remove.
+    ///   - fileText: The full text of the file.
+    /// - Returns: The tag as the call writes it, or `nil`.
+    static func nestedOnlyTag(in tags: [String], of fileText: String) -> String? {
+        guard let frontmatter = frontmatter(in: fileText) else { return nil }
+        return tags.first { tag in
+            !frontmatter.topLevelTags.contains { TagKey.isSame($0, as: tag) }
+                && frontmatter.nestedTags.contains { TagKey.isSame($0, as: tag) }
+        }
     }
 
     /// The decoded frontmatter of a `SKILL.md`.

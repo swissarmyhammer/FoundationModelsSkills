@@ -215,6 +215,48 @@ struct SkillTagWriteTests {
         #expect(fixture.record(of: Self.marketplaceSkillID)?.tags == [Self.writtenTag])
     }
 
+    /// The refusal of a removal of a tag of a read-only file holds also when
+    /// the facts entry has the same tag: the tags do not change.
+    @Test func aTagOfAReadOnlyFileAndOfTheFactsIsRefused() async throws {
+        let fixture = try Fixture(marketplaceFrontmatter: "tags: [\(Self.writtenTag)]\n")
+        defer { fixture.remove() }
+        try fixture.writeFacts("\(Self.marketplaceSkillID):\n  tags: [\(Self.spellingVariant), \(Self.otherTag)]\n")
+
+        let answer = try await fixture.call("untag skill", id: Self.marketplaceSkillID, tags: [Self.writtenTag])
+
+        #expect(answer.hasPrefix("The tag `\(Self.writtenTag)` is in the read-only file"))
+    }
+
+    /// The refused call leaves the facts entry as it was.
+    @Test func aRefusedRemovalLeavesTheFactsEntry() async throws {
+        let fixture = try Fixture(marketplaceFrontmatter: "tags: [\(Self.writtenTag)]\n")
+        defer { fixture.remove() }
+        try fixture.writeFacts("\(Self.marketplaceSkillID):\n  tags: [\(Self.spellingVariant), \(Self.otherTag)]\n")
+
+        _ = try await fixture.call("untag skill", id: Self.marketplaceSkillID, tags: [Self.writtenTag])
+
+        #expect(fixture.record(of: Self.marketplaceSkillID)?.tags == [Self.writtenTag, Self.otherTag])
+    }
+
+    /// `untag skill` of a tag that only the `metadata` map of a writable
+    /// `SKILL.md` has is refused, with the text that says to move the tags.
+    @Test func untagOfANestedTagIsRefused() async throws {
+        let fixture = try Fixture(localFrontmatter: "metadata:\n  tags: [\(Self.writtenTag)]\n")
+        defer { fixture.remove() }
+
+        let answer = try await fixture.call("untag skill", id: Self.localID, tags: [Self.writtenTag])
+
+        #expect(answer.contains("to the top-level key `tags`"))
+    }
+
+    /// Tags in the `metadata` map are read, with an advisory `INVALID_TAGS`.
+    @Test func aNestedTagIsReadWithAnAdvisory() async throws {
+        let fixture = try Fixture(localFrontmatter: "metadata:\n  tags: [\(Self.writtenTag)]\n")
+        defer { fixture.remove() }
+
+        #expect(fixture.registry.diagnostics.map(\.code) == [.invalidTags])
+    }
+
     /// The endpoint gives `INVALID_SKILL` for a removal of a tag of a
     /// read-only file.
     @Test func updateSkillWithRemoveTagsOfAReadOnlyFileGivesInvalidSkill() async throws {
@@ -240,7 +282,7 @@ struct SkillTagWriteTests {
             arguments: GeneratedContent(
                 properties: ["op": "tag skill", "id": Self.marketplaceSkillID, "tags": [Self.writtenTag]]))
 
-        #expect(answer.contains("has no user layer for the facts file `\(SkillFactsFile.fileName)`"))
+        #expect(answer.contains("has no user layer for its facts file"))
     }
 
     // MARK: - The search
@@ -388,6 +430,17 @@ struct SkillTagWriteTests {
         #expect(fixture.record(of: Self.localID)?.isEnabled == true)
     }
 
+    /// The `enabled` value of the facts file of a writable skill gives the
+    /// advisory `IGNORED_FACTS_ENABLED`.
+    @Test func aFactsEnabledValueOfAWritableSkillGivesAnAdvisory() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+
+        try fixture.writeFacts("\(Self.localID):\n  enabled: false\n")
+
+        #expect(fixture.registry.diagnostics.map(\.code) == [.ignoredFactsEnabled])
+    }
+
     // MARK: - The endpoint
 
     /// `addTags` of `updateSkill` gives a marketplace skill the tag.
@@ -436,7 +489,8 @@ struct SkillTagWriteTests {
     }
 
     /// A tag in `addTags` and, in another spelling, in `removeTags` gives
-    /// `INVALID_SKILL`: a writable skill and a marketplace skill.
+    /// `INVALID_TAGS`, the code of `TagEditError`: a writable skill and a
+    /// marketplace skill.
     @Test(arguments: [localID, marketplaceSkillID])
     func aTagInBothListsIsRefused(id: String) async throws {
         let fixture = try Fixture()
@@ -445,7 +499,52 @@ struct SkillTagWriteTests {
         let reply = try await fixture.update(
             id, "addTags: [\"\(Self.writtenTag)\"], removeTags: [\"\(Self.spellingVariant)\"]")
 
-        #expect(reply.codes == ["INVALID_SKILL"])
+        #expect(reply.codes == ["INVALID_TAGS"])
+    }
+
+    /// A description and tags in one `updateSkill` change the two.
+    @Test func updateSkillWithADescriptionAndTagsChangesTheTwo() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+
+        _ = try await fixture.update(
+            Self.localID, "description: \"Says goodbye.\", addTags: [\"\(Self.writtenTag)\"]")
+
+        let text = try fixture.localText()
+        #expect(text.contains("Says goodbye.") && fixture.record(of: Self.localID)?.tags == [Self.writtenTag])
+    }
+
+    /// A body and tags in one `updateSkill` are refused, and the file does
+    /// not change.
+    @Test func updateSkillWithABodyAndTagsChangesNoFile() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let before = try fixture.localText()
+
+        _ = try await fixture.update(Self.localID, "body: \"New.\", addTags: [\"\(Self.writtenTag)\"]")
+
+        #expect(try fixture.localText() == before)
+    }
+
+    /// An empty tag gives `INVALID_TAGS`.
+    @Test func anEmptyTagIsRefusedByTheEndpoint() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+
+        let reply = try await fixture.update(Self.localID, "addTags: [\"-\"]")
+
+        #expect(reply.codes == ["INVALID_TAGS"])
+    }
+
+    /// An empty tag gives a corrective in the tool, and no file changes.
+    @Test func anEmptyTagIsRefusedByTheTool() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let before = try fixture.localText()
+
+        _ = try await fixture.call("tag skill", id: Self.localID, tags: [" "])
+
+        #expect(try fixture.localText() == before)
     }
 
     /// A refused tag change changes no file.
@@ -551,7 +650,7 @@ struct SkillTagWriteTests {
 
         /// The facts file of the user layer.
         var factsFile: URL {
-            userRoot.appendingPathComponent(SkillFactsFile.fileName)
+            CatalogItemFacts.fileURL(layerRoot: userRoot, nouns: SkillsTool.toolName)
         }
 
         /// The record of a skill, or `nil` when it does not load.
@@ -613,7 +712,7 @@ struct SkillTagWriteTests {
         /// - Parameter text: The text of the file.
         /// - Throws: Whatever the file write throws.
         func writeFacts(_ text: String) throws {
-            _ = try LayerFixtureSupport.writeTextFile(text, at: SkillFactsFile.fileName, in: userRoot)
+            try text.write(to: factsFile, atomically: true, encoding: .utf8)
             registry.reload()
         }
 

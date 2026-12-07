@@ -17,8 +17,9 @@ struct SkillTagEdit: Sendable {
     /// is the same tag by `TagKey`, in another spelling, goes too.
     let remove: [String]
 
-    /// The checked change of Extras.
-    private let edit: TagEdit
+    /// The checked change of Extras, which `CatalogTags.write(id:itemFile:changes:tags:facts:)`
+    /// takes.
+    let edit: TagEdit
 
     /// Makes a checked change.
     ///

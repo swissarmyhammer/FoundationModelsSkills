@@ -219,6 +219,9 @@ struct SkillDiagnosticCodeTests {
     @Test func eachCodeHasATest() {
         let tested = Self.codeCases.map(\.code.rawValue)
             + [SkillDiagnostic.Code.failedRead.rawValue, SkillDiagnostic.Code.hiddenCopy.rawValue]
+            // `SkillTagWriteTests.aFactsEnabledValueOfAWritableSkillGivesAnAdvisory` gives this code: it needs
+            // a facts file, which the fixture of this suite does not have.
+            + [SkillDiagnostic.Code.ignoredFactsEnabled.rawValue]
 
         #expect(tested.sorted() == SkillDiagnostic.Code.allCases.map(\.rawValue).sorted())
     }

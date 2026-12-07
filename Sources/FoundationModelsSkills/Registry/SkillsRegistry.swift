@@ -959,6 +959,12 @@ public struct SkillsRegistry: Sendable {
                 contributingDirectories: plan.contributingDirectories(for: discovered),
                 marketplace: plan.marketplaces.provenance(atLayerIndex: discovered.rootIndex),
                 tags: CatalogTags.effective(fileTags: fileTags.tags, facts: itemFacts))
+            if SkillWriteLayer(source: winningLayer.source) != nil, itemFacts?.enabled != nil {
+                diagnostics.append(
+                    Self.advisoryDiagnostic(
+                        .ignoredFactsEnabled, Self.ignoredFactsEnabledMessage, discovered: discovered,
+                        marketplaces: plan.marketplaces))
+            }
             guard loaded.isEnabled else {
                 disabled[discovered.id] = entry
                 continue
@@ -966,10 +972,11 @@ public struct SkillsRegistry: Sendable {
             diagnostics.append(
                 contentsOf: Self.inferenceDiagnostics(
                     validated: loaded.validated, discovered: discovered, marketplaces: plan.marketplaces))
-            if let message = fileTags.diagnostic {
-                diagnostics.append(
-                    Self.invalidTagsDiagnostic(message, discovered: discovered, marketplaces: plan.marketplaces))
-            }
+            diagnostics.append(
+                contentsOf: fileTags.diagnostics.map { message in
+                    Self.advisoryDiagnostic(
+                        .invalidTags, message, discovered: discovered, marketplaces: plan.marketplaces)
+                })
             catalog[discovered.id] = entry
         }
 
@@ -978,22 +985,30 @@ public struct SkillsRegistry: Sendable {
             factsDiagnostics: factsFile?.diagnostics(knownIDs: Set(discoveredSkills.map(\.id))) ?? [])
     }
 
-    /// The advisory `INVALID_TAGS` diagnostic of a skill whose `tags` key is
-    /// not a list. The skill loads with the tag that `CatalogTags.fileTags(of:)`
-    /// reads from the value.
+    /// The text of the advisory diagnostic of a writable skill whose entry in
+    /// the facts file has `enabled`: its `SKILL.md` holds `enabled`, thus the
+    /// value of the facts file has no effect (rule d of the tags design).
+    private static let ignoredFactsEnabledMessage =
+        "The facts file gives `enabled` to this skill, but a skill of the user or the project layer keeps `enabled` "
+        + "in its own SKILL.md. The value of the facts file has no effect."
+
+    /// An advisory diagnostic of a skill that loads: for example
+    /// `INVALID_TAGS` for a `tags` key that is not a list of texts.
     ///
     /// - Parameters:
-    ///   - message: The text of the diagnostic, from `CatalogTags.fileTags(of:)`.
+    ///   - code: The code of the diagnostic.
+    ///   - message: The text of the diagnostic.
     ///   - discovered: The skill's discovery record, for the id and the
     ///     provenance, which names the file.
     ///   - marketplaces: Which marketplace each layer came from, so the
     ///     provenance names it.
     /// - Returns: The diagnostic.
-    private static func invalidTagsDiagnostic(
-        _ message: String, discovered: DiscoveredSkill, marketplaces: MarketplaceProvenanceIndex
+    private static func advisoryDiagnostic(
+        _ code: SkillDiagnostic.Code, _ message: String, discovered: DiscoveredSkill,
+        marketplaces: MarketplaceProvenanceIndex
     ) -> SkillDiagnostic {
         SkillDiagnostic(
-            code: .invalidTags, severity: .advisory, skillID: discovered.id,
+            code: code, severity: .advisory, skillID: discovered.id,
             provenance: SkillDiagnostic.Provenance(
                 discovered: discovered, marketplace: marketplaces.provenance(atLayerIndex: discovered.rootIndex)),
             message: message)

@@ -2,23 +2,40 @@ import FoundationModelsExtras
 import FoundationModelsMetadataRegistry
 
 extension SkillFrontmatter {
+    /// The text of the advisory `INVALID_TAGS` of a `SKILL.md` that has tags
+    /// in its `metadata` map: the one place of the tags is the top-level key
+    /// (rule d2 of the tags design of FoundationModelsExtras).
+    static let nestedTagsMessage =
+        "The tags of `metadata.tags` are read, but the one place of the tags is the top-level key `tags`. "
+        + "Move them to the top-level key."
+
     /// The tags that the `SKILL.md` gives, as `CatalogTags.fileTags(of:)` of
     /// FoundationModelsExtras reads them: the top-level `tags` key, and then
-    /// the `tags` of the `metadata` map, in the order of the file.
+    /// the `tags` of the `metadata` map of an old file, in the order of the
+    /// file.
     ///
-    /// The diagnostic is the diagnostic of the top-level key: a scalar such as
-    /// `tags: git` gives the one tag and an `INVALID_TAGS` message. The skill
-    /// still loads. The `tags` of the `metadata` map give no diagnostic.
-    var fileTags: (tags: [String], diagnostic: String?) {
+    /// Each diagnostic is the text of an advisory `INVALID_TAGS`: the text
+    /// of Extras for a top-level value that is not a list of texts, and
+    /// ``nestedTagsMessage`` for tags in the `metadata` map. The skill still
+    /// loads.
+    var fileTags: (tags: [String], diagnostics: [String]) {
         let topLevel = CatalogTags.fileTags(of: values[SearchMetadata.Key.tags]?.plainValue)
-        let nested = CatalogTags.fileTags(of: metadata[SearchMetadata.Key.tags]?.plainValue)
-        return (topLevel.tags + nested.tags, topLevel.diagnostic)
+        let nested = nestedTags
+        let nestedDiagnostic = nested.isEmpty ? [] : [Self.nestedTagsMessage]
+        return (topLevel.tags + nested, [topLevel.diagnostic].compactMap { $0 } + nestedDiagnostic)
     }
 
     /// The tags of the top-level `tags` key only: the key that `tag skill`
     /// and `untag skill` write for a writable skill.
     var topLevelTags: [String] {
         CatalogTags.fileTags(of: values[SearchMetadata.Key.tags]?.plainValue).tags
+    }
+
+    /// The tags of the `metadata` map of an old file. The line edit cannot
+    /// change a nested key, thus `untag` of a tag that only this map has is
+    /// refused.
+    var nestedTags: [String] {
+        CatalogTags.fileTags(of: metadata[SearchMetadata.Key.tags]?.plainValue).tags
     }
 }
 

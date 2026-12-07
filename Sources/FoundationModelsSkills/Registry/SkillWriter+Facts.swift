@@ -1,3 +1,4 @@
+import Foundation
 import FoundationModelsExtras
 
 // The rule of storage of the tags and of `enabled` (`docs/SHARED-SURFACES.md`
@@ -6,13 +7,17 @@ import FoundationModelsExtras
 // - A WRITABLE skill, which the user layer or the project layer holds, keeps
 //   its tags and its `enabled` key in its own `SKILL.md`. The writer changes
 //   that file by lines (`FrontmatterLineEdit`), and each other byte stays. A
-//   change of fields and tags is one line edit. `untag` removes the tag from
-//   the file AND from the entry of the skill in the facts file.
+//   write with tags is ONE call of `CatalogTags.write(id:itemFile:changes:tags:facts:)`
+//   of Extras (`SkillWriter.update`): the field changes and the tags in one
+//   line edit of the file, and a removed tag also from the facts entry.
+//   Extras orders the two writes; this package orders none. `untag` of a tag
+//   that only the `metadata` map of the file has refuses the call.
 // - A READ-ONLY skill, which only a `defaults` or a `marketplace` layer
 //   holds, takes no write to its file. Its tags and its `enabled` value go to
 //   the facts file of the highest user layer (`SkillFactsFile`), through
 //   `CatalogItemFacts`. `untag` of a tag that the read-only FILE has refuses
-//   the whole call, and nothing changes.
+//   the whole call, also when the facts entry has the same tag, and nothing
+//   changes.
 //
 // The tool (`enable skill`, `disable skill`, `tag skill`, `untag skill`,
 // `edit skill`) and the endpoint (`updateSkill`) write through the functions
@@ -73,44 +78,11 @@ extension SkillWriter {
             return .corrective(SkillTagEdit.refusalMessage(error))
         }
         guard isReadOnly(name) else {
-            return try updateWritable(
+            return try update(
                 name: name, description: nil, body: nil, enabled: nil, tagEdit: tagEdit,
                 layer: writableLayer(holding: name) ?? .default)
         }
         return try writeFacts(name: name, enabled: nil, tagEdit: tagEdit)
-    }
-
-    /// Writes the separate fields of a writable skill into its `SKILL.md` in
-    /// one line edit, and then removes each removed tag from the facts entry
-    /// of the skill.
-    ///
-    /// The facts entry changes only after the `SKILL.md` changed, and only
-    /// when it has a removed tag: `CatalogItemFacts` writes nothing when
-    /// nothing changes.
-    ///
-    /// - Parameters:
-    ///   - name: The name of the skill.
-    ///   - description: The new description, or `nil` for no change.
-    ///   - body: The new body, or `nil` for no change.
-    ///   - enabled: Whether the skill is on, or `nil` for no change.
-    ///   - tagEdit: The tags to add and to remove, or `nil` for no change.
-    ///   - layer: The layer to write.
-    /// - Returns: The file that the write changed, or a corrective message.
-    /// - Throws: Whatever the YAML emitter, the file system or
-    ///   `CatalogItemFacts` throws.
-    func updateWritable(
-        name: String, description: String?, body: String?, enabled: Bool?, tagEdit: SkillTagEdit?,
-        layer: SkillWriteLayer
-    ) throws -> SkillWriteOutcome {
-        let outcome = try update(
-            name: name, description: description, body: body, enabled: enabled, tagEdit: tagEdit, layer: layer)
-        if case .success = outcome, let tagEdit, !tagEdit.remove.isEmpty,
-            let fileURL = SkillFactsFile.url(in: registry.layers)
-        {
-            try CatalogItemFacts(fileURL: fileURL).removeTags(tagEdit.remove, from: name)
-            registry.reload()
-        }
-        return outcome
     }
 
     /// The write of `fields` to the facts file, for a read-only skill whose
@@ -154,13 +126,13 @@ extension SkillWriter {
     ///   to remove.
     /// - Throws: Whatever `CatalogItemFacts` throws when it writes the file.
     private func writeFacts(name: String, enabled: Bool?, tagEdit: SkillTagEdit?) throws -> SkillWriteOutcome {
-        guard let fileURL = SkillFactsFile.url(in: registry.layers) else {
+        guard let fileURL = SkillFactsFile.url(in: registry.layers), let facts = SkillFactsFile.facts(in: registry.layers)
+        else {
             return .corrective(Self.missingFactsFileMessage(name))
         }
         if let tagEdit, let fileTag = readOnlyFileTag(in: tagEdit.remove, of: name) {
             return .corrective(Self.readOnlyTagMessage(fileTag, name: name))
         }
-        let facts = CatalogItemFacts(fileURL: fileURL)
         if let enabled {
             try facts.setEnabled(enabled, of: name)
         }
@@ -207,7 +179,7 @@ extension SkillWriter {
     /// - Returns: The message: what is wrong, and what the person can do.
     private static func missingFactsFileMessage(_ name: String) -> String {
         "The skill `\(name)` is only in a read-only layer, and this registry has no \(SkillWriteLayer.user.rawValue) "
-            + "layer for the facts file `\(SkillFactsFile.fileName)`. To change the skill, use `add` with the name "
+            + "layer for its facts file. To change the skill, use `add` with the name "
             + "`\(name)` in a writable layer: that copy overrides it."
     }
 }

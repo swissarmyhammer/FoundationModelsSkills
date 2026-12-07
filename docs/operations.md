@@ -217,6 +217,8 @@ the same way.
 | `SKILL_EXISTS` | `addSkill` of an id that the layer already holds. |
 | `SKILL_READ_ONLY` | A write to a read-only layer, or a change of a skill that only read-only layers hold, other than `enabled`, `addTags` and `removeTags`. |
 | `INVALID_SKILL` | The fields or the new file are not valid, or `readResource` or `runScript` has a path outside the skill (or outside `scripts/`), or a file that cannot be read or run. The message tells why. |
+| `INVALID_TAGS` | `updateSkill` with a tag in `addTags` and in `removeTags`, or an empty tag (`TagEditError` of Extras). |
+| `FILE_FAILED` | A write of tags could not write a file (`TagWriteError` of Extras). The message names the file, and says when the facts file changed and the `SKILL.md` did not. |
 | `SCRIPT_REFUSED` | A gate of `run script` refused `runScript`: the tool mode or the grant of the skill. The message tells which. |
 | `INVALID_PAGE_SIZE` | `skills`, `searchSkills` or `listResources` with a `first` below 1. |
 | `INVALID_QUERY` | The text of a `query` or a `filter` is not a query. The message names the place. |
@@ -338,14 +340,22 @@ tags. The tags design of `FoundationModelsExtras` gives the rules:
   `#tag` and `tags:` in a search or a filter read the effective tags.
 - `CatalogTags.fileTags(of:)` of Extras reads the `tags` key. A scalar, for
   example `tags: git`, loads with the one tag `git` and the advisory
-  diagnostic `INVALID_TAGS`.
+  diagnostic `INVALID_TAGS`. The one place of the tags is the top-level key:
+  the `tags` of the `metadata` map of an old file are read too, with an
+  advisory `INVALID_TAGS` that says to move them.
 - A writable skill (in the `user` or the `project` layer) keeps its tags in
   the top-level `tags` key of its own `SKILL.md`. The write changes only the
   lines of that key, and each other byte of the file stays. A write that
-  gives the same tags writes no line. `updateSkill` with fields and tags is
-  one line edit of the file. `untag` removes the tag from the file AND from
-  the entry of the skill in the facts file. The `tags` of the `metadata` map
-  do not change.
+  gives the same tags writes no line. Each `tag skill`, `untag skill` and
+  `updateSkill` with tags is ONE call of `CatalogTags.write` of Extras: the
+  field changes and the tags go to the file in one line edit, and `untag`
+  removes the tag from the file AND from the entry of the skill in the facts
+  file. Extras writes the facts file first, and puts its entry back when the
+  write of the `SKILL.md` fails; a failed write gives `FILE_FAILED`. A body
+  and tags in one `updateSkill` are refused: give them in two calls. `untag`
+  of a tag that only `metadata.tags` has is refused: move the tags to the
+  top-level key first. The facts `enabled` of a writable
+  skill has no effect, and the advisory `IGNORED_FACTS_ENABLED` says so.
 - A read-only skill (only in a `defaults` or a `marketplace` layer) takes no
   write to its file. It keeps its tags and its `enabled` value in the facts
   file `<root of the highest user layer>/skills.facts.yaml`. Each top-level key of the file is the
@@ -354,8 +364,9 @@ tags. The tags design of `FoundationModelsExtras` gives the rules:
   it is absent. The `enabled` value of the file replaces the `enabled` key of
   the `SKILL.md` of a read-only skill; it has no effect on a writable skill.
 - `untag` of a tag that the read-only file of a skill has refuses the whole
-  call: the tool gives a corrective, and the endpoint gives `INVALID_SKILL`.
-  Nothing changes. Copy the skill to a writable layer to change its file.
+  call, also when the facts entry has the same tag: the tool gives a
+  corrective, and the endpoint gives `INVALID_SKILL`. Nothing changes. Copy
+  the skill to a writable layer to change its file.
 - Facts follow the id. A facts tag tags the skill that shows for that id, also
   when a user copy of a read-only skill wins.
 - A registry with no user layer has no facts file: a change of the tags or of
@@ -365,8 +376,9 @@ tags. The tags design of `FoundationModelsExtras` gives the rules:
   `changed`.
 - An entry of the facts file whose id names no skill gives the advisory
   `FACTS_ORPHAN` in `list diagnostics` and in the `diagnostics` query.
-- A tag in the two lists (also in another spelling) is refused: the tool gives
-  a corrective, and the endpoint gives `INVALID_SKILL`. No file changes.
+- A tag in the two lists (also in another spelling), and an empty tag, are
+  refused: the tool gives a corrective, and the endpoint gives `INVALID_TAGS`.
+  No file changes.
 - `updateSkill` of a read-only skill with no `layer` takes `enabled`,
   `addTags` and `removeTags`. With any other field it gives `SKILL_READ_ONLY`.
 - `tag skill` and `untag skill` have no root field of their own: `addTags`
@@ -399,7 +411,8 @@ The severity is `ERROR`, `WARNING` or `ADVISORY`. In Swift, `ERROR` is
 | `LONG_BODY` | `ADVISORY` | The body has more than 500 lines. |
 | `UNKNOWN_KEY` | `ADVISORY` | The frontmatter has a key that is not known. |
 | `DECODE_NOTE` | `ADVISORY` | A note of the decode, for example a value with the wrong type. |
-| `INVALID_TAGS` | `ADVISORY` | The `tags` key is not a list, for example `tags: git`. The skill loads with that one tag. |
+| `INVALID_TAGS` | `ADVISORY` | The `tags` key is not a list of texts, for example `tags: git`, or the tags are in the `metadata` map. The skill loads with the tags that are read. |
+| `IGNORED_FACTS_ENABLED` | `ADVISORY` | The facts file gives `enabled` to a writable skill. Its own `SKILL.md` decides. |
 | `FACTS_ORPHAN` | `ADVISORY` | An entry of the facts file names no skill. The finding has the id of the entry. |
 | `MISMATCHED_ARGUMENTS` | `ADVISORY` | The sources of the arguments do not agree. |
 

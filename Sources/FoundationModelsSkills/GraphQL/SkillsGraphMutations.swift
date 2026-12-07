@@ -117,9 +117,23 @@ enum SkillsGraphError: CodedError, Equatable {
     /// mode or the grant of the skill. The message tells which.
     case scriptRefused(message: String)
 
+    /// The code and the message of an error of the tags of Extras:
+    /// `TagEditError` (`INVALID_TAGS`: a tag in `addTags` and in
+    /// `removeTags`, or an empty tag) or `TagWriteError` of
+    /// `CatalogTags.write(id:itemFile:changes:tags:facts:)`.
+    case tagRefused(code: String, message: String)
+
     /// Each code of this type, for rule 8 of EXTRAS-9. The endpoint gives
     /// also ``toolkitCodes``.
-    static let codes = catalogCodes.all + [scriptRefusedCode]
+    static let codes = catalogCodes.all + [scriptRefusedCode, invalidTagsCode, fileFailedCode]
+
+    /// The code of `TagEditError` of Extras, the same for each noun of the
+    /// catalog contract.
+    static let invalidTagsCode = "INVALID_TAGS"
+
+    /// The code of `TagWriteError` of Extras: a write of tags could not write
+    /// a file.
+    static let fileFailedCode = "FILE_FAILED"
 
     /// The code of a run that a gate of `run script` refused. No code of the
     /// catalog contract covers a refused run, thus the noun adds it.
@@ -140,6 +154,7 @@ enum SkillsGraphError: CodedError, Equatable {
         case .skillReadOnly, .readOnlyLayer: Self.catalogCodes.readOnly
         case .invalidSkill: Self.catalogCodes.invalid
         case .scriptRefused: Self.scriptRefusedCode
+        case .tagRefused(let code, _): code
         }
     }
 
@@ -155,7 +170,7 @@ enum SkillsGraphError: CodedError, Equatable {
                 + "and the layer USER or PROJECT: that copy overrides it."
         case .readOnlyLayer(let layer):
             "The layer \(layer.rawValue) is read-only. Give the layer USER or PROJECT."
-        case .invalidSkill(let message), .scriptRefused(let message):
+        case .invalidSkill(let message), .scriptRefused(let message), .tagRefused(_, let message):
             message
         }
     }
@@ -215,7 +230,10 @@ extension SkillsGraphResolver {
     ///   the id, ``SkillsGraphError/skillReadOnly(id:)`` when only read-only
     ///   layers hold it and the input changes more than the facts,
     ///   ``SkillsGraphError/invalidSkill(message:)`` when the writer refuses
-    ///   the new file or the tags, or an error of the file system.
+    ///   the new file or the removal of a tag of a read-only file,
+    ///   ``SkillsGraphError/tagRefused(code:message:)`` with the code of
+    ///   `TagEditError` or `TagWriteError` of Extras, or an error of the file
+    ///   system.
     func updateSkill(
         context: SkillsGraphContext, arguments: SkillsGraphInputArguments<UpdateSkillInput>
     ) async throws -> SkillsGraphSkill? {
@@ -226,16 +244,25 @@ extension SkillsGraphResolver {
         let fields = SkillWriteFields(
             description: input.description, body: input.body, enabled: input.enabled, content: input.content,
             path: input.path, addTags: input.addTags, removeTags: input.removeTags)
-        if input.layer == nil, let outcome = try writer.factsEdit(name: id, fields: fields) {
-            try Self.check(outcome)
-            return skill(id: id)
+        do throws(TagEditError) {
+            _ = try fields.tagEdit()
+        } catch {
+            throw SkillsGraphError.tagRefused(code: error.code, message: error.message)
         }
-        let layer = try writableLayer(holding: id, requested: input.layer)
-        guard !fields.isEmpty else {
+        do {
+            if input.layer == nil, let outcome = try writer.factsEdit(name: id, fields: fields) {
+                try Self.check(outcome)
+                return skill(id: id)
+            }
+            let layer = try writableLayer(holding: id, requested: input.layer)
+            guard !fields.isEmpty else {
+                return skill(id: id)
+            }
+            try Self.check(try writer.edit(name: id, fields: fields, layer: layer))
             return skill(id: id)
+        } catch let error as TagWriteError {
+            throw SkillsGraphError.tagRefused(code: error.code, message: error.message)
         }
-        try Self.check(try writer.edit(name: id, fields: fields, layer: layer))
-        return skill(id: id)
     }
 
     /// Resolves `Mutation.removeSkill`: deletes the folder of a skill from

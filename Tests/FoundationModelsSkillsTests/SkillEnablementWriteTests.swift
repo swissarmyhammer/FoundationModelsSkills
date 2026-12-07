@@ -156,7 +156,7 @@ struct SkillEnablementWriteTests {
 
         let answer = try await fixture.call(op: "disable skill")
 
-        let path = fixture.root(of: .user).appendingPathComponent(SkillFactsFile.fileName).path
+        let path = CatalogItemFacts.fileURL(layerRoot: fixture.root(of: .user), nouns: SkillsTool.toolName).path
         #expect(answer == "Disabled the skill `\(Self.skillID)` in the user layer: `\(path)`.")
     }
 

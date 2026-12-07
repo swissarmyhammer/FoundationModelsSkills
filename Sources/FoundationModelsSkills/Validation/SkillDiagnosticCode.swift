@@ -59,9 +59,17 @@ extension SkillDiagnostic {
         /// the wrong type.
         case decodeNote = "DECODE_NOTE"
 
-        /// The `tags` key is not a list, for example `tags: git`. The skill
-        /// loads with the one tag that `CatalogTags.fileTags(of:)` reads.
+        /// The `tags` key is not a list of texts, for example `tags: git`, or
+        /// the tags are in the `metadata` map. The skill loads with the tags
+        /// that `CatalogTags.fileTags(of:)` reads.
         case invalidTags = "INVALID_TAGS"
+
+        // MARK: The facts file
+
+        /// The facts file gives `enabled` to a skill of the user or the
+        /// project layer. Its own `SKILL.md` holds `enabled`, thus the value
+        /// of the facts file has no effect.
+        case ignoredFactsEnabled = "IGNORED_FACTS_ENABLED"
 
         // MARK: The render
 

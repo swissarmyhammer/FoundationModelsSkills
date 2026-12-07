@@ -474,7 +474,7 @@ struct SkillsGraphAPI: API {
                     InputField("removeTags", at: \.removeTags)
                         .description(
                             "The tags to remove, also in another spelling. A tag in addTags and in removeTags "
-                                + "gives INVALID_SKILL. Omit it for no change.")
+                                + "gives INVALID_TAGS. Omit it for no change.")
                 }
                 .description(
                     "The fields of updateSkill. A field that you omit does not change. A skill that is only in a "
@@ -561,8 +561,8 @@ struct SkillsGraphAPI: API {
                 .description(
                     "Writes a new description, body, enabled key or tags into the SKILL.md of a skill, or the full text of one file. "
                         + "The enabled key and the tags of a read-only skill go to the facts file of the user layer. "
-                        + "Gives the skill that wins for the id, or NOT_FOUND, SKILL_READ_ONLY or INVALID_SKILL. "
-                        + "An external client gets EXTERNAL_CLIENT_READ_ONLY.")
+                        + "Gives the skill that wins for the id, or NOT_FOUND, SKILL_READ_ONLY, INVALID_SKILL or "
+                        + "INVALID_TAGS. An external client gets EXTERNAL_CLIENT_READ_ONLY.")
                 Field("removeSkill", at: SkillsGraphResolver.removeSkill) {
                     Argument("input", at: \.input).description("The skill to delete.")
                 }
