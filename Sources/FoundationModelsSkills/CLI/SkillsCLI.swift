@@ -59,7 +59,7 @@ public enum SkillsCLI {
     /// - Returns: The CLI-facing context.
     /// - Throws: Whatever `SkillsToolContext.init` throws for the mode of
     ///   `registry`.
-    private static func makeContext(registry: SkillsRegistry) throws -> SkillsToolContext {
+    static func makeContext(registry: SkillsRegistry) throws -> SkillsToolContext {
         let userVisibleIDs = Set(registry.commandListing().map(\.id))
         let isUserVisible: @Sendable (SkillMetadata) -> Bool = { userVisibleIDs.contains($0.id) }
         let searcher = MetadataSearcher(items: registry.metadata().filter(isUserVisible))

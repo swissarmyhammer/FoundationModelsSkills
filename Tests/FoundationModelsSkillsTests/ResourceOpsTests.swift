@@ -1,9 +1,10 @@
 import Foundation
 import FoundationModels
 import FoundationModelsMetadataRegistry
-import FoundationModelsSkills
 import Operations
 import Testing
+
+@testable import FoundationModelsSkills
 
 /// Tests for the Layer-4 resource operations.
 ///
@@ -475,29 +476,13 @@ struct ResourceOpsTests {
 
     // MARK: - Surface visibility
 
-    /// Builds a context whose `visibilityPredicate` mirrors `SkillsCLI`'s
-    /// own private `makeContext(registry:)`: the user-facing subset
-    /// (`registry.commandListing()`'s ids), not the model-facing default.
+    /// Builds the context of the command line over the fixture library: the
+    /// skills that the user can call, not the skills of the model.
     ///
-    /// `SkillsCLI` only exposes this predicate indirectly, through
-    /// `makeDriver(registry:)`'s CLI string-argument dispatch path -- but
-    /// resource ops take an `id` (and, for `read`/`run`, a `path`) rather
-    /// than a CLI verb, so this builds the equivalent context directly for
-    /// `SkillsTool.make(context:)` dispatch.
-    ///
-    /// - Parameter roots: The registry roots to build over. Defaults to the
-    ///   fixture library.
-    /// - Returns: The assembled user-surface context.
-    /// - Throws: Whatever `SkillsToolContext.init` throws.
-    private static func makeUserSurfaceContext(roots: [URL] = [Self.projectSkillsRoot]) throws -> SkillsToolContext {
-        let registry = SkillsRegistry(roots: roots, mode: .open)
-        let userVisibleIDs = Set(registry.commandListing().map(\.id))
-        let isUserVisible: @Sendable (SkillMetadata) -> Bool = { userVisibleIDs.contains($0.id) }
-        let searcher = MetadataSearcher(items: registry.metadata().filter(isUserVisible))
-        return try SkillsToolContext(
-            registry: registry,
-            searchAgent: SkillSearchAgent(searcher: searcher, visibilityPredicate: isUserVisible), mode: registry.mode,
-            visibilityPredicate: isUserVisible)
+    /// - Returns: The context of `SkillsCLI`.
+    /// - Throws: Whatever `SkillsCLI.makeContext(registry:)` throws.
+    private static func makeUserSurfaceContext() throws -> SkillsToolContext {
+        try SkillsCLI.makeContext(registry: SkillsRegistry(roots: [projectSkillsRoot], mode: .open))
     }
 
     @Test func listResourceOnTheModelSurfaceReachesLintButRefusesDeploy() async throws {
