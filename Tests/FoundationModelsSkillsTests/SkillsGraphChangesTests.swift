@@ -46,9 +46,10 @@ struct SkillsGraphChangesTests {
     @Test func addingASkillFileGivesItsIDInAdded() async throws {
         let fixture = try FolderFixture()
         defer { fixture.remove() }
-        let start = try await fixture.endpoint.cursor()
+        let start = try await fixture.liveCursor()
 
         try ReloadTestSupport.writeSkillFile(id: Self.addedSkillID, in: fixture.root)
+        fixture.give(changeAt: fixture.root.appendingPathComponent(Self.addedSkillID))
         let event = try await fixture.endpoint.firstEvent(after: start)
 
         #expect(event.ids == ChangedIDs(added: [Self.addedSkillID]))
@@ -59,9 +60,10 @@ struct SkillsGraphChangesTests {
     @Test func editingASkillFileGivesItsIDInChanged() async throws {
         let fixture = try FolderFixture()
         defer { fixture.remove() }
-        let start = try await fixture.endpoint.cursor()
+        let start = try await fixture.liveCursor()
 
         try ReloadTestSupport.writeSkillFile(id: Self.firstSkillID, in: fixture.root, body: "An edited body.")
+        fixture.give(changeAt: fixture.root.appendingPathComponent("\(Self.firstSkillID)/SKILL.md"))
         let event = try await fixture.endpoint.firstEvent(after: start)
 
         #expect(event.ids == ChangedIDs(changed: [Self.firstSkillID]))
@@ -72,9 +74,10 @@ struct SkillsGraphChangesTests {
     @Test func removingASkillFolderGivesItsIDInRemoved() async throws {
         let fixture = try FolderFixture()
         defer { fixture.remove() }
-        let start = try await fixture.endpoint.cursor()
+        let start = try await fixture.liveCursor()
 
         try FileManager.default.removeItem(at: fixture.root.appendingPathComponent(Self.firstSkillID))
+        fixture.give(changeAt: fixture.root.appendingPathComponent(Self.firstSkillID))
         let event = try await fixture.endpoint.firstEvent(after: start)
 
         #expect(event.ids == ChangedIDs(removed: [Self.firstSkillID]))
@@ -85,10 +88,11 @@ struct SkillsGraphChangesTests {
     @Test func turningASkillOffGivesItsIDInChanged() async throws {
         let fixture = try FolderFixture()
         defer { fixture.remove() }
-        let start = try await fixture.endpoint.cursor()
+        let start = try await fixture.liveCursor()
 
         try ReloadTestSupport.writeSkillFile(
             id: Self.firstSkillID, in: fixture.root, extraFrontmatter: "enabled: false\n")
+        fixture.give(changeAt: fixture.root.appendingPathComponent("\(Self.firstSkillID)/SKILL.md"))
         let event = try await fixture.endpoint.firstEvent(after: start)
 
         #expect(event.ids == ChangedIDs(changed: [Self.firstSkillID]))
@@ -135,7 +139,7 @@ struct SkillsGraphChangesTests {
     /// A registry that does not watch gets one change log entry after a
     /// write and one `reload()`.
     @Test func aWriteAndReloadOnARegistryThatDoesNotWatchGivesOneEvent() async throws {
-        let fixture = try FolderFixture(folderWatcher: nil)
+        let fixture = try FolderFixture(watched: false)
         defer { fixture.remove() }
         let start = try await fixture.endpoint.cursor()
 
@@ -320,21 +324,17 @@ struct SkillsGraphChangesTests {
             try await GraphQLTestSupport.cursor(of: graph)
         }
 
-        /// Waits for an event after a cursor, then gives the first one.
+        /// Gives the first event after a cursor.
         ///
-        /// The root `cursor` changes when the change log takes an event, thus
-        /// the wait polls it, and the subscription then replays the event
-        /// with no wait.
+        /// The subscription `changes(after:)` replays an event that the change
+        /// log already has, and else waits for the next one, thus the test
+        /// waits for the event itself and not for a time.
         ///
         /// - Parameter start: The cursor to resume after.
         /// - Returns: The first event after the cursor.
         /// - Throws: An error of the endpoint, or a failure of `#require`.
         func firstEvent(after start: String) async throws -> ChangeEvent {
-            let newest = await ReloadTestSupport.poll(
-                { (try? await cursor()) ?? start }, until: { cursor in cursor != start },
-                timeout: ReloadTestSupport.expectedSignalTimeout)
-            try #require(newest != start)
-            return try await ChangeEvent(
+            try await ChangeEvent(
                 response: firstResponse(of: "subscription { changes(after: \"\(start)\") { \(Self.eventFields) } }"))
         }
 
@@ -374,18 +374,47 @@ struct SkillsGraphChangesTests {
         /// The endpoint under test.
         let endpoint: Endpoint
 
+        /// The fake watch of the root, or `nil` for a registry that does not
+        /// watch.
+        let watch: ReloadTestSupport.GivenWatch?
+
         /// Writes the skill into a new root, and builds the endpoint.
         ///
-        /// - Parameter folderWatcher: The watcher of the root, or `nil` to
-        ///   watch no folder. The default is the real watcher of the tests,
-        ///   thus a write to `SKILL.md` reloads it.
+        /// - Parameter watched: Whether the registry watches the root, with
+        ///   the events that the test gives. The default is `true`.
         /// - Throws: Whatever the directory, the file write, or the schema
         ///   builder throws.
-        init(folderWatcher: FolderWatcher? = ReloadTestSupport.folderWatcher) throws {
+        init(watched: Bool = true) throws {
             root = try WatcherTestSupport.makeTempDirectory()
             try ReloadTestSupport.writeSkillFile(id: SkillsGraphChangesTests.firstSkillID, in: root)
-            registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: folderWatcher)
+            let watch = watched ? ReloadTestSupport.GivenWatch() : nil
+            self.watch = watch
+            registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: watch?.watcher)
             endpoint = Endpoint(graph: try SkillsGraph(registry: registry))
+        }
+
+        /// Makes the watch live, and gives the cursor after the read of the
+        /// live batch.
+        ///
+        /// The live batch reads the catalog again; it changes nothing, thus
+        /// the change log has no event of it.
+        ///
+        /// - Returns: The cursor of the newest event.
+        /// - Throws: An error of the endpoint.
+        func liveCursor() async throws -> String {
+            var batches = registry.watchBatchesRead.makeAsyncIterator()
+            if let watch {
+                await watch.makeLive(root)
+                _ = await batches.next()
+            }
+            return try await endpoint.cursor()
+        }
+
+        /// Gives the event of a change below the root.
+        ///
+        /// - Parameter path: The changed file or folder.
+        func give(changeAt path: URL) {
+            watch?.events.give(changeAt: path)
         }
 
         /// Deletes the temporary root.

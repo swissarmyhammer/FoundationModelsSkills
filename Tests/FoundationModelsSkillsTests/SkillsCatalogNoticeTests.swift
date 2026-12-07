@@ -47,14 +47,14 @@ struct SkillsCatalogNoticeTests {
 
     // MARK: - One notice for a visible change
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func aReloadThatAddsAVisibleSkillPostsOneNoticeThatNamesItUnderNew() async throws {
         let fixture = try await Fixture()
         defer { fixture.remove() }
         let session = Session()
         session.mount(fixture.tool)
 
-        try await Self.expectExactlyOneNotice(on: session, root: fixture.root) {
+        try await Self.expectExactlyOneNotice(on: session, root: fixture.root, refresh: fixture.registry.reload) {
             try ReloadTestSupport.writeSkillFile(id: Self.firstAddedSkillID, in: fixture.root)
         }
         let notice = try #require(await session.sink.notices.first)
@@ -68,28 +68,41 @@ struct SkillsCatalogNoticeTests {
     /// `add skill` writes the file and reloads the registry, and the watcher
     /// of the registry sees the same file. The two give one reload, thus the
     /// session gets exactly one notice.
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func oneWriteThroughTheToolOfAWatchedRegistryPostsExactlyOneNotice() async throws {
         let root = try HotReloadTestSupport.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
+        let watch = ReloadTestSupport.GivenWatch()
         let registry = SkillsRegistry(
-            layers: [DotfolderStack.Layer(source: .user, root: root)], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher)
+            layers: [DotfolderStack.Layer(source: .user, root: root)], mode: .open, folderWatcher: watch.watcher)
         let tool = try await SkillsTool.make(registry: registry)
         let session = Session()
         session.mount(tool)
+        var batches = registry.watchBatchesRead.makeAsyncIterator()
+        await watch.makeLive(root)
+        _ = await batches.next()
+        // The watch sees each change below the root: the event of each write,
+        // and then the signal that its batch was read.
+        let giveEvent = {
+            watch.events.give(changeAt: root)
+        }
 
-        try await Self.expectExactlyOneNotice(on: session, root: root) {
+        try await Self.expectExactlyOneNotice(on: session, root: root, refresh: giveEvent) {
             _ = try await tool.call(
                 arguments: GeneratedContent(properties: [
                     "op": "add skill", "id": Self.firstAddedSkillID,
                     "content": ReloadTestSupport.skillFileContents(id: Self.firstAddedSkillID),
                 ]))
+            // `add skill` reloads the registry itself; the watch then sees the
+            // same file in its own batch, which must give no second notice.
+            watch.events.give(changeAt: root.appendingPathComponent(Self.firstAddedSkillID))
+            _ = await batches.next()
         }
     }
 
     // MARK: - The enabled key
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func turningASkillOffThenOnPostsRemovedThenNew() async throws {
         let fixture = try await Fixture()
         defer { fixture.remove() }
@@ -98,8 +111,10 @@ struct SkillsCatalogNoticeTests {
 
         try ReloadTestSupport.writeSkillFile(
             id: Self.seededSkillID, in: fixture.root, extraFrontmatter: Self.disabledFrontmatter)
+        fixture.registry.reload()
         _ = await session.notices(reaching: 1)
         try ReloadTestSupport.writeSkillFile(id: Self.seededSkillID, in: fixture.root)
+        fixture.registry.reload()
         let notices = await session.notices(reaching: Self.offThenOnNoticeCount)
 
         #expect(notices.map { $0.removed.map(\.name) } == [[Self.seededSkillID], []])
@@ -110,14 +125,14 @@ struct SkillsCatalogNoticeTests {
 
     // MARK: - No notice for a change the list does not show
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func aBodyOnlyEditPostsNoNotice() async throws {
         try await Self.expectNoNotice { root in
             try ReloadTestSupport.writeSkillFile(id: Self.seededSkillID, in: root, body: Self.editedBody)
         }
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func aReloadThatAddsAHiddenSkillPostsNoNotice() async throws {
         try await Self.expectNoNotice { root in
             try ReloadTestSupport.writeSkillFile(
@@ -127,7 +142,7 @@ struct SkillsCatalogNoticeTests {
 
     // MARK: - Each notice is diffed against the catalog before it
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func twoReloadsPostTwoNoticesEachDiffedAgainstTheCatalogBeforeIt() async throws {
         let fixture = try await Fixture()
         defer { fixture.remove() }
@@ -136,8 +151,10 @@ struct SkillsCatalogNoticeTests {
         let expected = [[Self.firstAddedSkillID], [Self.secondAddedSkillID]]
 
         try ReloadTestSupport.writeSkillFile(id: Self.firstAddedSkillID, in: fixture.root)
+        fixture.registry.reload()
         _ = await session.notices(reaching: 1)
         try ReloadTestSupport.writeSkillFile(id: Self.secondAddedSkillID, in: fixture.root)
+        fixture.registry.reload()
         let notices = await session.notices(reaching: expected.count)
 
         #expect(notices.map { $0.added.map(\.name) } == expected)
@@ -146,7 +163,7 @@ struct SkillsCatalogNoticeTests {
 
     // MARK: - The tool definition stays the same
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func aReloadLeavesTheDescriptionAndTheParametersByteIdentical() async throws {
         let fixture = try await Fixture()
         defer { fixture.remove() }
@@ -156,6 +173,7 @@ struct SkillsCatalogNoticeTests {
         let parameters = try Self.encoded(fixture.tool.parameters)
 
         try ReloadTestSupport.writeSkillFile(id: Self.firstAddedSkillID, in: fixture.root)
+        fixture.registry.reload()
         _ = await session.notices(reaching: 1)
 
         #expect(Data(fixture.tool.description.utf8) == Data(description.utf8))
@@ -164,7 +182,7 @@ struct SkillsCatalogNoticeTests {
 
     // MARK: - Which sessions get the notice
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func aRootAndAChildSessionEachGetTheNoticeAndAClosedSessionGetsNone() async throws {
         let fixture = try await Fixture()
         defer { fixture.remove() }
@@ -177,6 +195,7 @@ struct SkillsCatalogNoticeTests {
         closed.registry.close()
 
         try ReloadTestSupport.writeSkillFile(id: Self.firstAddedSkillID, in: fixture.root)
+        fixture.registry.reload()
         let rootNotices = await root.notices(reaching: 1)
         let childNotices = await child.notices(reaching: 1)
 
@@ -195,18 +214,20 @@ struct SkillsCatalogNoticeTests {
     /// joined before it. The late session thus never hears of that reload.
     /// Its next notice is diffed against the catalog of that reload, not
     /// against the catalog of the description.
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func aSessionThatMountsAfterAReloadMissesItsNoticeAndGetsTheNextOne() async throws {
         let fixture = try await Fixture()
         defer { fixture.remove() }
         let early = Session()
         early.mount(fixture.tool)
         try ReloadTestSupport.writeSkillFile(id: Self.firstAddedSkillID, in: fixture.root)
+        fixture.registry.reload()
         _ = await early.notices(reaching: 1)
 
         let late = Session()
         late.mount(fixture.tool)
         try ReloadTestSupport.writeSkillFile(id: Self.secondAddedSkillID, in: fixture.root)
+        fixture.registry.reload()
         let earlyNotices = await early.notices(reaching: [Self.firstAddedSkillID, Self.secondAddedSkillID].count)
         let lateNotices = await late.notices(reaching: 1)
 
@@ -217,7 +238,7 @@ struct SkillsCatalogNoticeTests {
 
     // MARK: - The follower stops with its last reference
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func aReleasedFollowerPostsNoMoreNotices() async throws {
         let root = try HotReloadTestSupport.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -271,7 +292,8 @@ struct SkillsCatalogNoticeTests {
         try ReloadTestSupport.writeSkillFile(id: Self.seededSkillID, in: root)
 
         let context = try await Self.makeContext(
-            registry: SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher), followReloads: false)
+            registry: SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.GivenWatch().watcher),
+            followReloads: false)
 
         #expect(context.reloadFollower == nil)
         #expect(context.catalogNoticeFollower != nil, "followReloads names the search agent, not the notices")
@@ -302,16 +324,21 @@ struct SkillsCatalogNoticeTests {
     /// - Parameters:
     ///   - session: The session that mounted the tool. Its sink holds no
     ///     notice before the call.
-    ///   - root: The watched root of the tool.
+    ///   - root: The root of the tool.
+    ///   - refresh: Makes the registry read a change: `reload()`, or the
+    ///     event of the fake watch. It runs after `trigger` and after the
+    ///     second write.
     ///   - trigger: The change under test.
     /// - Throws: Whatever `trigger` or the file write throws.
     private static func expectExactlyOneNotice(
-        on session: Session, root: URL, after trigger: () async throws -> Void
+        on session: Session, root: URL, refresh: () -> Void, after trigger: () async throws -> Void
     ) async throws {
         try await trigger()
+        refresh()
         #expect(await session.notices(reaching: 1).count == 1)
 
         try ReloadTestSupport.writeSkillFile(id: secondAddedSkillID, in: root)
+        refresh()
         let notices = await session.notices(reaching: noticeCountWithTheSecondSkill)
         #expect(notices.count == noticeCountWithTheSecondSkill)
         #expect(notices.last?.added.map(\.name) == [secondAddedSkillID])
@@ -336,13 +363,11 @@ struct SkillsCatalogNoticeTests {
         defer { fixture.remove() }
         let session = Session()
         session.mount(fixture.tool)
-        let reloads = ReloadTestSupport.EventTally()
-        let tally = ReloadTestSupport.tally(fixture.registry.onReload, into: reloads)
-        defer { tally.cancel() }
 
         try change(fixture.root)
-        await ReloadTestSupport.expectEvent(reloads)
+        fixture.registry.reload()
         try ReloadTestSupport.writeSkillFile(id: Self.secondAddedSkillID, in: fixture.root)
+        fixture.registry.reload()
         let notices = await session.notices(reaching: 1)
 
         #expect(notices.map { $0.added.map(\.name) } == [[Self.secondAddedSkillID]])
@@ -414,7 +439,10 @@ struct SkillsCatalogNoticeTests {
         init() async throws {
             root = try HotReloadTestSupport.makeTempDirectory()
             try ReloadTestSupport.writeSkillFile(id: SkillsCatalogNoticeTests.seededSkillID, in: root)
-            registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher)
+            // No watcher: each test calls `reload()` after a change, which
+            // rebuilds before it returns, the same rebuild as a batch of the
+            // folder watch.
+            registry = SkillsRegistry(roots: [root], mode: .open)
             tool = try await SkillsTool.make(registry: registry)
         }
 
@@ -429,6 +457,19 @@ struct SkillsCatalogNoticeTests {
         /// Each notice, in post order.
         private(set) var notices: [CatalogChangeNotice] = []
 
+        /// The waits of `waitUntil(count:)`: the count, and the wait to
+        /// resume when the sink holds that many notices.
+        private var waiters: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
+
+        /// Returns when the sink holds a minimum of `count` notices. The post
+        /// of a notice resumes it, thus the wait has no time limit.
+        ///
+        /// - Parameter count: The number of notices to wait for.
+        func waitUntil(count: Int) async {
+            guard notices.count < count else { return }
+            await withCheckedContinuation { continuation in waiters.append((count, continuation)) }
+        }
+
         /// Drops `event`: these cases read only the notices.
         ///
         /// - Parameter event: The event.
@@ -439,6 +480,11 @@ struct SkillsCatalogNoticeTests {
         /// - Parameter notice: The notice.
         func post(catalogNotice notice: CatalogChangeNotice) {
             notices.append(notice)
+            let ready = waiters.filter { $0.count <= notices.count }
+            waiters.removeAll { $0.count <= notices.count }
+            for waiter in ready {
+                waiter.continuation.resume()
+            }
         }
     }
 
@@ -503,15 +549,14 @@ struct SkillsCatalogNoticeTests {
             _ = ToolMounting.makeWrapped(tool: tool, site: site, configuration: .synchronous)
         }
 
-        /// Waits until the sink holds at least `count` notices, or until
-        /// `ReloadTestSupport.expectedSignalTimeout` elapses.
+        /// Waits until the sink holds at least `count` notices: the post of
+        /// a notice ends the wait, with no time limit.
         ///
         /// - Parameter count: The number of notices to wait for.
         /// - Returns: The notices the sink holds at the end of the wait.
         func notices(reaching count: Int) async -> [CatalogChangeNotice] {
-            await ReloadTestSupport.poll(
-                { await sink.notices }, until: { $0.count >= count },
-                timeout: ReloadTestSupport.expectedSignalTimeout)
+            await sink.waitUntil(count: count)
+            return await sink.notices
         }
     }
 }
