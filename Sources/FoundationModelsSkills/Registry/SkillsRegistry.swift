@@ -894,6 +894,17 @@ public struct SkillsRegistry: Sendable {
         /// Every diagnostic the build raised. `diagnostics(of:)` adds the
         /// findings of the render, which the build does not do.
         let diagnostics: [SkillDiagnostic]
+
+        /// Makes one row for each skill, the skills that are off included.
+        ///
+        /// - Parameter makeRow: Makes the row of a skill. Its second argument
+        ///   tells whether the skill is on.
+        /// - Returns: The rows, sorted by the id of the skill.
+        func rows<Row>(_ makeRow: (CatalogEntry, Bool) -> Row) -> [Row] {
+            let skills = catalog.values.map { (entry: $0, isEnabled: true) }
+                + disabled.values.map { (entry: $0, isEnabled: false) }
+            return skills.sorted { $0.entry.id < $1.entry.id }.map { makeRow($0.entry, $0.isEnabled) }
+        }
     }
 
     /// Builds one catalog generation in one
@@ -1377,10 +1388,7 @@ public struct SkillsRegistry: Sendable {
     /// - Returns: One row for each skill. A skill that is off is never
     ///   visible to the model.
     internal func searchItems() -> [SkillMetadata] {
-        let generation = catalogBox.snapshot
-        let enabled = generation.catalog.values.map { metadataRow(for: $0, isEnabled: true) }
-        let disabled = generation.disabled.values.map { metadataRow(for: $0, isEnabled: false) }
-        return (enabled + disabled).sorted { $0.id < $1.id }
+        catalogBox.snapshot.rows(metadataRow(for:isEnabled:))
     }
 
     /// Builds one `metadata()` row for `entry`.
@@ -1436,10 +1444,7 @@ public struct SkillsRegistry: Sendable {
     ///
     /// - Returns: One `SkillRecord` per skill, sorted by id.
     public func records() -> [SkillRecord] {
-        let generation = catalogBox.snapshot
-        let enabled = generation.catalog.values.map { entry in record(for: entry, isEnabled: true) }
-        let disabled = generation.disabled.values.map { entry in record(for: entry, isEnabled: false) }
-        return (enabled + disabled).sorted { $0.id < $1.id }
+        catalogBox.snapshot.rows(record(for:isEnabled:))
     }
 
     /// The content of every skill that loads, keyed by id: the record of
@@ -1454,13 +1459,10 @@ public struct SkillsRegistry: Sendable {
         let generation = catalogBox.snapshot
         let diagnostics = Dictionary(grouping: diagnostics(of: generation), by: \.skillID)
             .mapValues { findings in findings.map(\.catalogDiagnostic) }
-        let enabled = generation.catalog.values.map { entry in
-            content(of: entry, isEnabled: true, diagnostics: diagnostics[entry.id] ?? [])
+        let contents = generation.rows { entry, isEnabled in
+            content(of: entry, isEnabled: isEnabled, diagnostics: diagnostics[entry.id] ?? [])
         }
-        let disabled = generation.disabled.values.map { entry in
-            content(of: entry, isEnabled: false, diagnostics: diagnostics[entry.id] ?? [])
-        }
-        return Dictionary(uniqueKeysWithValues: (enabled + disabled).map { content in (content.record.id, content) })
+        return Dictionary(uniqueKeysWithValues: contents.map { content in (content.record.id, content) })
     }
 
     /// Builds one `skillContents()` value for `entry`.
@@ -1570,13 +1572,16 @@ public struct SkillsRegistry: Sendable {
         }
     }
 
-    /// The render request of a body with no arguments, for the preload and for
-    /// the check of the body.
+    /// The render request of a body.
     ///
-    /// - Parameter entry: The skill.
+    /// - Parameters:
+    ///   - entry: The skill.
+    ///   - arguments: The arguments of a call. The preload and the check of the
+    ///     body have none, which is the default.
     /// - Returns: The request.
-    private func bodyRequest(for entry: CatalogEntry) -> RenderRequest {
-        renderRequest(text: entry.body, entry: entry, argumentNames: entry.frontmatter.arguments)
+    private func bodyRequest(for entry: CatalogEntry, arguments: [String] = []) -> RenderRequest {
+        renderRequest(
+            text: entry.body, entry: entry, arguments: arguments, argumentNames: entry.frontmatter.arguments)
     }
 
     // MARK: - call(id:arguments:)
@@ -1667,9 +1672,7 @@ public struct SkillsRegistry: Sendable {
         guard let entry = snapshot.catalog[id] else {
             throw UnknownSkillError(id: id, validIDs: snapshot.catalog.keys.sorted())
         }
-        let request = renderRequest(
-            text: entry.body, entry: entry, arguments: arguments, argumentNames: entry.frontmatter.arguments)
-        return try await pipeline.renderBody(request)
+        return try await pipeline.renderBody(bodyRequest(for: entry, arguments: arguments))
     }
 
     /// The absolute directory `id`'s current catalog entry lives in --
