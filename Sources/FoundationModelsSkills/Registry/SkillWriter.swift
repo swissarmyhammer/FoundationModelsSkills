@@ -253,18 +253,20 @@ public struct SkillWriter: Sendable {
     /// `name` in `layer`.
     ///
     /// With no tag change, all the changes are one line edit of the file.
-    /// With a tag change, the one call `CatalogTags.write(id:itemFile:changes:tags:facts:)`
-    /// of Extras does the whole edit (rule h of the tags design): the field
-    /// changes and the added tags go to the top-level keys of the `SKILL.md`
-    /// in one line edit, a removed tag goes from the `SKILL.md` and from the
-    /// facts entry of the skill, and Extras orders the two writes and puts the
-    /// facts entry back when the write of the `SKILL.md` fails. This writer
-    /// orders no write.
+    /// With a tag change, the one call
+    /// `CatalogTags.write(id:itemFile:changes:body:tags:facts:check:)` of
+    /// Extras does the whole edit (rule h of the tags design): the field
+    /// changes, the body and the added tags go to the `SKILL.md` in one line
+    /// edit, a removed tag goes from the `SKILL.md` and from the facts entry
+    /// of the skill, and Extras orders the two writes and puts the facts
+    /// entry back when the write of the `SKILL.md` fails. This writer orders
+    /// no write. The check of a new description or body is the `check` of
+    /// that call: it gets the new text before any write.
     ///
-    /// The checks come first, and a refused call writes nothing: a new
-    /// description must give a valid file, the same as for `edit`; a body
-    /// and tags in one call are refused, because the shared call changes no
-    /// body; and a removal of a tag that only `metadata.tags` has is refused,
+    /// A refused call writes nothing: a new description or body must give a
+    /// valid file, the same as for `edit`; a frontmatter that cannot be edited
+    /// by lines gives the corrective of `lineEditMessage(_:name:changesContent:)`;
+    /// and a removal of a tag that only `metadata.tags` has is refused,
     /// because the line edit cannot change a nested key. A write of only
     /// `enabled`, only tags, or the two does not check the other parts of the
     /// file, the same as for ``update(name:description:body:enabled:layer:)``.
@@ -278,7 +280,8 @@ public struct SkillWriter: Sendable {
     ///   - layer: The layer to write.
     /// - Returns: The file that the write changed, or a corrective message.
     /// - Throws: Whatever the YAML emitter or the file system throws, and
-    ///   `TagWriteError` (`FILE_FAILED`) of the shared call.
+    ///   `TagWriteError` (`FILE_FAILED`) or `TagEditError` (`INVALID_TAGS`)
+    ///   of the shared call; the tool and the endpoint map each one.
     func update(
         name: String, description: String?, body: String?, enabled: Bool?, tagEdit: SkillTagEdit?,
         layer: SkillWriteLayer
@@ -289,52 +292,54 @@ public struct SkillWriter: Sendable {
                 return .corrective(missingFolderMessage(target, for: .edit))
             }
             let changesContent = description != nil || body != nil
-            let text: String
-            do throws(FrontmatterEditError) {
-                text = try SkillFileText.changed(current, description: description, body: body, enabled: enabled)
-            } catch {
+            let fileURL = target.folder.appendingPathComponent(Self.skillFileName)
+            let check = { (text: String) throws -> Void in
+                if changesContent, let message = invalidSkillFileMessage(text, at: fileURL, of: target) {
+                    throw InvalidSkillFile(message: message)
+                }
+            }
+            do {
+                guard let tagEdit else {
+                    let text = try SkillFileText.changed(
+                        current, description: description, body: body, enabled: enabled)
+                    try check(text)
+                    try text.write(to: fileURL, atomically: true, encoding: .utf8)
+                    return .success(target.result(path: fileURL))
+                }
+                if let tag = SkillFileText.nestedOnlyTag(in: tagEdit.remove, of: current) {
+                    return .corrective(Self.nestedTagMessage(tag, file: fileURL))
+                }
+                try CatalogTags.write(
+                    id: name, itemFile: fileURL,
+                    changes: SkillFileText.fieldChanges(description: description, enabled: enabled),
+                    body: body.map(SkillFileText.bodyText), tags: tagEdit.edit,
+                    facts: SkillFactsFile.facts(in: registry.layers), check: check)
+                return .success(target.result(path: fileURL))
+            } catch let error as InvalidSkillFile {
+                return .corrective(error.message)
+            } catch let error as FrontmatterEditError {
                 return .corrective(Self.lineEditMessage(error, name: name, changesContent: changesContent))
             }
-            let fileURL = target.folder.appendingPathComponent(Self.skillFileName)
-            if changesContent, let message = invalidSkillFileMessage(text, at: fileURL, of: target) {
-                return .corrective(message)
-            }
-            guard let tagEdit else {
-                try text.write(to: fileURL, atomically: true, encoding: .utf8)
-                return .success(target.result(path: fileURL))
-            }
-            if let message = Self.tagRefusalMessage(tagEdit, body: body, fileText: current, fileURL: fileURL) {
-                return .corrective(message)
-            }
-            try CatalogTags.write(
-                id: name, itemFile: fileURL,
-                changes: SkillFileText.fieldChanges(description: description, enabled: enabled), tags: tagEdit.edit,
-                facts: SkillFactsFile.facts(in: registry.layers))
-            return .success(target.result(path: fileURL))
         }
     }
 
-    /// The corrective of a tag change of a writable skill that the checks
-    /// refuse, or `nil` when the change can go to the shared call.
+    /// The refusal of `invalidSkillFileMessage(_:at:of:)`, thrown by the
+    /// `check` of a write so that the write stops before it changes a file.
+    private struct InvalidSkillFile: Error {
+        /// The corrective message.
+        let message: String
+    }
+
+    /// The corrective of an `untag` of a tag that only `metadata.tags` of a
+    /// writable `SKILL.md` has (rule d2 of the tags design). No file changes.
     ///
     /// - Parameters:
-    ///   - tagEdit: The tags to add and to remove.
-    ///   - body: The new body of the same call, or `nil`.
-    ///   - fileText: The text of the `SKILL.md` now.
-    ///   - fileURL: The `SKILL.md`.
-    /// - Returns: The message, or `nil`.
-    private static func tagRefusalMessage(
-        _ tagEdit: SkillTagEdit, body: String?, fileText: String, fileURL: URL
-    ) -> String? {
-        if body != nil {
-            return "The `\(skillFileName)` did not change. A call cannot change the body and the tags together: "
-                + "give the body and the tags in two calls."
-        }
-        if let tag = SkillFileText.nestedOnlyTag(in: tagEdit.remove, of: fileText) {
-            return "The tag `\(tag)` is only in `metadata.tags`, and that nested key cannot be edited by lines. "
-                + "Move the tags of `\(fileURL.path)` to the top-level key `tags`."
-        }
-        return nil
+    ///   - tag: The tag, as the call writes it.
+    ///   - file: The `SKILL.md`.
+    /// - Returns: The message, with the text of the shared surface.
+    private static func nestedTagMessage(_ tag: String, file: URL) -> String {
+        "The tag `\(tag)` is only in `metadata.tags`, and that nested key cannot be edited by lines. "
+            + "Move the tags of \(file.path) to the top-level key tags."
     }
 
     /// The corrective of an edit of a key that the line edit refused. The

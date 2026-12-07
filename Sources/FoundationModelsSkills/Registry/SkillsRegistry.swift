@@ -953,7 +953,8 @@ public struct SkillsRegistry: Sendable {
             guard let loaded = validation, !loaded.validated.isHidden else {
                 continue
             }
-            let fileTags = loaded.validated.frontmatter.fileTags
+            let fileTags = loaded.validated.frontmatter.fileTags(
+                file: SkillDiscovery.skillFileURL(in: discovered.skillDirectory).path)
             let entry = CatalogEntry(
                 validated: loaded.validated, discovered: discovered, winningLayer: winningLayer,
                 contributingDirectories: plan.contributingDirectories(for: discovered),
@@ -962,8 +963,8 @@ public struct SkillsRegistry: Sendable {
             if SkillWriteLayer(source: winningLayer.source) != nil, itemFacts?.enabled != nil {
                 diagnostics.append(
                     Self.advisoryDiagnostic(
-                        .ignoredFactsEnabled, Self.ignoredFactsEnabledMessage, discovered: discovered,
-                        marketplaces: plan.marketplaces))
+                        .ignoredFactsEnabled, Self.ignoredFactsEnabledMessage(id: discovered.id),
+                        discovered: discovered, marketplaces: plan.marketplaces))
             }
             guard loaded.isEnabled else {
                 disabled[discovered.id] = entry
@@ -985,12 +986,15 @@ public struct SkillsRegistry: Sendable {
             factsDiagnostics: factsFile?.diagnostics(knownIDs: Set(discoveredSkills.map(\.id))) ?? [])
     }
 
-    /// The text of the advisory diagnostic of a writable skill whose entry in
-    /// the facts file has `enabled`: its `SKILL.md` holds `enabled`, thus the
-    /// value of the facts file has no effect (rule d of the tags design).
-    private static let ignoredFactsEnabledMessage =
-        "The facts file gives `enabled` to this skill, but a skill of the user or the project layer keeps `enabled` "
-        + "in its own SKILL.md. The value of the facts file has no effect."
+    /// The text of the advisory `IGNORED_FACTS_ENABLED` of a writable skill
+    /// whose entry in the facts file has `enabled`: its `SKILL.md` holds
+    /// `enabled` (rules d and t of the tags design).
+    ///
+    /// - Parameter id: The id of the skill.
+    /// - Returns: The text of the shared surface.
+    private static func ignoredFactsEnabledMessage(id: String) -> String {
+        "\(id) is writable, so the enabled of its facts entry is ignored; its file holds enabled."
+    }
 
     /// An advisory diagnostic of a skill that loads: for example
     /// `INVALID_TAGS` for a `tags` key that is not a list of texts.

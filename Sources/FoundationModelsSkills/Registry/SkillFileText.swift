@@ -91,13 +91,13 @@ enum SkillFileText {
     }
 
     /// The tags of a `SKILL.md`: the top-level `tags` and the `tags` of the
-    /// `metadata` map (`SkillFrontmatter.fileTags`).
+    /// `metadata` map (`SkillFrontmatter.fileTagList`).
     ///
     /// - Parameter fileText: The full text of the file.
     /// - Returns: The tags, or no tag when the file has no frontmatter or a
     ///   frontmatter that does not decode.
     static func fileTags(in fileText: String) -> [String] {
-        frontmatter(in: fileText)?.fileTags.tags ?? []
+        frontmatter(in: fileText)?.fileTagList ?? []
     }
 
     /// The first tag of `tags` that only the `metadata` map of a `SKILL.md`
@@ -134,7 +134,7 @@ enum SkillFileText {
     ///
     /// - Parameter body: The body.
     /// - Returns: The body, with a line break at the end when it has text.
-    private static func bodyText(_ body: String) -> String {
+    static func bodyText(_ body: String) -> String {
         body.isEmpty || body.hasSuffix("\n") ? body : body + "\n"
     }
 

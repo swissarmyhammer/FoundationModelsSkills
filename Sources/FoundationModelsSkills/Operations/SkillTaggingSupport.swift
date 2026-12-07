@@ -61,6 +61,8 @@ internal enum SkillTaggingSupport {
                 outcome: SkillWriter(registry: context.registry).changeTags(name: id, add: add, remove: remove))
         } catch let error as TagWriteError {
             return .corrective(error.message)
+        } catch let error as TagEditError {
+            return .corrective(SkillTagEdit.refusalMessage(error))
         }
     }
 }

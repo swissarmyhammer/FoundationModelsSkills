@@ -126,7 +126,8 @@ extension SkillWriter {
     ///   to remove.
     /// - Throws: Whatever `CatalogItemFacts` throws when it writes the file.
     private func writeFacts(name: String, enabled: Bool?, tagEdit: SkillTagEdit?) throws -> SkillWriteOutcome {
-        guard let fileURL = SkillFactsFile.url(in: registry.layers), let facts = SkillFactsFile.facts(in: registry.layers)
+        guard let fileURL = SkillFactsFile.url(in: registry.layers),
+            let facts = SkillFactsFile.facts(in: registry.layers)
         else {
             return .corrective(Self.missingFactsFileMessage(name))
         }

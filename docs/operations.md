@@ -351,10 +351,10 @@ tags. The tags design of `FoundationModelsExtras` gives the rules:
   field changes and the tags go to the file in one line edit, and `untag`
   removes the tag from the file AND from the entry of the skill in the facts
   file. Extras writes the facts file first, and puts its entry back when the
-  write of the `SKILL.md` fails; a failed write gives `FILE_FAILED`. A body
-  and tags in one `updateSkill` are refused: give them in two calls. `untag`
-  of a tag that only `metadata.tags` has is refused: move the tags to the
-  top-level key first. The facts `enabled` of a writable
+  write of the `SKILL.md` fails; a failed write gives `FILE_FAILED`. The
+  body of an `updateSkill` goes in the same call, and the check of the new
+  `SKILL.md` runs before any write. `untag` of a tag that only
+  `metadata.tags` has is refused: move the tags to the top-level key first. The facts `enabled` of a writable
   skill has no effect, and the advisory `IGNORED_FACTS_ENABLED` says so.
 - A read-only skill (only in a `defaults` or a `marketplace` layer) takes no
   write to its file. It keeps its tags and its `enabled` value in the facts

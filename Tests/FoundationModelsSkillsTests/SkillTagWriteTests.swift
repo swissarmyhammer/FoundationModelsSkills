@@ -38,6 +38,11 @@ struct SkillTagWriteTests {
     /// A second tag, which is not ``writtenTag``.
     private static let otherTag = "review"
 
+    /// One character more than the 1024 characters that `SkillValidator`
+    /// permits for a description (`LONG_DESCRIPTION`), which
+    /// gives a warning, thus a write refuses it.
+    private static let overLongDescriptionCount = 1025
+
     /// An id of the facts file that names no skill.
     private static let orphanID = "ghost"
 
@@ -514,16 +519,39 @@ struct SkillTagWriteTests {
         #expect(text.contains("Says goodbye.") && fixture.record(of: Self.localID)?.tags == [Self.writtenTag])
     }
 
-    /// A body and tags in one `updateSkill` are refused, and the file does
-    /// not change.
-    @Test func updateSkillWithABodyAndTagsChangesNoFile() async throws {
+    /// A body and tags in one `updateSkill` are one call of the shared write:
+    /// the file gets the new body.
+    @Test func updateSkillWithABodyAndTagsWritesTheBody() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+
+        _ = try await fixture.update(Self.localID, "body: \"New body.\", addTags: [\"\(Self.writtenTag)\"]")
+
+        #expect(try fixture.localText().hasSuffix("---\nNew body.\n"))
+    }
+
+    /// A body and tags in one `updateSkill` give the skill the tag.
+    @Test func updateSkillWithABodyAndTagsGivesTheTag() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+
+        _ = try await fixture.update(Self.localID, "body: \"New body.\", addTags: [\"\(Self.writtenTag)\"]")
+
+        #expect(fixture.record(of: Self.localID)?.tags == [Self.writtenTag])
+    }
+
+    /// A description and tags whose new file is not valid change no file: the
+    /// check of the shared write refuses before any write.
+    @Test func anInvalidDescriptionWithTagsChangesNoFile() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
         let before = try fixture.localText()
+        let longDescription = String(repeating: "d", count: Self.overLongDescriptionCount)
 
-        _ = try await fixture.update(Self.localID, "body: \"New.\", addTags: [\"\(Self.writtenTag)\"]")
+        let reply = try await fixture.update(
+            Self.localID, "description: \"\(longDescription)\", addTags: [\"\(Self.writtenTag)\"]")
 
-        #expect(try fixture.localText() == before)
+        #expect(reply.codes == ["INVALID_SKILL"] && (try fixture.localText()) == before)
     }
 
     /// An empty tag gives `INVALID_TAGS`.

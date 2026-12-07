@@ -262,6 +262,8 @@ extension SkillsGraphResolver {
             return skill(id: id)
         } catch let error as TagWriteError {
             throw SkillsGraphError.tagRefused(code: error.code, message: error.message)
+        } catch let error as TagEditError {
+            throw SkillsGraphError.tagRefused(code: error.code, message: error.message)
         }
     }
 
