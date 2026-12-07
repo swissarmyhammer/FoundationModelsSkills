@@ -113,7 +113,7 @@ struct SkillsReloadFollowerTests {
     ///
     /// A forwarding task that captured `self` would keep its follower alive
     /// for ever, `deinit` would never run, and the signal would never come.
-    /// The time limit then fails this case.
+    /// The case has no time limit, thus it then does not end.
     @Test
     func releasingTheLastReferenceStopsTheForwardingTask() async throws {
         let (reloads, publish) = AsyncStream.makeStream(of: [SkillMetadata].self)

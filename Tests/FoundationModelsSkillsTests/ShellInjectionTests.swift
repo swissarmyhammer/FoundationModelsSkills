@@ -338,18 +338,47 @@ struct ShellInjectionTests {
     /// A command that writes `longOutputByteCount` bytes on one line.
     private static let longOutputCommand = "printf '%0\(longOutputByteCount)d' 0"
 
-    /// A command that never ends on its own, thus only the timeout ends it.
+    /// The count of minutes in `commandTimeLimit`.
     ///
-    /// The count of seconds is far above the time limit of each case below,
-    /// thus a render that waited for the command would fail the case.
-    private static let endlessCommand = "sleep 3600"
+    /// One minute is the smallest limit that `.timeLimit` accepts, because
+    /// the trait counts only whole minutes. One minute is far above
+    /// `shortTimeout` plus the start and the kill of a process on a host
+    /// with a high load.
+    private static let commandTimeLimitMinutes = 1
+
+    /// The time limit of each case that proves that the timeout does not let
+    /// `endlessCommand` hold the render.
+    ///
+    /// The time is the subject of these cases. The source of the limit is
+    /// the natural end of `endlessCommand`, at `endlessCommandSeconds`. A
+    /// render that waits for the command, or a kill that does not reach the
+    /// command, ends only at that natural end, and can then look correct.
+    /// The limit comes before that end, thus such a render fails the case.
+    private static let commandTimeLimit: TimeLimitTrait.Duration = .minutes(commandTimeLimitMinutes)
+
+    /// The count of seconds in one minute.
+    private static let secondsPerMinute = 60
+
+    /// How many times longer `endlessCommand` runs than `commandTimeLimit`.
+    /// The large margin makes sure that the limit always comes before the
+    /// natural end of the command.
+    private static let endlessCommandMarginFactor = 60
+
+    /// The count of seconds `endlessCommand` sleeps: `commandTimeLimit` times
+    /// `endlessCommandMarginFactor`.
+    private static let endlessCommandSeconds =
+        commandTimeLimitMinutes * secondsPerMinute * endlessCommandMarginFactor
+
+    /// A command that does not end in the time of a case, thus only the
+    /// timeout ends it.
+    private static let endlessCommand = "sleep \(endlessCommandSeconds)"
 
     /// A command that passes the timeout gives the marker, and the render
     /// gives that marker back at once.
     ///
-    /// The time limit of the case is the second half of the proof: a render
-    /// that waited for `endlessCommand` would pass one minute.
-    @Test(.timeLimit(.minutes(1)))
+    /// `commandTimeLimit` is the second half of the proof: a render that
+    /// waited for `endlessCommand` would pass that limit.
+    @Test(.timeLimit(ShellInjectionTests.commandTimeLimit))
     func aCommandThatPassesTheTimeoutGivesTheMarker() async throws {
         let workingDirectory = try makeTempDirectory()
         let body = "!`\(Self.endlessCommand)`"
@@ -393,7 +422,11 @@ struct ShellInjectionTests {
 
     /// After the timeout no child of the command is alive: the runner kills
     /// the whole process group, not the shell alone.
-    @Test(.timeLimit(.minutes(1)))
+    ///
+    /// `commandTimeLimit` is a part of the proof: a kill that did not reach
+    /// the grandchild lets it run to the natural end of `endlessCommand`, and
+    /// the wait for its end would then pass that limit.
+    @Test(.timeLimit(ShellInjectionTests.commandTimeLimit))
     func aCommandThatPassesTheTimeoutLeavesNoChildAlive() async throws {
         let workingDirectory = try makeTempDirectory()
         let body = "!`\(Self.backgroundingCommand)`"
@@ -414,7 +447,10 @@ struct ShellInjectionTests {
 
     /// A slow command does not stop the render of the rest of the body: the
     /// fast command after it gives its own output.
-    @Test(.timeLimit(.minutes(1)))
+    ///
+    /// `commandTimeLimit` is a part of the proof: a render that waited for
+    /// the slow command would pass that limit.
+    @Test(.timeLimit(ShellInjectionTests.commandTimeLimit))
     func aSlowCommandDoesNotStopTheRenderOfTheRestOfTheBody() async throws {
         let workingDirectory = try makeTempDirectory()
         let body = "slow !`\(Self.endlessCommand)` fast !`printf quick`"

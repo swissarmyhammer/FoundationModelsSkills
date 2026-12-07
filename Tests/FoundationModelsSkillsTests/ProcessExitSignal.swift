@@ -6,9 +6,8 @@ enum ProcessExitSignal {
     /// Waits until the process `pid` is gone.
     ///
     /// The kernel gives the signal: `kqueue` with `NOTE_EXIT`, with no time
-    /// limit. A process that ended before the call gives `ESRCH` at once. The
-    /// time limit of the test cancels a case whose process does not end. The
-    /// cancel kills the process, thus the wait ends.
+    /// limit. A process that ended before the call gives `ESRCH` at once. A
+    /// cancel of the task kills the process, thus the wait ends.
     ///
     /// - Parameter pid: The process to wait for.
     /// - Throws: The `POSIXError` of a system call.

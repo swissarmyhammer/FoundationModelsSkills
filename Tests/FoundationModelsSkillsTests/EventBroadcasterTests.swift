@@ -9,14 +9,21 @@ import Testing
 /// after the registry finished the broadcaster must end, and not wait for
 /// ever.
 struct EventBroadcasterTests {
+    /// The value the case publishes after the subscription.
+    private static let publishedValue = 1
+
     /// A subscription after `finishAll()` is a stream that is already
-    /// finished. The time limit ends the test when the stream waits for
-    /// ever instead.
-    @Test(.timeLimit(.minutes(1))) func aSubscriptionAfterFinishAllIsAlreadyFinished() async {
+    /// finished.
+    ///
+    /// The case has no time limit. The publish after the subscription is the
+    /// event that ends the wait when the broadcaster holds the stream: the
+    /// stream then gives the value, not its end, and the case fails.
+    @Test func aSubscriptionAfterFinishAllIsAlreadyFinished() async {
         let broadcaster = EventBroadcaster<Int>()
         broadcaster.finishAll()
 
         var iterator = broadcaster.subscribe().makeAsyncIterator()
+        broadcaster.publish(Self.publishedValue)
 
         #expect(await iterator.next() == nil)
     }

@@ -19,11 +19,6 @@ struct RunScriptTests {
     /// The `timeout` of the round-trip tests.
     private static let sampleTimeoutSeconds = 5
 
-    /// The count of seconds the failed-to-start test gives `RunScript`. A
-    /// start that fails gives a result immediately. Thus a short timeout
-    /// makes a hang fail the test quickly.
-    private static let failedToSpawnTimeoutSeconds: Int = 1
-
     /// Builds a `SkillsToolContext` over `roots` in `mode`, via the shared
     /// `ResourceTestSupport.makeContext(roots:mode:policy:)` --
     /// `ResourceOpsTests` builds one the identical way, minus this `mode`
@@ -493,21 +488,28 @@ struct RunScriptTests {
 
     /// A cancel of a call with no timeout kills the script, and the call
     /// throws the cancel. It does not give a failed result.
-    @Test(.timeLimit(.minutes(1)))
-    func aCancelOfARunWithNoTimeoutKillsTheScriptAndThrows() async throws {
+    ///
+    /// The case has no time limit. Each wait ends on an event: the pid in
+    /// the pipe, the throw of the call, and the exit of the script. The
+    /// script opens a second pipe that has no writer, thus the script has
+    /// no natural end, and only the kill ends it. A cancel that does not
+    /// kill the script thus never ends the case, and cannot look correct.
+    @Test func aCancelOfARunWithNoTimeoutKillsTheScriptAndThrows() async throws {
         let root = try HotReloadTestSupport.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         try ResourceTestSupport.writeMinimalSkillFile(id: "sleeper", in: root, allowedTools: "Script")
         let pidPipe = root.appendingPathComponent("pid-pipe")
         #expect(mkfifo(pidPipe.path, S_IRUSR | S_IWUSR) == 0)
+        let holdPipe = root.appendingPathComponent("hold-pipe")
+        #expect(mkfifo(holdPipe.path, S_IRUSR | S_IWUSR) == 0)
         try ResourceTestSupport.writeExecutableShebangScript(
             named: "sleeper.sh", inSkillID: "sleeper", under: root,
-            contents: "#!/bin/sh\necho $$ > \"$1\"\nexec sleep 3600\n")
+            contents: "#!/bin/sh\necho $$ > \"$1\"\nexec cat \"$2\"\n")
 
         let context = try Self.makeContext(roots: [root])
 
         let call = Task {
-            try await RunScript(id: "sleeper", path: "scripts/sleeper.sh", arguments: [pidPipe.path])
+            try await RunScript(id: "sleeper", path: "scripts/sleeper.sh", arguments: [pidPipe.path, holdPipe.path])
                 .execute(in: context)
         }
         // The read of the pipe returns when the script wrote its pid.
@@ -532,8 +534,10 @@ struct RunScriptTests {
     /// interpreter that does not exist makes the kernel refuse the start.
     /// Thus `RunScript`, which uses the `ProcessRunner` of
     /// `FoundationModelsExtras`, gives back a failed result.
-    @Test(.timeLimit(.minutes(1)))
-    func runScriptReportsAFailedResultWhenTheInterpreterDoesNotExist() async throws {
+    ///
+    /// The case has no time limit and no timeout: the failed start is the
+    /// event that ends the call.
+    @Test func runScriptReportsAFailedResultWhenTheInterpreterDoesNotExist() async throws {
         let root = try HotReloadTestSupport.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         try ResourceTestSupport.writeMinimalSkillFile(id: "no-interpreter", in: root, allowedTools: "Script")
@@ -541,10 +545,8 @@ struct RunScriptTests {
             named: "no-interpreter.sh", inSkillID: "no-interpreter", under: root,
             contents: "#!/nonexistent/interpreter\necho hi\n")
 
-        let output = try await RunScript(
-            id: "no-interpreter", path: "scripts/no-interpreter.sh",
-            timeout: Self.failedToSpawnTimeoutSeconds
-        ).execute(in: Self.makeContext(roots: [root]))
+        let output = try await RunScript(id: "no-interpreter", path: "scripts/no-interpreter.sh")
+            .execute(in: Self.makeContext(roots: [root]))
 
         let result = try #require(
             ResourceTestSupport.successResult(of: output), "expected a success outcome, got \(output)")

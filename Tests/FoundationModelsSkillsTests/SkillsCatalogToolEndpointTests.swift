@@ -78,7 +78,10 @@ struct SkillsCatalogToolEndpointTests {
     /// thus a cursor read after the add can come before that event. The case
     /// subscribes before the add, and reads the event of the add from the
     /// stream. The next event is then the event of the write under test.
-    @Test(.timeLimit(.minutes(1)), arguments: WriteCase.allCases)
+    ///
+    /// The case has no time limit: each wait ends on the next event of the
+    /// stream.
+    @Test(arguments: WriteCase.allCases)
     func eachWriteThroughTheToolGivesOneChangeEventOnTheEndpoint(write: WriteCase) async throws {
         let root = try WatcherTestSupport.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
