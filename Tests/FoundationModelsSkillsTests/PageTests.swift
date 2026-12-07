@@ -189,4 +189,24 @@ struct PageTests {
         #expect(text.count <= room && text.contains("[cut: "))
         #expect(SkillLineReader.ids(in: next) == [Self.ids[1]])
     }
+
+    // MARK: - The endpoint
+
+    /// The list `skills` and its alias `listSkills` pass the page check of
+    /// FoundationModelsExtras over ``GraphQLPageConformance/itemCount`` skills.
+    /// The check reads a flat id of each item, thus it cannot read the pages
+    /// of `searchSkills`, whose items hold the skill in `item`.
+    @Test func theListsOfTheEndpointPassThePageCheck() async throws {
+        let root = try HotReloadTestSupport.makeTempDirectory()
+        defer { LayerFixtureSupport.removeDirectories([root]) }
+        for number in 1...GraphQLPageConformance.itemCount {
+            try ReloadTestSupport.writeSkillFile(
+                id: String(format: "skill-%02d", number), in: root, extraFrontmatter: "tags: [paged]\n")
+        }
+        let context = try FixtureLibrary.makeSkillsToolContext(registry: SkillsRegistry(roots: [root], mode: .open))
+        let endpoint = try #require(try SkillsTool.make(context: context).graphQLEndpoints.first)
+
+        #expect(await GraphQLPageConformance.problems(ofList: "skills", on: endpoint) == [])
+        #expect(await GraphQLPageConformance.problems(ofList: "listSkills", on: endpoint) == [])
+    }
 }

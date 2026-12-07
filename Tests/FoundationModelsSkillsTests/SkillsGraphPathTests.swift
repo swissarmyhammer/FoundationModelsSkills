@@ -153,10 +153,11 @@ struct SkillsGraphPathTests {
         ///   `#require`.
         func paths() async throws -> [String: String] {
             let json = try await graph.execute(
-                query: "{ skills { id path } }", variables: [:], operationName: nil, viewer: nil)
+                query: "{ skills { items { id path } } }", variables: [:], operationName: nil, viewer: nil)
             let object = try #require(try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any])
             #expect(object["errors"] == nil || (object["errors"] as? [Any])?.isEmpty == true)
-            let skills = try #require((object["data"] as? [String: Any])?["skills"] as? [[String: Any]])
+            let page = try #require((object["data"] as? [String: Any])?["skills"] as? [String: Any])
+            let skills = try #require(page["items"] as? [[String: Any]])
             var paths: [String: String] = [:]
             for skill in skills {
                 let id = try #require(skill["id"] as? String)

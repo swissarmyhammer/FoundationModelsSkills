@@ -241,7 +241,7 @@ struct SkillDiagnosticCodeTests {
         let fixture = try Fixture(texts: [Self.brokenText])
         defer { fixture.remove() }
 
-        let data = try await fixture.data(of: "{ found: \(field) { \(Self.diagnosticFields) } skills { id } }")
+        let data = try await fixture.data(of: "{ found: \(field) { \(Self.diagnosticFields) } skills { items { id } } }")
         let findings = try #require(data["found"] as? [[String: Any]])
 
         #expect(findings.count == 1)
@@ -249,7 +249,7 @@ struct SkillDiagnosticCodeTests {
         #expect(findings.first?["severity"] as? String == "ERROR")
         #expect(findings.first?["id"] as? String == Self.skillID)
         #expect(findings.first?["path"] as? String == fixture.skillFile(inLayer: 0).path)
-        #expect((data["skills"] as? [Any])?.isEmpty == true)
+        #expect(((data["skills"] as? [String: Any])?["items"] as? [Any])?.isEmpty == true)
     }
 
     /// `Skill.diagnostics` gives the findings of the skill. A skill that an

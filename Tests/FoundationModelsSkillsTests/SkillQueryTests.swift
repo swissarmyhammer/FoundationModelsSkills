@@ -192,23 +192,24 @@ struct SkillQueryTests {
         #expect(try await fixture.call(["query": "api", "cursor": cursor]).hasPrefix("INVALID_CURSOR: "))
         #expect(try await fixture.call(["query": "api", "cursor": "no"]).hasPrefix("INVALID_CURSOR: "))
         #expect(try await fixture.codes(#"{ searchSkills(query: "(api", first: 1) { nextCursor } }"#) == ["INVALID_QUERY"])
-        #expect(try await fixture.codes(#"{ skills(filter: "(api") { id } }"#) == ["INVALID_QUERY"])
+        #expect(try await fixture.codes(#"{ skills(filter: "(api") { items { id } } }"#) == ["INVALID_QUERY"])
         #expect(
             try await fixture.codes("{ searchSkills(query: \"api\", first: 1, after: \"\(cursor)\") { nextCursor } }")
                 == ["INVALID_CURSOR"])
     }
 
-    /// A page with no item is a wrong input, and a blank filter is no filter.
-    @Test func aWrongPageSizeGivesTheCodeOfTheNounAndABlankFilterGivesTheList() async throws {
+    /// A page size below 1 gives `INVALID_PAGE_SIZE`, and a blank filter is no
+    /// filter.
+    @Test func aPageSizeBelowOneGivesInvalidPageSizeAndABlankFilterGivesTheList() async throws {
         let fixture = try await Fixture(files: Self.files)
         defer { fixture.remove() }
 
         #expect(
-            try await SearchSkill(query: "api", limit: 0).execute(in: fixture.context).text.hasPrefix("INVALID_SKILL: "))
-        #expect(try await fixture.codes(#"{ searchSkills(query: "api", first: 0) { nextCursor } }"#) == ["INVALID_SKILL"])
+            try await SearchSkill(query: "api", limit: 0).execute(in: fixture.context).text.hasPrefix("INVALID_PAGE_SIZE: "))
+        #expect(try await fixture.codes(#"{ searchSkills(query: "api", first: 0) { nextCursor } }"#) == ["INVALID_PAGE_SIZE"])
         #expect(
             try await fixture.call(["filter": " "], op: "list skills") == (try await fixture.call([:], op: "list skills")))
-        #expect(try await fixture.codes(#"{ skills(filter: " ") { id } }"#).isEmpty)
+        #expect(try await fixture.codes(#"{ skills(filter: " ") { items { id } } }"#).isEmpty)
     }
 
     // MARK: - The description of the parameters
@@ -245,7 +246,7 @@ struct SkillQueryTests {
         let answer = try await fixture.call(["query": query])
         let list = try await fixture.call(["filter": query], op: "list skills")
         let searchCodes = try await fixture.codes(#"{ searchSkills(query: "\#(query)", first: 1) { nextCursor } }"#)
-        let listCodes = try await fixture.codes(#"{ skills(filter: "\#(query)") { id } }"#)
+        let listCodes = try await fixture.codes(#"{ skills(filter: "\#(query)") { items { id } } }"#)
 
         for text in [answer, list] {
             #expect(text.hasPrefix("INVALID_QUERY: ") || !SkillLineReader.ids(in: text).isEmpty, "\(text.prefix(80))")
@@ -275,10 +276,11 @@ struct SkillQueryTests {
 
         let answer = try await ListSkill(filter: "commit").execute(in: context)
         let reply = try await GraphQLTestSupport.reply(
-            to: #"{ skills(filter: "commit") { id } }"#, of: graph, viewer: nil)
+            to: #"{ skills(filter: "commit") { items { id } } }"#, of: graph, viewer: nil)
 
         #expect(SkillLineReader.ids(in: answer) == ["alpha", "commit"])
-        let skills = try #require(reply.data?["skills"] as? [[String: Any]])
+        let page = try #require(reply.data?["skills"] as? [String: Any])
+        let skills = try #require(page["items"] as? [[String: Any]])
         #expect(skills.compactMap { $0["id"] as? String } == ["alpha", "commit"])
     }
 

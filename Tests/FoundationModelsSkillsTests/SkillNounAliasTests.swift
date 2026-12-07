@@ -88,7 +88,7 @@ struct SkillNounAliasTests {
 
     /// Each alias of a root query field gives the result of that field.
     @Test(arguments: [
-        "skills { id }", "listSkills { id }", "allSkills { id }",
+        "skills { items { id } }", "listSkills { items { id } }", "allSkills { items { id } }",
         "skill(id: \"mine\") { id }", "getSkill(id: \"mine\") { id }", "showSkill(id: \"mine\") { id }",
     ])
     func eachAliasOfAQueryResolves(field: String) async throws {

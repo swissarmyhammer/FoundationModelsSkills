@@ -75,10 +75,10 @@ description of each operation with no mark names its worst effect.
 | op | parameters | behavior |
 |---|---|---|
 | `search skills` | `query` (req), `limit?`, `cursor?` | Finds the skills for the kind of work that the model will do next. Search by the kind of work, not by the topic of the task. The answer is plain text: one line for each match of the model-visible catalog, in rank order, and the instruction that names the exact `use skill` call. See [The `search skills` and `list skills` answers](#the-search-skills-and-list-skills-answers). |
-| `list skills` | `filter?` | Lists each skill with its description: the model-visible catalog, in catalog order. With a `filter`, it gives only the skills that pass it, in the same order. The answer is the same plain lines and the same instruction as `search skills`. |
+| `list skills` | `filter?`, `limit?`, `cursor?` | Lists one page of the skills with their descriptions: the model-visible catalog, in catalog order. With a `filter`, it gives only the skills that pass it, in the same order. The answer is the same plain lines and the same instruction as `search skills`. See [The pages](#the-pages). |
 | `use skill` | `id` (req), `arguments?` | Loads the instructions of a skill for the model to follow: renders the pipeline with `arguments`. The answer is the rendered body as plain text. When the skill has files other than `SKILL.md`, the list of the files and the calls that read them follow the body. An unknown or hidden `id` returns a corrective sentence that names the closest usable ids and the `search skills` call. See [The `use skill` answer](#the-use-skill-answer). |
 | `show skill` | `id?` | Gives the fields of one skill as plain text, one line each: `id`, `name`, `description`, `path`, `layer` (the name and the root folder), `enabled` and `diagnostics`. The body follows after an empty line. The body is the text of the `SKILL.md`, not rendered, thus no shell command runs. It also shows a skill that is off, and a skill that the model surface hides. An unknown `id` returns the same corrective as `use skill`, after the code `NOT_FOUND: `; the query `skill(id:)` gives null. With no `id`, the answer is the answer of `list skills`. `get skill` is the same operation. |
-| `list resource` | `id` (req) | Lists each file of the combined view of the skill except `SKILL.md`. The list has no row limit, and `total` gives the count. |
+| `list resource` | `id` (req), `limit?`, `cursor?` | Lists one page of the files of the combined view of the skill, except `SKILL.md`, sorted by path. `total` gives the count of all the files, and `nextCursor` gives the next page. See [The pages](#the-pages). |
 | `read resource` | `id` (req), `path` (req), `start?`, `end?` | Returns the winning copy of a file verbatim, from the line `start` to the line `end`. With no `start` and no `end` it returns the whole file. When the result does not fit in the context of the model, the content ends with a mark that gives the `start` of the next call, and `end` is the last full line. The tool never renders the file. `totalLines` is exact. See [development.md](development.md) for the rules of the cut. `path` is relative to the skill directory. The tool also accepts an absolute path in a layer directory of the skill, and the result gives the relative path; each other absolute path is refused. A file that is not UTF-8 text is binary, and a binary file gives its absolute path and its size, not its content: the result has `binary: true`, `absolutePath` (the winning copy) and `byteSize`, and `start`, `end` and `totalLines` are `0`. Give that absolute path to a different tool, or to `read resource` again. A text read gives `binary: false`. |
 | `run script` | `id` (req), `path` (req, in `scripts/`), `arguments?`, `timeout?` | Runs the winning copy of the file directly, in the layer directory that gave the winning copy. The file must have the executable bit and a shebang. Three gates apply: the tool mode, the skill's `allowed-tools: Script(<glob>)` grant, and the host trust posture. The process runs in its own process group. There is no timeout unless the call gives `timeout`, in seconds. The timeout, and a cancel of the call, send `SIGKILL` to the group. The result has each line of the output. When the output does not fit in the context of the model, it ends with a mark that names a temporary file with the full output. The host removes that file with its output folder, or the release of the tool deletes it (see [security.md](security.md)). The call ends when the script ends: a process that the script left in the background continues, and its later output is not in the result. The tool also accepts an absolute path in a layer directory of the skill, and the result gives the relative path; each other absolute path is refused. The tool mode gate applies before the path check. The tool has this operation only in the `.open` tool mode. |
 | `add skill` | `id` (req), `description?`, `body?`, `content?` (the full `SKILL.md`), `enabled?` (default true), `layer?` | Needs `description` or `content`. Makes the folder `<id>/` and its `SKILL.md` in one writable layer. The layer must not hold the folder yet. The `SKILL.md` must load with no warning and no skip, and the syntax of its templates must be correct. The answer is one plain-text sentence that names the skill, the layer and the path of the file. After the write, `use skill` of the new id gives its body in the same session. See [Write a skill](#write-a-skill). |
@@ -140,12 +140,8 @@ A skill gives this metadata to the search:
   the dates of the `SKILL.md` file.
 - `layer` and `enabled`, and a reference to the marketplace of the skill.
 
-The rules of a page:
+The rules of a search:
 
-- In the endpoint, `first` is required. In the tool, `limit` is optional: with
-  no `limit`, the page has the matches that fit in the context of the model.
-- The cursor of a page gives the next page of the same query. The tool writes
-  it in the last line of the answer, and the endpoint gives `nextCursor`.
 - `unknownKeys` has the keys of the query that no skill has. The tool writes
   them when the page is empty.
 - A search finds the skills that the registry has at the time of the call. It
@@ -158,6 +154,32 @@ The rules of a page:
 In the tool, the text of a wrong search starts with the same code as the error
 of the endpoint.
 
+### The pages
+
+`search skills`, `list skills` and `list resource` of the tool, and the queries
+`skills` and `searchSkills` of the endpoint, give pages. The page types and the
+cursor come from FoundationModelsExtras, thus each noun of the family pages in
+the same way.
+
+- The default page size is 10 (a decision of the user). In the tool, `limit`
+  is optional; in the endpoint, `first` is optional. A caller can give a larger
+  size: there is no maximum, and no size is clamped.
+- A size below 1 gives `INVALID_PAGE_SIZE`: "The page size must be 1 or more.
+  Leave it out to get 10."
+- The tool writes the cursor of the next page in the last line of the answer.
+  `list resource` and the endpoint give it in `nextCursor`, which is null on
+  the last page. In the endpoint, `skills` gives a `SkillPage` with `items`
+  and `nextCursor`.
+- The cursor of a list names the last item of the page by its id. The next
+  page starts after that item. A cursor that is not a cursor of the list, or
+  whose item is gone, gives `INVALID_CURSOR`.
+- When the text of a page does not fit in the context of the model, the page
+  shows the skills that fit whole, and the cursor gives the first skill that
+  was cut. When the first skill alone does not fit, the page shows it cut, and
+  the cursor follows it, so that each call moves forward.
+- `list diagnostics` and `diagnostics` give no page yet: the shared
+  diagnostics field of FoundationModelsExtras has no `first` and no `after`.
+
 ### The error codes of the endpoint
 
 | code | when |
@@ -165,9 +187,10 @@ of the endpoint.
 | `NOT_FOUND` | `updateSkill` or `removeSkill` of an id that no layer, or not the given layer, holds. |
 | `SKILL_EXISTS` | `addSkill` of an id that the layer already holds. |
 | `SKILL_READ_ONLY` | A write to a read-only layer, or a change of a skill that only read-only layers hold. |
-| `INVALID_SKILL` | The fields or the new file are not valid, or `first` is less than 1. The message tells why. |
+| `INVALID_SKILL` | The fields or the new file are not valid. The message tells why. |
+| `INVALID_PAGE_SIZE` | `skills` or `searchSkills` with a `first` below 1. |
 | `INVALID_QUERY` | The text of a `query` or a `filter` is not a query. The message names the place. |
-| `INVALID_CURSOR` | `searchSkills` with an `after` that is not a cursor of the same query. |
+| `INVALID_CURSOR` | `skills` or `searchSkills` with an `after` that is not a cursor of the same list or query. |
 | `EXTERNAL_CLIENT_READ_ONLY` | A mutation of an external client. |
 | `RESYNC_REQUIRED` | `changes(after:)` with a cursor that cannot resume. |
 
@@ -426,7 +449,7 @@ If a skill in this list helps with any part of your task, load it now, and do th
 
 - The first line names the query of the call.
 - Each match is on one line, `- <id>: <description>`, in rank order. `limit`
-  sets the most lines. A description on more than one line becomes one line.
+  sets the most lines; the default is 10. A description on more than one line becomes one line.
 - The example call loads the first match.
 - When more skills match, the last line gives the cursor of the next page.
 

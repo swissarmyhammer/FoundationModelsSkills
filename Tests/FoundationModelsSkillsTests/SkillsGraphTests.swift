@@ -124,7 +124,7 @@ struct SkillsGraphTests {
         let fixture = try Fixture()
         defer { fixture.remove() }
 
-        let skills = try await fixture.list("{ skills { \(Self.skillFields) } }", at: "skills")
+        let skills = try await fixture.list("{ skills { items { \(Self.skillFields) } } }", at: "skills")
         let skill = try #require(skills.first)
 
         #expect(skill["id"] as? String == Self.onSkillID)
@@ -142,7 +142,7 @@ struct SkillsGraphTests {
         let fixture = try Fixture()
         defer { fixture.remove() }
 
-        let skills = try await fixture.list("{ skills { id enabled } }", at: "skills")
+        let skills = try await fixture.list("{ skills { items { id enabled } } }", at: "skills")
 
         #expect(skills.map { skill in skill["id"] as? String } == [Self.onSkillID, Self.offSkillID])
         #expect(skills.map { skill in skill["enabled"] as? Bool } == [true, false])
@@ -153,7 +153,7 @@ struct SkillsGraphTests {
         let fixture = try Fixture()
         defer { fixture.remove() }
 
-        let skills = try await fixture.list("{ listSkills { id } }", at: "listSkills")
+        let skills = try await fixture.list("{ listSkills { items { id } } }", at: "listSkills")
 
         #expect(skills.map { skill in skill["id"] as? String } == [Self.onSkillID, Self.offSkillID])
     }
@@ -302,17 +302,18 @@ struct SkillsGraphTests {
             try Reply(json: await graph.execute(query: query, variables: [:], operationName: nil, viewer: nil))
         }
 
-        /// Runs one document that must give a list, with no error.
+        /// Runs one document that must give a page, with no error.
         ///
         /// - Parameters:
         ///   - query: The document.
-        ///   - key: The key of the list in `data`.
-        /// - Returns: The objects of the list.
+        ///   - key: The key of the page in `data`.
+        /// - Returns: The objects of the `items` of the page.
         /// - Throws: An error of the endpoint, or a failure of `#require`.
         func list(_ query: String, at key: String) async throws -> [[String: Any]] {
             let reply = try await run(query)
             #expect(reply.errors.isEmpty)
-            return try #require(reply.data?[key] as? [[String: Any]])
+            let page = try #require(reply.data?[key] as? [String: Any])
+            return try #require(page["items"] as? [[String: Any]])
         }
 
         /// Deletes the temporary root.

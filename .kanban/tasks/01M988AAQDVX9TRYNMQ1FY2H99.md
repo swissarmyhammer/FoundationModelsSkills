@@ -11,8 +11,16 @@ comments:
     - not done: `list diagnostics` keeps no page, because the shared `addDiagnostics` of Extras has no `first`/`after` (to report to the coordinator).
     - next: 30 test issues of the last run. Most are tests that read `skills { id }` and must read `skills { items { id } }`; `INVALID_SKILL` for a size below 1 becomes `INVALID_PAGE_SIZE`; the expected parameter names in `SkillsToolAssemblyTests`; the golden schema; `aFirstItemThatDoesNotFitIsCutAndTheCursorFollowsIt`; the diagnostics tests that read `diagnostics`; and a test with `GraphQLPageConformance` for `skills`.
   timestamp: 2026-12-07T14:29:31.558650+00:00
-position_column: todo
-position_ordinal: '80'
+- actor: claude-code
+  id: 01m98jw016v8rem9mdf9qbskyn
+  text: |-
+    ### test — green
+    - evidence: scripts/watch-tests.sh (swift test --skip-build): 1001 tests in 86 suites pass, with Extras 4f2922f and registry f02427f.
+    - done: the tests read `skills { items { ... } }`; a size below 1 gives `INVALID_PAGE_SIZE`; the golden schema is recorded; `GraphQLPageConformance` passes for `skills` and `listSkills` over 11 skills; when the first skill alone does not fit, `list skills` cuts only the listing and keeps the line of the next page, thus the cursor follows the cut skill; docs/operations.md has "The pages".
+    - not done: `list diagnostics` has no page until Extras gives the page of `diagnostics`. The page check of Extras reads a flat id, thus it cannot check `searchSkills`.
+  timestamp: 2026-12-07T15:44:58.918819+00:00
+position_column: done
+position_ordinal: ffd380
 title: Each list and search gives pages of 10 with a cursor
 ---
 ## Context

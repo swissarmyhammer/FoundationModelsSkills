@@ -457,11 +457,11 @@ struct SkillsGraphAPI: API {
                     Argument("first", at: \.first).defaultValue(ListPaging.defaultSize)
                         .description(ListPaging.firstText)
                     Argument("after", at: \.after)
-                        .description("The nextCursor of the page before. Omit it for the first page.")
+                        .description("The nextCursor of the page before. Leave it out for the first page.")
                 }
                 .description(
                     "The skills that a query finds, also the skills that are off, the best match first. "
-                        + "Gives INVALID_QUERY, INVALID_CURSOR or INVALID_SKILL for a wrong query, after or first.")
+                        + "Gives INVALID_QUERY for a wrong query, INVALID_CURSOR for a wrong after, and INVALID_PAGE_SIZE for a first below 1.")
                 Field("skill", at: SkillsGraphResolver.skill) {
                     Argument("id", at: \.id).description("The id of the skill, which is its name.")
                 }

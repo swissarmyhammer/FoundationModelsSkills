@@ -60,8 +60,9 @@ struct SkillCatalogConformanceTests {
 
         let answer = try await fixture.call(op: "list skills", filter.map { ["filter": $0] } ?? [:])
         let data = try #require(
-            try await fixture.run("{ skills\(filter.map { "(filter: \"\($0)\")" } ?? "") { id } }").data)
-        let skills = try #require(data["skills"] as? [[String: Any]])
+            try await fixture.run("{ skills\(filter.map { "(filter: \"\($0)\")" } ?? "") { items { id } } }").data)
+        let page = try #require(data["skills"] as? [String: Any])
+        let skills = try #require(page["items"] as? [[String: Any]])
 
         #expect(SkillLineReader.ids(in: answer) == skills.compactMap { $0["id"] as? String })
     }

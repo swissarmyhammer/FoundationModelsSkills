@@ -88,6 +88,10 @@ of FoundationModelsMetadataRegistry. The `filter` of a list has the same syntax,
 but it only tests each skill and does not rank. A skill gives its frontmatter to
 that package, thus a query can use its tags, its dates and its own keys. See [`docs/operations.md`](docs/operations.md#the-search).
 
+Each list and each search gives pages of 10 with a cursor: `limit` and `cursor`
+in the tool, `first` and `after` in the endpoint. A caller can ask for a larger
+page. See [`docs/operations.md`](docs/operations.md#the-pages).
+
 `show skill` gives the fields and the source text of one skill, also one that is
 off. It does not load the skill.
 

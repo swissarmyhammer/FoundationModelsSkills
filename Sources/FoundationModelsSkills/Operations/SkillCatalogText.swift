@@ -72,6 +72,12 @@ internal enum SkillCatalogText {
     /// `Page.fitted(in:render:readingItem:)` when it does not fit in the text
     /// budget of the call.
     ///
+    /// When the first skill alone does not fit, the page shows that skill cut,
+    /// and the sentence of the next page stays whole after the mark of the
+    /// cut, so that the cursor follows the cut skill. `Page.fitted` cuts the
+    /// whole text, and the sentence of the next page is the end of it, thus
+    /// this function cuts only the listing in that case.
+    ///
     /// - Parameters:
     ///   - page: The page.
     ///   - emptyMessage: The answer of a page with no skill.
@@ -82,17 +88,29 @@ internal enum SkillCatalogText {
     internal static func listPage(
         _ page: Page<SkillMetadata>, emptyMessage: String, nextLine: (String) -> String
     ) async throws -> String {
-        try await page.fitted(
-            in: ToolContext.current?.modelTextBudget,
+        let budget = ToolContext.current?.modelTextBudget
+        func next(after skills: [SkillMetadata]) -> String? {
+            skills.count < page.items.count
+                ? skills.last.map { PageCursor(id: $0.id, orderValue: nil).text } : page.nextCursor
+        }
+        func readingItem(_ skill: SkillMetadata) -> String {
+            "Call \(ShowSkill.opString) with the id `\(skill.id)` for the whole skill."
+        }
+        let fitted = try await page.fitted(
+            in: budget,
             render: { skills in
                 let listing = listing(skills, heading: nil, emptyMessage: emptyMessage)
-                let next =
-                    skills.count < page.items.count
-                    ? skills.last.map { PageCursor(id: $0.id, orderValue: nil).text } : page.nextCursor
-                return next.map { listing + partBreak + nextLine($0) } ?? listing
+                return next(after: skills).map { listing + partBreak + nextLine($0) } ?? listing
             },
-            readingItem: { skill in "Call \(ShowSkill.opString) with the id `\(skill.id)` for the whole skill." }
-        ).text
+            readingItem: readingItem
+        )
+        guard fitted.itemCount == 1, let first = page.items.first else { return fitted.text }
+        let shown = [first]
+        let nextText = next(after: shown).map { partBreak + nextLine($0) } ?? ""
+        let listing = try await ModelText.fitted(
+            listing(shown, heading: nil, emptyMessage: emptyMessage), beside: nextText, in: budget,
+            readingRest: { _ in readingItem(first) })
+        return listing.text + nextText
     }
 
     /// Gives the text of one page of skills that fits in the text budget of the

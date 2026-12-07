@@ -128,6 +128,17 @@ type SkillSearchItem {
   snippets: [String!]!
 }
 
+"""One page of a list of Skill items."""
+type SkillPage {
+  """The items of the page, in the order of the list."""
+  items: [Skill!]!
+
+  """
+  The cursor of the next page, for the argument after. Null on the last page.
+  """
+  nextCursor: String
+}
+
 """One page of a search."""
 type SkillSearchPage {
   """The skills, the best match first."""
@@ -252,17 +263,23 @@ type Query {
   cursor: String!
 
   """
-  Each skill of the folder, also the skills that are off, sorted by id. With a filter, only the skills that pass it, in the same order.
+  One page of the skills of the folder, also the skills that are off, sorted by id. With a filter, only the skills that pass it, in the same order.
   """
   skills(
     """
     The query. Terms: `word`, `"two words"`, `#<tag>`, `^<id>`, `@<moniker or id>`, `<key>:<value>`, `after:<date>`, `before:<date>`, `created:<date>`, `updated:<date>`, `is:<key>`, `not:<key>`. Operators: `a b`, `a && b`, `a || b`, `!a`, `-a`, `( a b )`. A space is "and". A date is YYYY-MM-DD.
     """
     filter: String
-  ): [Skill!]!
+
+    """The most items of the page. The default is 10."""
+    first: Int = 10
+
+    """The nextCursor of the page before. Leave it out for the first page."""
+    after: String
+  ): SkillPage!
 
   """
-  The skills that a query finds, also the skills that are off, the best match first. Gives INVALID_QUERY, INVALID_CURSOR or INVALID_SKILL for a wrong query, after or first.
+  The skills that a query finds, also the skills that are off, the best match first. Gives INVALID_QUERY for a wrong query, INVALID_CURSOR for a wrong after, and INVALID_PAGE_SIZE for a first below 1.
   """
   searchSkills(
     """
@@ -270,10 +287,10 @@ type Query {
     """
     query: String!
 
-    """The most items of the page."""
-    first: Int!
+    """The most items of the page. The default is 10."""
+    first: Int = 10
 
-    """The nextCursor of the page before. Omit it for the first page."""
+    """The nextCursor of the page before. Leave it out for the first page."""
     after: String
   ): SkillSearchPage!
 

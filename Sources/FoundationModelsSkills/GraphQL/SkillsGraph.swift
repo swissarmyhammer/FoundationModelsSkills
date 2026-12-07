@@ -19,10 +19,11 @@ import GraphQL
 /// - `Query.diagnostics` gives each finding of the load of the skills, and
 ///   `Skill.diagnostics` gives the findings of one skill (D251). A skill that
 ///   does not load is only in `Query.diagnostics`.
-/// - `Query.searchSkills` gives one page of a search, with the query syntax
-///   of the metadata registry. The errors are the codes of
-///   `SkillSearchError`: `INVALID_QUERY`, `INVALID_CURSOR`, and
-///   `INVALID_SKILL` for a wrong `first`.
+/// - `Query.skills` gives one page of the skills, and `Query.searchSkills`
+///   gives one page of a search, with the query syntax of the metadata
+///   registry. The default page size is 10. The errors are `INVALID_QUERY`
+///   for a wrong query, `INVALID_CURSOR` for a wrong `after`, and
+///   `INVALID_PAGE_SIZE` for a `first` below 1.
 /// - `Query.cursor` and `Subscription.changes(after:)` give the changes of
 ///   the skills (rule 9): one `SkillChange` for each reload of the registry
 ///   that adds, changes or removes a skill, the skills that are off included.
