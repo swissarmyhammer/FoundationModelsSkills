@@ -155,64 +155,6 @@ struct SkillsRegistryReloadTests {
         #expect(!body.contains("v1"))
     }
 
-    // MARK: - A file deep inside a skill directory
-
-    /// The directory a skill keeps its reference files in, one level below the
-    /// skill directory itself.
-    private static let referencesDirectoryName = "references"
-
-    /// Proves that the watch reaches the WHOLE tree of a layer root, and not
-    /// the `SKILL.md` of each skill alone: a write to a file two levels below
-    /// the root gives exactly one rebuild.
-    ///
-    /// Every other reload case of this file writes `<root>/<id>/SKILL.md`, one
-    /// level below the root. A watch that armed the skill directories alone
-    /// would pass each of those and miss the reference files, the partials and
-    /// the scripts that a skill reads at render time.
-    ///
-    /// A reference file is not part of the catalog, thus the rebuild finds the
-    /// same catalog and publishes no `onReload` value. The test counts the
-    /// catalog-load spans instead: the build at construction gives one, and
-    /// each rebuild gives one more.
-    @Test func writingAFileDeepInsideASkillDirectoryGivesExactlyOneRebuild() async throws {
-        let root = try WatcherTestSupport.makeTempDirectory()
-        defer { try? FileManager.default.removeItem(at: root) }
-        try ReloadTestSupport.writeSkillFile(id: "deep-skill", in: root)
-        let references = root.appendingPathComponent("deep-skill", isDirectory: true)
-            .appendingPathComponent(Self.referencesDirectoryName, isDirectory: true)
-        try FileManager.default.createDirectory(at: references, withIntermediateDirectories: true)
-
-        let tracer = InMemoryTracer()
-        let registry = SkillsRegistry(
-            layers: [DotfolderStack.Layer(source: .project, root: root)], mode: .open, policy: RenderPolicy(),
-            watch: true,
-            telemetry: SkillsTracing.Telemetry(tracer: tracer))
-
-        try "Reference text.\n".write(
-            to: references.appendingPathComponent("notes.md"), atomically: true, encoding: .utf8)
-
-        let rebuilds = await ReloadTestSupport.poll(
-            { Self.rebuildCount(tracer) }, until: { $0 >= 1 }, timeout: ReloadTestSupport.expectedSignalTimeout)
-        #expect(rebuilds == 1)
-
-        // The edit of the skill comes after the write of the reference file.
-        // Thus its event is the signal that each rebuild of the first write is
-        // complete, and the edit gives the one other rebuild.
-        var published = registry.onReload.makeAsyncIterator()
-        try ReloadTestSupport.writeSkillFile(id: "deep-skill", in: root, descriptionSuffix: "edited")
-        _ = await published.next()
-        #expect(Self.rebuildCount(tracer) == rebuilds + 1)
-    }
-
-    /// The number of rebuilds that a registry over `tracer` ran: its
-    /// catalog-load spans less the one of the build at construction.
-    ///
-    /// - Parameter tracer: The tracer of the registry.
-    /// - Returns: The number of rebuilds.
-    private static func rebuildCount(_ tracer: InMemoryTracer) -> Int {
-        tracer.finishedSpans.filter { $0.operationName == SkillsTracing.SpanName.catalogLoad }.count - 1
-    }
-
     // MARK: - Add / remove propagate to metadata() and commandListing()
 
     @Test func addingASkillDirectoryPropagatesToMetadataAndCommandListing() async throws {

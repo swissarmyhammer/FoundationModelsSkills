@@ -1,3 +1,5 @@
+import FolderWatch
+import FolderWatchTestSupport
 import Foundation
 import FoundationModelsExtras
 import MarketplaceFixtures
@@ -90,7 +92,11 @@ struct MarketplaceLocalSourceTests {
             "a snapshot swap sends no reliable event, thus the cache root reloads on layerUpdates only")
     }
 
-    @Test func aChangeUnderAMarketplaceRootThatIsNotWatchedDrawsNoReload() async throws {
+    /// The watch of a registry watches the local roots and not the root of
+    /// a cache-backed marketplace layer, which reloads on `layerUpdates`
+    /// only. The test reads the folders of the stream that the watcher
+    /// started, with the events of the test and no real FSEvents stream.
+    @Test func aMarketplaceRootThatIsNotWatchableIsNotInTheWatch() async throws {
         let root = try MarketplaceTestSupport.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         let localRoot = try MarketplaceTestSupport.makeTempDirectory()
@@ -100,14 +106,17 @@ struct MarketplaceLocalSourceTests {
             layers: [MarketplaceTestSupport.makeMarketplaceLayer(root: root, id: "cached", sha: "sha-1")])
         var stack = DotfolderStack(name: "skills", workingDirectory: localRoot, environment: [:])
         stack.layers = [DotfolderStack.Layer(source: .project, root: localRoot)]
-        let registry = SkillsRegistry(marketplaces: provider, stack: stack, mode: .open, watch: true)
+        let events = GivenFolderEvents()
+        let watcher = FolderWatcher(
+            events: events, groupingLatency: SkillsRegistry.defaultGroupingLatency, clock: GivenClock())
+        let registry = SkillsRegistry(marketplaces: provider, stack: stack, mode: .open, folderWatcher: watcher)
 
-        try await ReloadTestSupport.waitForAControlWatcher(of: root) {
-            try ReloadTestSupport.writeSkillFile(id: "beta", in: root, body: "added body")
-        }
+        _ = await events.nextMarker()
         await registry.stopWatching()
 
-        #expect(registry.metadata().map(\.id) == [Self.skillID])
+        let watched = Set(events.startedPaths.flatMap { $0 })
+        #expect(watched.contains(FolderWatcher.eventPath(of: localRoot)))
+        #expect(!watched.contains(FolderWatcher.eventPath(of: root)))
     }
 
     // MARK: - The read-only seed folder

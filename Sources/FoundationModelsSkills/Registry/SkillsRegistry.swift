@@ -1,5 +1,6 @@
 import Foundation
 import FoundationModelsExtras
+import FolderWatch
 import FoundationModelsMetadataRegistry
 import Synchronization
 import Tracing
@@ -126,7 +127,7 @@ public struct UnknownSkillError: Error, Sendable, Equatable {
 ///
 /// `SkillsRegistry` holds no opinion about where skills live: `roots` is
 /// entirely the caller's choice, ordered from lowest to highest precedence,
-/// the same contract `SkillDiscovery` and `DotfolderWatcher` already follow
+/// the same contract `SkillDiscovery` and the folder watch already follow
 /// (amended). A skill `SkillValidator` hides entirely (the
 /// retired `partial: true` flag) never enters the catalog at all -- every
 /// method below only ever sees the skills that survived validation
@@ -134,9 +135,12 @@ public struct UnknownSkillError: Error, Sendable, Equatable {
 ///
 /// With `watch: false` (the default), the catalog changes only when the
 /// host calls `reload()` (or, for a marketplace-backed registry, on a
-/// provider update). With `watch: true`, a `DotfolderWatcher` of
-/// `FoundationModelsExtras` also observes every layer root and rebuilds the
-/// catalog on its coalesced signal. Each rebuild swaps in a whole new
+/// provider update). With `watch: true`, or with a `FolderWatcher` of the
+/// host, the registry also watches every layer root with FolderWatch and
+/// rebuilds the catalog once for each batch of events. The watch starts
+/// after the first read of the catalog, and the first batch of each root
+/// that FSEvents proves (`.live`) reads the catalog again, thus a change in
+/// the time between the read and the start of the watch is not lost. Each rebuild swaps in a whole new
 /// catalog atomically, so `metadata()`,
 /// `commandListing()`, `preloadedBodies()`, `call(id:arguments:)`, and
 /// `diagnostics` always read one complete generation of the catalog, never
@@ -233,6 +237,14 @@ public struct SkillsRegistry: Sendable {
         reloadBroadcaster.subscribe()
     }
 
+    /// One value after the rebuild of each batch of the folder watch, also
+    /// a rebuild that finds the same catalog. Internal, for `@testable`
+    /// access only: a test knows that a batch was read with no wait for a
+    /// time. Empty and finished for a registry with no coordinator.
+    var watchBatchesRead: AsyncStream<Void> {
+        reloadCoordinator?.batchesRead.subscribe() ?? AsyncStream { $0.finish() }
+    }
+
     /// Reads every layer again, now, and swaps in the new catalog before it
     /// returns.
     ///
@@ -296,7 +308,7 @@ public struct SkillsRegistry: Sendable {
     /// one broadcaster.
     private let reloadBroadcaster: EventBroadcaster<[SkillMetadata]>
 
-    /// Owns the rebuild, the `DotfolderWatcher` of a `watch: true` registry,
+    /// Owns the rebuild, the folder watch of a watching registry,
     /// and the end of `onReload`. Every registry that an initializer gives
     /// has one; `nil` only for a read-only view.
     ///
@@ -364,8 +376,8 @@ public struct SkillsRegistry: Sendable {
     ///     states its mode.
     ///   - policy: The render policy every render call this registry makes
     ///     honors. Defaults to `RenderPolicy()`, no limit.
-    ///   - watch: Whether to watch every root and rebuild the catalog on
-    ///     change. Defaults to `false` -- a static catalog,
+    ///   - watch: Whether to watch every root with ``defaultFolderWatcher``
+    ///     and rebuild the catalog on change. Defaults to `false` -- a static catalog,
     ///     matching this initializer's prior behavior.
     ///   - templateContext: The session template context of the host: the
     ///     structured values, for example `tools.kanban.enabled`, that every
@@ -399,8 +411,8 @@ public struct SkillsRegistry: Sendable {
     ///     states its mode.
     ///   - policy: The render policy every render call this registry makes
     ///     honors. Defaults to `RenderPolicy()`, no limit.
-    ///   - watch: Whether to watch every layer root and rebuild the catalog
-    ///     on change. Defaults to `false` -- a static catalog,
+    ///   - watch: Whether to watch every layer root with
+    ///     ``defaultFolderWatcher`` and rebuild the catalog on change. Defaults to `false` -- a static catalog,
     ///     matching this initializer's prior behavior.
     ///   - templateContext: The session template context of the host: the
     ///     structured values, for example `tools.kanban.enabled`, that every
@@ -436,8 +448,8 @@ public struct SkillsRegistry: Sendable {
     ///     states its mode.
     ///   - policy: The render policy every render call this registry makes
     ///     honors. Defaults to `RenderPolicy()`, no limit.
-    ///   - watch: Whether to watch every layer root and rebuild the catalog
-    ///     on change. Defaults to `false` -- a static catalog.
+    ///   - watch: Whether to watch every layer root with
+    ///     ``defaultFolderWatcher`` and rebuild the catalog on change. Defaults to `false` -- a static catalog.
     ///   - templateContext: The session template context of the host: the
     ///     structured values, for example `tools.kanban.enabled`, that every
     ///     render of this registry interpolates -- the body, each
@@ -470,8 +482,8 @@ public struct SkillsRegistry: Sendable {
     ///     states its mode.
     ///   - policy: The render policy every render call this registry makes
     ///     honors.
-    ///   - watch: Whether to watch every layer root and rebuild the catalog
-    ///     on change.
+    ///   - watch: Whether to watch every layer root with
+    ///     ``defaultFolderWatcher`` and rebuild the catalog on change.
     ///   - telemetry: The tracer, the metrics factory and the logger of each
     ///     catalog load and each skill load.
     ///   - templateContext: The session template context of every render.
@@ -481,8 +493,52 @@ public struct SkillsRegistry: Sendable {
         telemetry: SkillsTracing.Telemetry, templateContext: [String: TemplateValue] = [:]
     ) {
         self.init(
+            layers: layers, mode: mode, policy: policy, folderWatcher: Self.folderWatcher(watch: watch),
+            telemetry: telemetry, templateContext: templateContext)
+    }
+
+    /// Creates a registry with an explicit telemetry and an explicit folder
+    /// watcher. Internal: a test gives a watcher with fake events.
+    ///
+    /// - Parameters:
+    ///   - layers: The layers, lowest precedence first.
+    ///   - mode: The mode of the tools of the host.
+    ///   - policy: The render policy.
+    ///   - folderWatcher: The watcher of every layer root, or `nil` to watch
+    ///     no folder.
+    ///   - telemetry: The tracer, the metrics factory and the logger.
+    ///   - templateContext: The session template context of every render.
+    init(
+        layers: [DotfolderStack.Layer], mode: ToolMode, policy: RenderPolicy, folderWatcher: FolderWatcher?,
+        telemetry: SkillsTracing.Telemetry, templateContext: [String: TemplateValue] = [:]
+    ) {
+        self.init(
             source: LayerSource(plan: { LayerPlan(localLayers: layers) }, marketplaceUpdates: nil),
-            mode: mode, policy: policy, watch: watch, telemetry: telemetry, templateContext: templateContext)
+            mode: mode, policy: policy, folderWatcher: folderWatcher, telemetry: telemetry,
+            templateContext: templateContext)
+    }
+
+    /// The grouping latency of ``defaultFolderWatcher``: 200 ms.
+    ///
+    /// The value is the quiet period of the earlier `DotfolderWatcher` of
+    /// FoundationModelsExtras, which was a choice and no measurement: a
+    /// larger value makes each rebuild later, and a smaller value can divide
+    /// one save into more batches. A batch gives one rebuild.
+    public static let defaultGroupingLatency = Duration.milliseconds(200)
+
+    /// The watcher of each registry that a caller makes with `watch: true`.
+    ///
+    /// A host that has a ``FolderWatcher`` of its own gives it to an
+    /// initializer with `folderWatcher:`, so that one FSEvents stream watches
+    /// the folders of all its packages.
+    public static let defaultFolderWatcher = FolderWatcher(groupingLatency: defaultGroupingLatency)
+
+    /// The watcher of `watch`.
+    ///
+    /// - Parameter watch: Whether to watch every layer root.
+    /// - Returns: ``defaultFolderWatcher`` for `true`, and `nil` for `false`.
+    private static func folderWatcher(watch: Bool) -> FolderWatcher? {
+        watch ? defaultFolderWatcher : nil
     }
 
     /// Creates a `SkillsRegistry` over a marketplace provider's layers in
@@ -535,8 +591,104 @@ public struct SkillsRegistry: Sendable {
                         marketplaceLayers: marketplaces.marketplaceLayers(), localLayers: localLayers)
                 },
                 marketplaceUpdates: marketplaces.layerUpdates),
-            mode: mode, policy: policy, watch: watch, telemetry: SkillsTracing.Telemetry(),
+            mode: mode, policy: policy, folderWatcher: Self.folderWatcher(watch: watch),
+            telemetry: SkillsTracing.Telemetry(), templateContext: templateContext)
+    }
+
+    // MARK: - A folder watcher of the host
+
+    /// Creates a registry over `roots` that watches them with the watcher of
+    /// the host.
+    ///
+    /// The same registry as ``init(roots:mode:policy:watch:templateContext:)``
+    /// with `watch: true`, with `folderWatcher` in place of
+    /// ``defaultFolderWatcher``.
+    ///
+    /// - Parameters:
+    ///   - roots: The layer roots, lowest precedence first.
+    ///   - mode: The mode of the tools of the host.
+    ///   - policy: The render policy.
+    ///   - folderWatcher: The watcher of the host.
+    ///   - templateContext: The session template context of every render.
+    public init(
+        roots: [URL], mode: ToolMode, policy: RenderPolicy = RenderPolicy(), folderWatcher: FolderWatcher,
+        templateContext: [String: TemplateValue] = [:]
+    ) {
+        self.init(
+            layers: Self.untrustedLayers(for: roots), mode: mode, policy: policy, folderWatcher: folderWatcher,
+            telemetry: SkillsTracing.Telemetry(), templateContext: templateContext)
+    }
+
+    /// Creates a registry over a stack that watches its layers with the
+    /// watcher of the host.
+    ///
+    /// - Parameters:
+    ///   - stack: The stack of the layers.
+    ///   - mode: The mode of the tools of the host.
+    ///   - policy: The render policy.
+    ///   - folderWatcher: The watcher of the host.
+    ///   - templateContext: The session template context of every render.
+    public init(
+        stack: DotfolderStack, mode: ToolMode, policy: RenderPolicy = RenderPolicy(), folderWatcher: FolderWatcher,
+        templateContext: [String: TemplateValue] = [:]
+    ) {
+        self.init(
+            layers: stack.layers, mode: mode, policy: policy, folderWatcher: folderWatcher,
+            telemetry: SkillsTracing.Telemetry(), templateContext: templateContext)
+    }
+
+    /// Creates a registry over some layers that watches them with the
+    /// watcher of the host.
+    ///
+    /// - Parameters:
+    ///   - layers: The layers, lowest precedence first.
+    ///   - mode: The mode of the tools of the host.
+    ///   - policy: The render policy.
+    ///   - folderWatcher: The watcher of the host.
+    ///   - templateContext: The session template context of every render.
+    public init(
+        layers: [DotfolderStack.Layer], mode: ToolMode, policy: RenderPolicy = RenderPolicy(),
+        folderWatcher: FolderWatcher, templateContext: [String: TemplateValue] = [:]
+    ) {
+        self.init(
+            layers: layers, mode: mode, policy: policy, folderWatcher: folderWatcher,
+            telemetry: SkillsTracing.Telemetry(), templateContext: templateContext)
+    }
+
+    /// Creates a registry over the marketplace layers and a stack that
+    /// watches the local roots with the watcher of the host.
+    ///
+    /// - Parameters:
+    ///   - marketplaces: The provider of the marketplace layers.
+    ///   - stack: The stack of the local layers.
+    ///   - mode: The mode of the tools of the host.
+    ///   - policy: The render policy.
+    ///   - folderWatcher: The watcher of the host.
+    ///   - templateContext: The session template context of every render.
+    public init(
+        marketplaces: some MarketplaceLayerProviding, stack: DotfolderStack, mode: ToolMode,
+        policy: RenderPolicy = RenderPolicy(), folderWatcher: FolderWatcher,
+        templateContext: [String: TemplateValue] = [:]
+    ) {
+        let localLayers = stack.layers
+        self.init(
+            source: LayerSource(
+                plan: {
+                    LayerPlan(
+                        marketplaceLayers: marketplaces.marketplaceLayers(), localLayers: localLayers)
+                },
+                marketplaceUpdates: marketplaces.layerUpdates),
+            mode: mode, policy: policy, folderWatcher: folderWatcher, telemetry: SkillsTracing.Telemetry(),
             templateContext: templateContext)
+    }
+
+    /// The state of the watch of each layer root whose watch started, by
+    /// the path of the root that FSEvents gives
+    /// (``FolderWatcher/eventPath(of:)``). A root is `.notWatched` until an
+    /// event of the root proves the stream; then it is `.live`. Empty for a
+    /// registry that watches no folder, and for a read-only view.
+    public var watchStates: [URL: FolderWatchState] {
+        reloadCoordinator?.watchStates ?? [:]
     }
 
     /// Creates a `SkillsRegistry` over whatever computes its layers,
@@ -555,14 +707,15 @@ public struct SkillsRegistry: Sendable {
     ///     states its mode.
     ///   - policy: The render policy every render call this registry makes
     ///     honors.
-    ///   - watch: Whether to watch every layer root and rebuild the catalog
-    ///     on change.
+    ///   - folderWatcher: The watcher of every layer root, or `nil` to watch
+    ///     no folder. The watch starts after the first read of the catalog,
+    ///     and the first `.live` batch of each root reads again.
     ///   - telemetry: The tracer, the metrics factory and the logger of each
     ///     catalog load and each skill load.
     ///   - templateContext: The session template context of every render,
     ///     which pass 3 interpolates above the environment.
     private init(
-        source: LayerSource, mode: ToolMode, policy: RenderPolicy, watch: Bool,
+        source: LayerSource, mode: ToolMode, policy: RenderPolicy, folderWatcher: FolderWatcher?,
         telemetry: SkillsTracing.Telemetry, templateContext: [String: TemplateValue]
     ) {
         let plan = source.plan()
@@ -598,7 +751,7 @@ public struct SkillsRegistry: Sendable {
         let rebuilder = CatalogRebuilder(
             source: source, catalogBox: catalogBox, reader: reader, broadcaster: broadcaster, telemetry: telemetry)
         let coordinator = ReloadCoordinator(
-            rebuilder: rebuilder, watchedRoots: watch ? plan.watchedRoots : nil,
+            rebuilder: rebuilder, folderWatcher: folderWatcher, watchedRoots: plan.watchedRoots,
             marketplaceUpdates: source.marketplaceUpdates, broadcaster: broadcaster)
         coordinator.start()
         reloadCoordinator = coordinator
@@ -1910,58 +2063,83 @@ public struct SkillsRegistry: Sendable {
         }
     }
 
-    /// Owns the rebuild of a registry, the `DotfolderWatcher` of a
-    /// `watch: true` registry, the task that follows the marketplace
-    /// updates, and the end of `onReload`.
+    /// Owns the rebuild of a registry, the folder watch of a watching
+    /// registry, the task that follows the marketplace updates, and the end
+    /// of `onReload`.
     ///
     /// A `final class` rather than a value type since its lifetime -- when
-    /// the watcher starts and, more importantly, when it stops -- is what
+    /// the watch starts and, more importantly, when it stops -- is what
     /// `SkillsRegistry` needs to own; a struct has no `deinit` to hang that
     /// stop on.
     ///
+    /// The watch of each root reads its batches in one task, in order. Each
+    /// batch gives one rebuild. The first batch of a root that FSEvents
+    /// proves (`FolderCompareReason.live`) gives a rebuild too, thus a change
+    /// between the first read of the catalog and the start of the watch is
+    /// in the catalog when the watch is live.
+    ///
     /// Every stored property is an immutable `let` of a type that is safe
-    /// under concurrent use -- `DotfolderWatcher` is `@unchecked Sendable`
-    /// and serializes its own mutable state on a private queue,
-    /// `CatalogRebuilder` and `EventBroadcaster` lock their own mutable
-    /// state, `Mutex` locks `following`, and `Task` is `Sendable` -- which gives the class a plain
-    /// `Sendable` conformance that the compiler checks.
+    /// under concurrent use -- `CatalogRebuilder` and `EventBroadcaster` lock
+    /// their own mutable state, `Mutex` locks `following` and `watches`, and
+    /// `Task` is `Sendable` -- which gives the class a plain `Sendable`
+    /// conformance that the compiler checks.
     private final class ReloadCoordinator: Sendable {
         /// Runs each rebuild.
         private let rebuilder: CatalogRebuilder
 
-        /// The watcher over the watched roots, or `nil` for a registry with
-        /// `watch: false`.
-        private let watcher: DotfolderWatcher?
+        /// The watcher of the roots, or `nil` for a registry that watches no
+        /// folder.
+        private let folderWatcher: FolderWatcher?
+
+        /// The roots to watch.
+        private let watchedRoots: [URL]
+
+        /// The watch of each root that started. The release of an entry
+        /// stops its watch.
+        private let watches = Mutex<[WatchedFolder]>([])
+
+        /// The task that starts the watch of each root and reads its
+        /// batches, or `nil` before `start()`.
+        private let watchTask = Mutex<Task<Void, Never>?>(nil)
 
         /// The `onReload` broadcaster, finished at deinit.
         private let broadcaster: EventBroadcaster<[SkillMetadata]>
+
+        /// Gives one value after the rebuild of each batch of the watch.
+        ///
+        /// A rebuild that finds the same catalog publishes no `onReload`
+        /// value, thus a test reads this signal to know that a batch was
+        /// read, with no wait for a time.
+        let batchesRead = EventBroadcaster<Void>()
 
         /// The task that rebuilds on each marketplace update, or `nil` when
         /// no provider backs this registry.
         private let marketplaceUpdates: Task<Void, Never>?
 
-        /// Creates a `ReloadCoordinator`, wires (but does not yet start)
-        /// its watcher, and begins following the marketplace updates.
+        /// Creates a `ReloadCoordinator`, keeps (but does not yet start) its
+        /// folder watch, and begins following the marketplace updates.
         ///
-        /// The watcher, the marketplace updates, and `reload()` all run
+        /// The watch, the marketplace updates, and `reload()` all run
         /// `rebuilder.rebuild()`, thus each goes through exactly the same
         /// catalog swap and publication.
         ///
         /// - Parameters:
         ///   - rebuilder: Runs each rebuild.
-        ///   - watchedRoots: The roots to watch, or `nil` for no watching.
+        ///   - folderWatcher: The watcher of the roots, or `nil` for no
+        ///     watch.
+        ///   - watchedRoots: The roots to watch.
         ///   - marketplaceUpdates: One value for each marketplace update, or
         ///     `nil` when no provider backs this registry.
         ///   - broadcaster: The `onReload` broadcaster to finish at deinit.
         init(
-            rebuilder: CatalogRebuilder, watchedRoots: [URL]?, marketplaceUpdates: AsyncStream<Void>?,
-            broadcaster: EventBroadcaster<[SkillMetadata]>
+            rebuilder: CatalogRebuilder, folderWatcher: FolderWatcher?, watchedRoots: [URL],
+            marketplaceUpdates: AsyncStream<Void>?, broadcaster: EventBroadcaster<[SkillMetadata]>
         ) {
             self.rebuilder = rebuilder
             self.broadcaster = broadcaster
-            let watcher = watchedRoots.map { DotfolderWatcher(roots: $0, onChange: rebuilder.rebuild) }
-            self.watcher = watcher
-            following = Mutex(watcher != nil || marketplaceUpdates != nil)
+            self.folderWatcher = folderWatcher
+            self.watchedRoots = watchedRoots
+            following = Mutex(folderWatcher != nil || marketplaceUpdates != nil)
             self.marketplaceUpdates = marketplaceUpdates.map { updates in
                 Task {
                     for await _ in updates {
@@ -1971,38 +2149,82 @@ public struct SkillsRegistry: Sendable {
             }
         }
 
-        /// Whether the watcher or the marketplace task can still start a
+        /// Whether the watch or the marketplace task can still start a
         /// rebuild. `true` from `init` when there is a watcher or a task,
         /// and `false` for good after `stopWatching()`.
         private let following: Mutex<Bool>
 
-        /// Whether the watcher or the marketplace task can still start a
+        /// Whether the watch or the marketplace task can still start a
         /// rebuild.
         var isFollowingChanges: Bool {
             following.withLock { $0 }
         }
 
-        /// Starts the underlying watcher, when there is one, and when
+        /// The state of the watch of each root that started, by the path of
+        /// the root that FSEvents gives (see `FolderWatcher.eventPath(of:)`).
+        var watchStates: [URL: FolderWatchState] {
+            Dictionary(
+                watches.withLock { $0 }.map { ($0.folder, $0.state) }, uniquingKeysWith: { first, _ in first })
+        }
+
+        /// Starts the watch of each root, when there is a watcher, and when
         /// `stopWatching()` did not run.
+        ///
+        /// The watch starts in a task, because `FolderWatcher.watch(_:)` is
+        /// async and the initializers of the registry are not. The first
+        /// read of the catalog came before; the first `.live` batch of each
+        /// root reads again.
         func start() {
+            guard let folderWatcher, !watchedRoots.isEmpty else { return }
             following.withLock { isFollowing in
-                if isFollowing { watcher?.start() }
+                guard isFollowing else { return }
+                let task = Task { [weak self, watchedRoots, rebuilder, batchesRead] in
+                    await withTaskGroup(of: Void.self) { group in
+                        for root in watchedRoots {
+                            group.addTask {
+                                guard let watched = try? await folderWatcher.watch(root) else { return }
+                                self?.keep(watched)
+                                for await _ in watched.changes {
+                                    guard self?.isFollowingChanges == true else { break }
+                                    rebuilder.rebuild()
+                                    batchesRead.publish(())
+                                }
+                            }
+                        }
+                    }
+                }
+                watchTask.withLock { $0 = task }
             }
         }
 
-        /// Stops the watcher and the marketplace task, and waits until a
+        /// Keeps one watch, or stops it when the follow already stopped.
+        ///
+        /// - Parameter watched: The watch of one root.
+        private func keep(_ watched: WatchedFolder) {
+            following.withLock { isFollowing in
+                if isFollowing { watches.withLock { $0.append(watched) } }
+            }
+        }
+
+        /// Stops the watch and the marketplace task, and waits until a
         /// rebuild that either one started is complete.
         ///
-        /// `DotfolderWatcher.stop()` runs on the queue of the watcher, which
-        /// also runs each `onChange`, thus it returns after a rebuild of the
-        /// watcher. The wait on the value of the cancelled task covers a
-        /// rebuild of a marketplace update. Each step is safe to do again,
+        /// The stop of each watch ends its stream of batches, thus the task
+        /// of the watch ends after its current rebuild. The wait on the value
+        /// of each task covers that rebuild. Each step is safe to do again,
         /// thus a second call does nothing new.
         func stopWatching() async {
-            following.withLock { isFollowing in
-                isFollowing = false
-                watcher?.stop()
+            following.withLock { $0 = false }
+            let stopped = watches.withLock { watches in
+                defer { watches = [] }
+                return watches
             }
+            for watched in stopped {
+                await watched.stop()
+            }
+            let task = watchTask.withLock { $0 }
+            task?.cancel()
+            await task?.value
             marketplaceUpdates?.cancel()
             await marketplaceUpdates?.value
         }
@@ -2012,14 +2234,15 @@ public struct SkillsRegistry: Sendable {
             rebuilder.rebuild()
         }
 
-        /// Stops the underlying watcher, cancels the marketplace-update
-        /// task, and finishes every current and future subscriber, so no
-        /// further rebuilds or publications happen once every copy of the
-        /// owning registry has gone out of scope.
+        /// Stops the watch, cancels the marketplace-update task, and
+        /// finishes every current and future subscriber, so no further
+        /// rebuilds or publications happen once every copy of the owning
+        /// registry has gone out of scope.
         deinit {
-            watcher?.stop()
+            watchTask.withLock { $0 }?.cancel()
             marketplaceUpdates?.cancel()
             broadcaster.finishAll()
+            batchesRead.finishAll()
         }
     }
 }

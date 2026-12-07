@@ -42,6 +42,12 @@ let metricsPackage = "swift-metrics"
 /// `FoundationModelsExtras`. Only the test target links it.
 let ulidPackage = "ULID.swift"
 
+/// The package of the folder watcher, a sibling of the family: one FSEvents
+/// stream, and a folder that is "not watched" until an event of the folder
+/// proves the stream (decision of the user, 2026-12-07: the folder watcher
+/// is a package of its own).
+let folderWatchPackage = "FolderWatch"
+
 /// The GitHub URL base of the GraphQL engine and the schema builder.
 let graphQLSwiftOrg = "https://github.com/GraphQLSwift/"
 
@@ -96,6 +102,9 @@ let commonDependencies: [Target.Dependency] = [
     // The test target reads the schema and gives variables as `Map` values.
     .product(name: graphQLPackage, package: graphQLPackage),
     .product(name: graphitiPackage, package: graphitiPackage),
+    // The watch of the layer folders: one FSEvents stream that a host can
+    // share with each package (see `folderWatchPackage`).
+    .product(name: folderWatchPackage, package: folderWatchPackage),
 ]
 
 /// The fixtures of the marketplace, which only the test target links.
@@ -119,6 +128,9 @@ let testOnlyDependencies: [Target.Dependency] = [
     .product(name: "MetricsTestKit", package: metricsPackage),
     .product(name: "TelemetryTestSupport", package: "FoundationModelsExtras"),
     .product(name: "ULID", package: ulidPackage),
+    // `GivenFolderEvents` and `GivenClock`: a test gives the folder events
+    // itself, with no real FSEvents stream and no real time.
+    .product(name: "FolderWatchTestSupport", package: folderWatchPackage),
 ]
 
 /// The `FoundationModelsSkills` SwiftPM package definition.
@@ -162,6 +174,8 @@ let package = Package(
         // RRF) and its selection tier, which asks a FoundationModels
         // `LanguageModel`, via `MetadataSearcher<SkillMetadata>`.
         .package(url: "\(swissArmyHammerOrg)FoundationModelsMetadataRegistry.git", branch: "main"),
+        // The watch of the layer folders (see `folderWatchPackage`).
+        .package(url: "\(swissArmyHammerOrg)\(folderWatchPackage).git", branch: "main"),
         // YAML frontmatter decoding stays ours, with Yams, because Extras
         // decodes no YAML. Pinned `exact:`, matching
         // `FoundationModelsExtras`' own Yams pin.

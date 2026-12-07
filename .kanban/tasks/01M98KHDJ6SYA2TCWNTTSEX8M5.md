@@ -12,6 +12,16 @@ comments:
     - That reload test failed one time in a full run on 2026-12-07 (real debounce under load); it is not counted as passing until this card is done.
     - Tell the coordinator what FolderWatch lacks that `DotfolderWatcher` gives.
   timestamp: 2026-12-07T16:23:59.033244+00:00
+- actor: claude-code
+  id: 01m98qtwzcj6nd94r8rqehxjte
+  text: |-
+    ### implement — green on branch wip/folder-watch, NOT merged
+    - evidence: scripts/watch-tests.sh: 1010 tests in 88 suites pass (FolderWatch c72aa20, Extras 4f2922f, registry f02427f).
+    - done: design (B). `SkillsRegistry` watches with FolderWatch (`defaultFolderWatcher`, `defaultGroupingLatency` 200 ms from the old quiet period, an overload with `folderWatcher:` of each public init, `watchStates`). The init reads, then starts the watch; the first `.live` batch of each root reads again; each batch gives one rebuild. No `DotfolderWatcher` stays. Internal seam `watchBatchesRead`: one value after the rebuild of each batch.
+    - tests: `SkillsRegistryWatchTests` (a skill written before the watch is live is in the catalog; each batch gives exactly one rebuild; no watcher gives no state), with `GivenFolderEvents`. The real-time test `writingAFileDeepInsideASkillDirectoryGivesExactlyOneRebuild` is removed. `aChangeUnderAMarketplaceRootThatIsNotWatchedDrawsNoReload` became `aMarketplaceRootThatIsNotWatchableIsNotInTheWatch` (the `.live` read reads every layer, thus the old real-time form was wrong under design B).
+    - blocked: FolderWatch must watch a folder that does not exist yet (asked by the coordinator). Until then a missing layer root is not watched, which is a regression against `DotfolderWatcher`.
+    - next: when the FolderWatch id comes, a test of a missing root, the review, the merge.
+  timestamp: 2026-12-07T17:11:45.900294+00:00
 position_column: todo
 position_ordinal: '8380'
 title: The registry starts the watch before it reads the catalog
