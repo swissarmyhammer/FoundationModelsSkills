@@ -22,7 +22,10 @@ enum ReloadTestSupport {
     /// measurement. FolderWatch is to give one default with a measurement as
     /// its source. The tests with a real watch move to `GivenFolderEvents`
     /// (a card after this one); the fake events need no real latency.
-    static let groupingLatency = Duration.milliseconds(200)
+    static let groupingLatency = Duration.milliseconds(groupingLatencyMilliseconds)
+
+    /// The milliseconds of ``groupingLatency``: the open point above.
+    private static let groupingLatencyMilliseconds = 200
 
     /// The one real folder watcher of the tests, as a host has one.
     static let folderWatcher = FolderWatcher(groupingLatency: groupingLatency)

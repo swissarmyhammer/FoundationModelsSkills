@@ -10,7 +10,10 @@ enum SkillsDemoAssembly {
     /// the quiet period of the earlier `DotfolderWatcher`, which was a choice
     /// and no measurement. FolderWatch is to give one default with a
     /// measurement as its source; then the demo uses that default by name.
-    static let groupingLatency = Duration.milliseconds(200)
+    static let groupingLatency = Duration.milliseconds(groupingLatencyMilliseconds)
+
+    /// The milliseconds of ``groupingLatency``: the open point above.
+    private static let groupingLatencyMilliseconds = 200
 
     /// The folder watcher of the demo, the one watcher of this host.
     static let folderWatcher = FolderWatcher(groupingLatency: groupingLatency)
