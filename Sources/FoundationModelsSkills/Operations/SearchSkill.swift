@@ -244,7 +244,7 @@ public struct SearchSkill: OperationDefinition {
     private func text(of page: Page, from skills: [SkillMetadata]) -> String {
         let listing = SkillCatalogText.listing(
             skills.matching(page.hits), heading: "Skills that match \"\(query)\":",
-            emptyMessage: SkillCatalogText.noMatch(Self.noMatchMessage, unknownKeys: page.unknownKeys))
+            emptyMessage: SkillCatalogText.noMatch(message: Self.noMatchMessage, unknownKeys: page.unknownKeys))
         guard let next = page.next else { return listing }
         return listing + SkillCatalogText.partBreak + "More skills match. " + Self.nextPageInstruction(cursor: next)
     }

@@ -97,7 +97,7 @@ public struct ListSkill: OperationDefinition {
             let page = try await context.search.page(filter, limit: .max, visibleIDs: Set(skills.map(\.id)))
             return SkillCatalogText.listing(
                 skills.matching(page.hits), heading: nil,
-                emptyMessage: SkillCatalogText.noMatch(Self.noMatchMessage, unknownKeys: page.unknownKeys))
+                emptyMessage: SkillCatalogText.noMatch(message: Self.noMatchMessage, unknownKeys: page.unknownKeys))
         } catch let error as SkillSearchError {
             return error.plainText
         }

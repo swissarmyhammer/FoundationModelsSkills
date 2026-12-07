@@ -73,7 +73,7 @@ internal enum SkillCatalogText {
     ///   - message: The line of the operation.
     ///   - unknownKeys: The metadata keys of the query that no skill has.
     /// - Returns: The line, and one more line when a key is unknown.
-    internal static func noMatch(_ message: String, unknownKeys: [String]) -> String {
+    internal static func noMatch(message: String, unknownKeys: [String]) -> String {
         guard !unknownKeys.isEmpty else { return message }
         let keys = unknownKeys.map { "`\($0)`" }.joined(separator: ", ")
         return message + lineBreak + "No skill has these keys of the query: \(keys)."
