@@ -233,6 +233,28 @@ struct SkillQueryTests {
         return [object["description"] as? String].compactMap(\.self) + object.values.flatMap(descriptions)
     }
 
+    /// A query with very many nested levels gives a result or `INVALID_QUERY`,
+    /// in the tool and in the endpoint, and does not stop the process. A model
+    /// or an external client can write such a text.
+    @Test(arguments: [String(repeating: "(", count: 10_000), String(repeating: "(", count: 10_000) + "api"
+        + String(repeating: ")", count: 10_000)])
+    func aDeeplyNestedQueryDoesNotStopTheProcess(query: String) async throws {
+        let fixture = try await Fixture(files: Self.files)
+        defer { fixture.remove() }
+
+        let answer = try await fixture.call(["query": query])
+        let list = try await fixture.call(["filter": query], op: "list skills")
+        let searchCodes = try await fixture.codes(#"{ searchSkills(query: "\#(query)", first: 1) { nextCursor } }"#)
+        let listCodes = try await fixture.codes(#"{ skills(filter: "\#(query)") { id } }"#)
+
+        for text in [answer, list] {
+            #expect(text.hasPrefix("INVALID_QUERY: ") || !SkillLineReader.ids(in: text).isEmpty, "\(text.prefix(80))")
+        }
+        for codes in [searchCodes, listCodes] {
+            #expect(codes.isEmpty || codes == ["INVALID_QUERY"])
+        }
+    }
+
     // MARK: - The filter of a list
 
     /// The filter of a list is a test: the list has only the skills that have
