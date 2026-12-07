@@ -1700,26 +1700,19 @@ public struct SkillsRegistry: Sendable {
     /// a file it finds. `skillDirectory(id:)` names one of them -- the one
     /// that gives `SKILL.md`.
     ///
-    /// - Parameter id: The skill id to look up.
+    /// The model surface reads only the skills that are on. The `skills`
+    /// endpoint reads the files of each skill that it gives, and it gives the
+    /// skills that are off too, thus it gives `includingOff: true`.
+    ///
+    /// - Parameters:
+    ///   - id: The skill id to look up.
+    ///   - includingOff: `true` to look up a skill that is off too.
     /// - Returns: The contributing directories, or an empty list when `id`
     ///   is not currently in the catalog.
-    internal func contributingDirectories(id: String) -> [ContributingDirectory] {
-        catalogBox.snapshot.catalog[id]?.contributingDirectories ?? []
-    }
-
-    /// Every layer directory of `id`, lowest precedence first, also when the
-    /// skill is off.
-    ///
-    /// The `skills` endpoint reads the files of each skill that it gives,
-    /// and it gives the skills that are off too. The model surface uses
-    /// `contributingDirectories(id:)`, which has only the skills that are on.
-    ///
-    /// - Parameter id: The skill id to look up.
-    /// - Returns: The contributing directories, or an empty list when no
-    ///   skill that loads has the id.
-    internal func contributingDirectoriesIncludingOff(id: String) -> [ContributingDirectory] {
+    internal func contributingDirectories(id: String, includingOff: Bool = false) -> [ContributingDirectory] {
         let generation = catalogBox.snapshot
-        return (generation.catalog[id] ?? generation.disabled[id])?.contributingDirectories ?? []
+        let entry = generation.catalog[id] ?? (includingOff ? generation.disabled[id] : nil)
+        return entry?.contributingDirectories ?? []
     }
 
     /// `id`'s current catalog entry's tokenized `allowed-tools:` frontmatter -- the `run script`

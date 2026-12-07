@@ -182,6 +182,6 @@ extension SkillsGraphResolver {
         guard skill(id: id) != nil else {
             throw GraphQLToolkitError.notFound(kind: "skill", id: id)
         }
-        return SkillOverlay(directories: registry.contributingDirectoriesIncludingOff(id: id).map(\.directory))
+        return SkillOverlay(directories: registry.contributingDirectories(id: id, includingOff: true).map(\.directory))
     }
 }

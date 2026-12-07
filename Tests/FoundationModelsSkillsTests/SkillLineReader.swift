@@ -25,6 +25,21 @@ enum SkillLineReader {
         answer.split(separator: "\n").compactMap(id(onLine:))
     }
 
+    /// The words before the cursor in the sentence of the next page.
+    private static let cursorPrefix = "this cursor: "
+
+    /// Gives the cursor of the sentence of the next page of an answer.
+    ///
+    /// The cursor ends at the end of the line, or at the `]` of the mark of a
+    /// cut.
+    ///
+    /// - Parameter answer: The plain text of one answer.
+    /// - Returns: The cursor, or `nil` when the answer has no next page.
+    static func cursor(in answer: String) -> String? {
+        answer.components(separatedBy: cursorPrefix).dropFirst().first
+            .map { String($0.prefix { $0 != "]" && $0 != "\n" }) }
+    }
+
     /// Gives the id of one skill line.
     ///
     /// - Parameter line: One line of an answer.

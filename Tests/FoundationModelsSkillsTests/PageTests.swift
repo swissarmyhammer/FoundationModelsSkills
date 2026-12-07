@@ -44,11 +44,6 @@ struct PageTests {
         }
     }
 
-    /// Reads the cursor of the last line of an answer.
-    private static func cursor(in text: String) -> String? {
-        text.components(separatedBy: "this cursor: ").dropFirst().first.map { String($0.prefix { $0 != "]" }) }
-    }
-
     /// Follows the cursors of an operation from the first page to the last.
     ///
     /// - Parameter page: Gives the text and the items of the page after a
@@ -62,7 +57,7 @@ struct PageTests {
         repeat {
             let answer = try await page(cursor)
             pages.append(answer.items)
-            cursor = Self.cursor(in: answer.text)
+            cursor = SkillLineReader.cursor(in: answer.text)
         } while cursor != nil && pages.count <= Self.skillCount
         return pages
     }
@@ -139,7 +134,7 @@ struct PageTests {
         let fixture = try Fixture()
         defer { fixture.remove() }
         let first = try await ListSkill(filter: nil, limit: nil, cursor: nil).execute(in: fixture.context)
-        let cursor = try #require(Self.cursor(in: first))
+        let cursor = try #require(SkillLineReader.cursor(in: first))
 
         try FileManager.default.removeItem(at: fixture.root.appendingPathComponent(Self.ids[0]))
         fixture.context.registry.reload()
@@ -183,7 +178,7 @@ struct PageTests {
         let text = try await BudgetedCall.run(op: ListSkill.opString, room: room) {
             try await ListSkill(filter: nil, limit: nil, cursor: nil).execute(in: fixture.context)
         }
-        let next = try await ListSkill(filter: nil, limit: 1, cursor: Self.cursor(in: text))
+        let next = try await ListSkill(filter: nil, limit: 1, cursor: SkillLineReader.cursor(in: text))
             .execute(in: fixture.context)
 
         #expect(text.count <= room && text.contains("[cut: "))

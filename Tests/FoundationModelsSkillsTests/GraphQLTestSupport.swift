@@ -25,6 +25,16 @@ enum GraphQLTestSupport {
             data = try GraphQLTestSupport.object(json)["data"] as? [String: Any]
             codes = try GraphQLTestSupport.codes(of: json)
         }
+
+        /// Gives the `items` of the page at `key` of `data`.
+        ///
+        /// - Parameter key: The field of the page, for example `skills`.
+        /// - Returns: The objects of the items.
+        /// - Throws: A failure of `#require` when `data` has no page there.
+        func items(at key: String) throws -> [[String: Any]] {
+            let page = try #require(data?[key] as? [String: Any], "no page at \(key): \(codes)")
+            return try #require(page["items"] as? [[String: Any]])
+        }
     }
 
     /// Runs one document on `endpoint`.

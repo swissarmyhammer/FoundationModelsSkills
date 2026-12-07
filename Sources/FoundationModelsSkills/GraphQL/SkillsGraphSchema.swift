@@ -483,10 +483,9 @@ struct SkillsGraphAPI: API {
                         + "With a filter, only the skills that pass it, in the same order.")
                 Field("searchSkills", at: SkillsGraphResolver.searchSkills) {
                     Argument("query", at: \.query).description(SearchQuery.syntaxSummary)
-                    Argument("first", at: \.first).defaultValue(ListPaging.defaultSize)
+                    Argument(GraphQLPage.firstArgument, at: \.first).defaultValue(ListPaging.defaultSize)
                         .description(ListPaging.firstText)
-                    Argument("after", at: \.after)
-                        .description("The nextCursor of the page before. Leave it out for the first page.")
+                    Argument(GraphQLPage.afterArgument, at: \.after).description(ListPaging.afterText)
                 }
                 .description(
                     "The skills that a query finds, also the skills that are off, the best match first. "

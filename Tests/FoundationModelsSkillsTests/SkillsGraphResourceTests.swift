@@ -85,14 +85,11 @@ struct SkillsGraphResourceTests {
         let fixture = try Fixture()
         defer { fixture.remove() }
 
-        guard case .success(let tool) = try await ListResource(id: Self.pagedID).execute(in: fixture.context) else {
-            Issue.record("list resource must give a success")
-            return
-        }
+        let tool = try #require(try await ListResource(id: Self.pagedID).execute(in: fixture.context).successValue)
         let reply = try await fixture.reply(
             #"{ listResources(id: "\#(Self.pagedID)") { items { path kind bytes executable } nextCursor total } }"#)
         let page = try #require(reply.data?["listResources"] as? [String: Any])
-        let items = try #require(page["items"] as? [[String: Any]])
+        let items = try reply.items(at: "listResources")
 
         #expect(reply.codes.isEmpty)
         #expect(page["total"] as? Int == tool.total)
@@ -100,15 +97,12 @@ struct SkillsGraphResourceTests {
         // the test compares the next pages, not the texts of the cursors.
         let toolCursor = try #require(tool.nextCursor)
         let graphCursor = try #require(page["nextCursor"] as? String)
-        guard case .success(let toolNext) = try await ListResource(id: Self.pagedID, limit: nil, cursor: toolCursor)
-            .execute(in: fixture.context)
-        else {
-            Issue.record("list resource must give a success")
-            return
-        }
-        let nextReply = try await fixture.reply(
-            #"{ listResources(id: "\#(Self.pagedID)", after: "\#(graphCursor)") { items { path } } }"#)
-        let nextItems = try #require((nextReply.data?["listResources"] as? [String: Any])?["items"] as? [[String: Any]])
+        let toolNext = try #require(
+            try await ListResource(id: Self.pagedID, limit: nil, cursor: toolCursor).execute(in: fixture.context)
+                .successValue)
+        let nextItems = try await fixture.reply(
+            #"{ listResources(id: "\#(Self.pagedID)", after: "\#(graphCursor)") { items { path } } }"#
+        ).items(at: "listResources")
         #expect(nextItems.map { $0["path"] as? String } == toolNext.resources.map(\.path))
         #expect(items.map { $0["path"] as? String } == tool.resources.map(\.path))
         #expect(items.map { $0["kind"] as? String } == tool.resources.map(\.kind))
@@ -122,10 +116,10 @@ struct SkillsGraphResourceTests {
         let fixture = try Fixture()
         defer { fixture.remove() }
 
-        let reply = try await fixture.reply(#"{ listResources(id: "\#(Self.offID)") { items { path } } }"#)
-        let page = try #require(reply.data?["listResources"] as? [String: Any])
+        let items = try await fixture.reply(#"{ listResources(id: "\#(Self.offID)") { items { path } } }"#)
+            .items(at: "listResources")
 
-        #expect((page["items"] as? [[String: Any]])?.map { $0["path"] as? String } == [Self.textPath])
+        #expect(items.map { $0["path"] as? String } == [Self.textPath])
     }
 
     /// An unknown id gives `NOT_FOUND`.
@@ -140,18 +134,14 @@ struct SkillsGraphResourceTests {
 
     /// `readResource` gives the content of `read resource`, for a window of
     /// lines and for the whole file.
-    @Test(arguments: [(start: Int?.none, end: Int?.none), (start: 2, end: 3)])
+    @Test(arguments: [(start: Int?.none, end: Int?.none), (start: 2, end: 3), (start: 2, end: nil), (start: nil, end: 3)])
     func readResourceGivesTheContentOfTheTool(start: Int?, end: Int?) async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
 
-        guard
-            case .success(let tool) = try await ReadResource(id: Self.pagedID, path: Self.textPath, start: start, end: end)
-                .execute(in: fixture.context)
-        else {
-            Issue.record("read resource must give a success")
-            return
-        }
+        let tool = try #require(
+            try await ReadResource(id: Self.pagedID, path: Self.textPath, start: start, end: end)
+                .execute(in: fixture.context).successValue)
         let window = [start.map { "start: \($0)" }, end.map { "end: \($0)" }].compactMap(\.self)
         let arguments = ([#"id: "\#(Self.pagedID)""#, #"path: "\#(Self.textPath)""#] + window).joined(separator: ", ")
         let reply = try await fixture.reply(
@@ -174,13 +164,8 @@ struct SkillsGraphResourceTests {
         let fixture = try Fixture()
         defer { fixture.remove() }
 
-        guard
-            case .success(let tool) = try await ReadResource(id: Self.pagedID, path: Self.binaryPath)
-                .execute(in: fixture.context)
-        else {
-            Issue.record("read resource must give a success")
-            return
-        }
+        let tool = try #require(
+            try await ReadResource(id: Self.pagedID, path: Self.binaryPath).execute(in: fixture.context).successValue)
         let reply = try await fixture.reply(
             #"{ readResource(id: "\#(Self.pagedID)", path: "\#(Self.binaryPath)") { binary absolutePath byteSize } }"#)
         let content = try #require(reply.data?["readResource"] as? [String: Any])

@@ -53,8 +53,7 @@ struct SkillOperationsTests {
     private static func successValue<Value: Encodable & Sendable & Equatable>(
         of output: CorrectiveOutcome<Value>
     ) -> Value? {
-        guard case .success(let value) = output else { return nil }
-        return value
+        output.successValue
     }
 
     /// The rendered body of a successful `use skill` outcome.

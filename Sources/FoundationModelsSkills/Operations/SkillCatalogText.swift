@@ -90,8 +90,7 @@ internal enum SkillCatalogText {
     ) async throws -> String {
         let budget = ToolContext.current?.modelTextBudget
         func next(after skills: [SkillMetadata]) -> String? {
-            skills.count < page.items.count
-                ? skills.last.map { PageCursor(id: $0.id, orderValue: nil).text } : page.nextCursor
+            page.cursor(afterShowing: skills.count, id: \.id)
         }
         func readingItem(_ skill: SkillMetadata) -> String {
             "Call \(ShowSkill.opString) with the id `\(skill.id)` for the whole skill."
@@ -99,8 +98,7 @@ internal enum SkillCatalogText {
         let fitted = try await page.fitted(
             in: budget,
             render: { skills in
-                let listing = listing(skills, heading: nil, emptyMessage: emptyMessage)
-                return next(after: skills).map { listing + partBreak + nextLine($0) } ?? listing
+                pageText(skills, next: next(after: skills), heading: nil, emptyMessage: emptyMessage, nextLine: nextLine)
             },
             readingItem: readingItem
         )
@@ -139,10 +137,6 @@ internal enum SkillCatalogText {
         shorter: (Int) async throws -> (skills: [SkillMetadata], next: Cursor?),
         budget: ModelTextBudget?
     ) async throws -> String {
-        func text(_ skills: [SkillMetadata], _ next: Cursor?) -> String {
-            let listing = listing(skills, heading: heading, emptyMessage: emptyMessage)
-            return next.map { listing + partBreak + nextLine($0) } ?? listing
-        }
         guard let first = skills.first else { return emptyMessage }
         var page = (skills: skills, next: next)
         let lines = skills.map { line(id: $0.id, description: oneLine($0.description)) }
@@ -153,13 +147,51 @@ internal enum SkillCatalogText {
             if shown < skills.count {
                 page = try await shorter(shown)
             }
-            let rest = page.next.map(nextLine) ?? "No more skills."
+            let rest = page.next.map(nextLine) ?? noMoreSkillsMessage
             let fitted = try await ModelText.fitted(
-                text(page.skills, page.next), in: budget, readingRest: { _ in rest })
+                pageText(page.skills, next: page.next, heading: heading, emptyMessage: emptyMessage, nextLine: nextLine),
+                in: budget, readingRest: { _ in rest })
             // The estimate can be too large: then the page has one skill less.
             guard fitted.isCut, shown > 1 else { return fitted.text }
             shown -= 1
         }
+    }
+
+    /// Gives the text of one page: the listing, then the sentence of the next
+    /// page when a cursor follows.
+    ///
+    /// - Parameters:
+    ///   - skills: The skills that the page shows.
+    ///   - next: The cursor of the next page, or `nil` on the last page.
+    ///   - heading: The line before the skill lines, or `nil` for no line.
+    ///   - emptyMessage: The answer of a page with no skill.
+    ///   - nextLine: Gives the sentence of the next page from its cursor.
+    /// - Returns: The text.
+    private static func pageText<Cursor>(
+        _ skills: [SkillMetadata], next: Cursor?, heading: String?, emptyMessage: String,
+        nextLine: (Cursor) -> String
+    ) -> String {
+        let listing = listing(skills, heading: heading, emptyMessage: emptyMessage)
+        return next.map { listing + partBreak + nextLine($0) } ?? listing
+    }
+
+    /// The answer of a page after the last skill, and the rest sentence of a
+    /// cut page with no next page.
+    internal static let noMoreSkillsMessage = "No more skills."
+
+    /// Gives the sentence that tells the model how to get the next page of a
+    /// list or a search.
+    ///
+    /// - Parameters:
+    ///   - op: The op of the operation.
+    ///   - sameAs: The argument that the next call keeps, for example
+    ///     `query`, or `nil` for none.
+    ///   - cursor: The cursor of the next page.
+    /// - Returns: The sentence, for example "For the next page, call search
+    ///   skills with the same query and this cursor: <cursor>".
+    internal static func nextPageInstruction(op: String, sameAs: String?, cursor: String) -> String {
+        let same = sameAs.map { " the same \($0) and" } ?? ""
+        return "For the next page, call \(op) with\(same) this cursor: \(cursor)"
     }
 
     /// Gives the answer of a search that matches no skill.

@@ -204,12 +204,20 @@ struct SkillQueryTests {
         let fixture = try await Fixture(files: Self.files)
         defer { fixture.remove() }
 
-        #expect(
-            try await SearchSkill(query: "api", limit: 0).execute(in: fixture.context).text.hasPrefix("INVALID_PAGE_SIZE: "))
-        #expect(try await fixture.codes(#"{ searchSkills(query: "api", first: 0) { nextCursor } }"#) == ["INVALID_PAGE_SIZE"])
+        for size in [0, -1] {
+            #expect(
+                try await SearchSkill(query: "api", limit: size).execute(in: fixture.context).text
+                    .hasPrefix("INVALID_PAGE_SIZE: "))
+            #expect(
+                try await fixture.codes(#"{ searchSkills(query: "api", first: \#(size)) { nextCursor } }"#)
+                    == ["INVALID_PAGE_SIZE"])
+        }
         #expect(
             try await fixture.call(["filter": " "], op: "list skills") == (try await fixture.call([:], op: "list skills")))
-        #expect(try await fixture.codes(#"{ skills(filter: " ") { items { id } } }"#).isEmpty)
+        let blank = try await fixture.run(#"{ skills(filter: " ") { items { id } } }"#).items(at: "skills")
+        let all = try await fixture.run("{ skills { items { id } } }").items(at: "skills")
+        #expect(!all.isEmpty)
+        #expect(blank.map { $0["id"] as? String } == all.map { $0["id"] as? String })
     }
 
     // MARK: - The description of the parameters
@@ -246,14 +254,14 @@ struct SkillQueryTests {
         let answer = try await fixture.call(["query": query])
         let list = try await fixture.call(["filter": query], op: "list skills")
         let searchCodes = try await fixture.codes(#"{ searchSkills(query: "\#(query)", first: 1) { nextCursor } }"#)
-        let listCodes = try await fixture.codes(#"{ skills(filter: "\#(query)") { items { id } } }"#)
+        let listReply = try await fixture.run(#"{ skills(filter: "\#(query)") { items { id } } }"#)
 
         for text in [answer, list] {
             #expect(text.hasPrefix("INVALID_QUERY: ") || !SkillLineReader.ids(in: text).isEmpty, "\(text.prefix(80))")
         }
-        for codes in [searchCodes, listCodes] {
-            #expect(codes.isEmpty || codes == ["INVALID_QUERY"])
-        }
+        #expect(searchCodes.isEmpty || searchCodes == ["INVALID_QUERY"])
+        let listItems = listReply.codes.isEmpty ? try listReply.items(at: "skills") : []
+        #expect(listReply.codes == ["INVALID_QUERY"] || (listReply.codes.isEmpty && !listItems.isEmpty))
     }
 
     // MARK: - The filter of a list
@@ -279,9 +287,7 @@ struct SkillQueryTests {
             to: #"{ skills(filter: "commit") { items { id } } }"#, of: graph, viewer: nil)
 
         #expect(SkillLineReader.ids(in: answer) == ["alpha", "commit"])
-        let page = try #require(reply.data?["skills"] as? [String: Any])
-        let skills = try #require(page["items"] as? [[String: Any]])
-        #expect(skills.compactMap { $0["id"] as? String } == ["alpha", "commit"])
+        #expect(try reply.items(at: "skills").compactMap { $0["id"] as? String } == ["alpha", "commit"])
     }
 
     // MARK: - A change of the catalog
@@ -405,7 +411,7 @@ struct SkillQueryTests {
             }
             #expect(text.count <= room)
             found.append(SkillLineReader.ids(in: text))
-            cursor = Self.cursor(in: text)
+            cursor = SkillLineReader.cursor(in: text)
         } while cursor != nil && found.count <= ids.count
 
         #expect(asked == 1 && model.calls.count == asked + 1)
@@ -426,7 +432,7 @@ struct SkillQueryTests {
         }
 
         let shown = SkillLineReader.ids(in: text)
-        let rest = try await SearchSkill(query: Self.manyQuery, limit: 6, cursor: Self.cursor(in: text))
+        let rest = try await SearchSkill(query: Self.manyQuery, limit: 6, cursor: SkillLineReader.cursor(in: text))
             .execute(in: fixture.context).text
         #expect(text.count <= room && !text.contains("[cut: "))
         #expect(shown.count < 4 && !shown.isEmpty)
@@ -444,10 +450,6 @@ struct SkillQueryTests {
     /// A query that finds each skill of ``manySkills``.
     private static let manyQuery = "#many"
 
-    /// Reads the cursor of the last line of an answer.
-    private static func cursor(in text: String) -> String? {
-        text.components(separatedBy: "this cursor: ").dropFirst().first
-    }
 
     // MARK: - Fixture
 
@@ -496,7 +498,7 @@ struct SkillQueryTests {
                 arguments: GeneratedContent(properties: properties, uniquingKeysWith: { _, new in new }))
         }
 
-        private func run(_ document: String) async throws -> GraphQLTestSupport.Reply {
+        func run(_ document: String) async throws -> GraphQLTestSupport.Reply {
             let graph = try #require(tool.graphQLEndpoints.first as? SkillsGraph)
             return try await GraphQLTestSupport.reply(to: document, of: graph, viewer: nil)
         }

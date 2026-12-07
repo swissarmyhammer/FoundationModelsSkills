@@ -133,7 +133,7 @@ public struct ListSkill: OperationDefinition {
         } catch let error as SkillSearchError {
             return error.plainText
         } catch let error as PageError {
-            return "\(error.code): \(error.message)"
+            return error.correctiveText
         }
     }
 
@@ -165,12 +165,15 @@ public struct ListSkill: OperationDefinition {
     /// - Parameter cursor: The cursor of the next page.
     /// - Returns: The sentence.
     private func nextPageInstruction(cursor: String) -> String {
-        let filterText = filter.map { _ in " with the same filter and" } ?? " with"
-        return "More skills exist. For the next page, call \(Self.opString)\(filterText) this cursor: \(cursor)"
+        Self.moreSkillsSentence + " "
+            + SkillCatalogText.nextPageInstruction(op: Self.opString, sameAs: filter.map { _ in "filter" }, cursor: cursor)
     }
 
     /// The answer of a cursor after the last skill.
-    private static let noMoreMessage = "No more skills."
+    private static let noMoreMessage = SkillCatalogText.noMoreSkillsMessage
+
+    /// The sentence before the next-page sentence of a list.
+    private static let moreSkillsSentence = "More skills exist."
 
     /// The answer of a filter that matches no visible skill.
     private static let noMatchMessage = "No skill matches this filter."

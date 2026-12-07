@@ -137,7 +137,7 @@ public struct ListResource: OperationDefinition {
         do {
             request = try PageRequest(size: limit, cursor: cursor)
         } catch {
-            return .corrective("\(error.code): \(error.message)")
+            return .corrective(error.correctiveText)
         }
         return try await ResourceIDLookup.withResolvedOverlay(id: id, context: context) { overlay in
             let rows = Self.listedRows(in: overlay)
@@ -145,7 +145,7 @@ public struct ListResource: OperationDefinition {
             do throws(PageError) {
                 page = try ListPaging.page(of: rows, id: \.path, order: nil, request: request)
             } catch {
-                return .corrective("\(error.code): \(error.message)")
+                return .corrective(error.correctiveText)
             }
             return .success(try await Self.fitted(page, id: id, total: rows.count))
         }
@@ -165,10 +165,8 @@ public struct ListResource: OperationDefinition {
         _ page: Page<ResourceRow>, id: String, total: Int
     ) async throws -> ListResourceResult {
         func result(_ rows: [ResourceRow]) -> ListResourceResult {
-            let next =
-                rows.count < page.items.count
-                ? rows.last.map { PageCursor(id: $0.path, orderValue: nil).text } : page.nextCursor
-            return ListResourceResult(id: id, resources: rows, total: total, nextCursor: next)
+            ListResourceResult(
+                id: id, resources: rows, total: total, nextCursor: page.cursor(afterShowing: rows.count, id: \.path))
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
