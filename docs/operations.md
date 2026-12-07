@@ -514,8 +514,8 @@ ordinary skill of the same catalog, thus `search skills`, `list skills`, and `us
 skill` show it with no change. A `search skills` or `list skills` line gives the
 id and the description only. The `/` command listing
 (`registry.commandListing()`) names the marketplace that the skill came from,
-for example `swissarmyhammer-skills@1a2b3c4`. This tool cannot add, remove, pin,
-or update a marketplace: the `marketplaces` tool does that work. See
+for example `swissarmyhammer-skills@1a2b3c4`. This tool cannot add, remove or
+sync a marketplace: the `marketplaces` tool does that work. See
 [marketplaces.md](marketplaces.md).
 
 ## Verb aliases

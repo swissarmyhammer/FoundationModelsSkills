@@ -56,8 +56,7 @@ await store.start()
 | Field | Meaning |
 |---|---|
 | `url` | The location of the marketplace, in one of the forms below. |
-| `ref` | A branch or a tag. It wins over a `#ref` suffix on `url`. |
-| `sha` | A commit pin. It wins over `ref`, and it stops the automatic update. |
+| `ref` | A branch or a tag. It wins over a `#ref` suffix on `url`. A marketplace has no pin: to hold one version, make the ref a tag. |
 | `path` | A subfolder of the repository. The store reads only that path. |
 | `alias` | A local name. When you set it, it is the pre-fetch key. |
 | `select` | The skills to take: `.all` or `.skills([…])`. |
@@ -169,8 +168,8 @@ that folder as it watches a local layer.
 - The name of the cache folder is `<pre-fetch key>-<first 8 hex digits of the
   SHA-256 of the normalized URL>`. Thus a changed URL never uses a stale cache.
 - The pre-fetch key is also the **display id** of the marketplace. The `/`
-  command listing, the events, and the diagnostics show that id. To pin,
-  unpin, or update one marketplace, give that id.
+  command listing, the events, and the diagnostics show that id. To sync one
+  marketplace, give that id.
 
 ## How the store finds the skills
 
@@ -269,10 +268,11 @@ commit with the commit of the snapshot.
 The store has no built-in time value. A check runs:
 
 - **At start.** `store.start()` checks each marketplace one time.
-- **On request.** `check()` and `update()` check at once.
-- **On a schedule, only when the host asks.** `MarketplacePolicy.checkInterval`
-  is `nil` by default. A long-running host, such as an agent server or an
-  editor, can give a value. A short command-line run does not need one.
+- **On request.** `check()` and `update()` check at once; `sync marketplace`
+  of the `marketplaces` tool does the same.
+
+The store has no periodic check and no timer (a decision of the user): a host
+syncs at its start and when a person or a model asks.
 
 When a check of a marketplace is in progress, a second request waits for the
 result of the first. It opens no second connection to the remote.
@@ -294,14 +294,11 @@ The update rules are:
 that takes longer is cancelled, and the store keeps the snapshot that `current`
 names.
 
-## Pins
+## One version of a marketplace
 
-A pin holds one marketplace at one commit. Set the `sha` field of the source,
-or call `store.pin(_:sha:)`. `store.unpin(_:)` drops the pin, and the
-marketplace follows its ref again. The store records a pin in `state.json`,
-thus the pin holds in a later run of the host too. A pinned marketplace is
-never updated automatically, and a check still reports that a newer commit
-exists.
+A marketplace has no pin. To hold one version, set `ref` to a tag. An earlier
+settings file can have a `sha` key: no sync uses it, and the store gives the
+diagnostic of an unknown key until you remove it.
 
 `MarketplacePolicy.applyUpdates` says when a new snapshot becomes the snapshot
 that the registry reads:

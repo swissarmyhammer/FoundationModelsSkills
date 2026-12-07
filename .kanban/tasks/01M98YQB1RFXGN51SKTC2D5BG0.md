@@ -30,8 +30,19 @@ comments:
     - still on time: `ReloadTestSupport.poll` + `expectedSignalTimeout` for SkillsToolAssemblyTests.theEmbedderReachesTheSearcherAndItsCosineSignalRanksAMatch (the factory's searcher is private in SkillSearchAgent; a signal needs a Sources change, e.g. an internal `waitForEmbeddings()` on SkillSearchAgent). `.timeLimit(.minutes(1))` stays in RunScriptTests (2), ShellInjectionTests (3), EventBroadcasterTests (1), SkillsCatalogToolEndpointTests (1): not folder-watch waits; each is a hang guard or part of a process-timeout proof. IntegrationTests/HotReloadLiveTests keeps a real FolderWatcher (live-model integration package, out of the unit target).
     - next: review
   timestamp: 2026-12-07T19:50:19.778812+00:00
-position_column: doing
-position_ordinal: '80'
+- actor: claude-code
+  id: 01m99209amne6m1dj34c5cqr6a
+  text: |-
+    ### done — no unit test waits on a real watch or for a time (1021 tests pass)
+    - commits: a084795, e58b9e6, 82846c2, 9d91422 (measured default of FolderWatch d221fb6), 7bd68b4 (the last suites, with a subagent through /tmp/sah-build), and the review corrections.
+    - review of 416f233..7bd68b4: 3 findings, corrected:
+    - [x] SkillsReloadFollower.swift:73 the doc of `forward` sat above the new init
+    - [x] HotReloadTestSupport.swift:157 `EmbedGate.open()` now clears `isBlocked`
+    - [x] SkillsGraphChangesTests.swift:403 the live sequence is `GivenWatch.makeLive(_:of:)` in both suites
+    - stays (not about a watch): `.timeLimit` in RunScriptTests (2), ShellInjectionTests (3, part of the timeout proof), EventBroadcasterTests (1), SkillsCatalogToolEndpointTests (1). The live integration test keeps a real `FolderWatcher()`.
+  timestamp: 2026-12-07T20:09:28.148596+00:00
+position_column: done
+position_ordinal: ffd680
 title: The tests that wait on a real watch use GivenFolderEvents
 ---
 ## Context

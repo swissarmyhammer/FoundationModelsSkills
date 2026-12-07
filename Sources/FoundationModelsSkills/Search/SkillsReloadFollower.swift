@@ -63,13 +63,6 @@ public final class SkillsReloadFollower: Sendable {
         forwarding = Self.forward(reloads) { _ in await agent.update(from: reader) }
     }
 
-    /// Starts the task that runs `action` for each publication, in order.
-    ///
-    /// - Parameters:
-    ///   - reloads: The reload stream.
-    ///   - action: The work for one publication. It must not capture a
-    ///     follower.
-    /// - Returns: The task.
     /// Creates a follower that runs `action` for each reload. Internal: a
     /// test gives an action that it can observe, thus it knows that the
     /// follower forwarded a reload with no wait for a time.
@@ -81,6 +74,13 @@ public final class SkillsReloadFollower: Sendable {
         forwarding = Self.forward(reloads, to: action)
     }
 
+    /// Starts the task that runs `action` for each publication, in order.
+    ///
+    /// - Parameters:
+    ///   - reloads: The reload stream.
+    ///   - action: The work for one publication. It must not capture a
+    ///     follower.
+    /// - Returns: The task.
     private static func forward(
         _ reloads: AsyncStream<[SkillMetadata]>, to action: @escaping @Sendable ([SkillMetadata]) async -> Void
     ) -> Task<Void, Never> {

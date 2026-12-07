@@ -400,11 +400,7 @@ struct SkillsGraphChangesTests {
         /// - Returns: The cursor of the newest event.
         /// - Throws: An error of the endpoint.
         func liveCursor() async throws -> String {
-            var batches = registry.watchBatchesRead.makeAsyncIterator()
-            if let watch {
-                await watch.makeLive(root)
-                _ = await batches.next()
-            }
+            await watch?.makeLive(root, of: registry)
             return try await endpoint.cursor()
         }
 

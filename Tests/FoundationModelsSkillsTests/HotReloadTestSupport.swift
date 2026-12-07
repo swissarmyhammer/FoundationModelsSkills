@@ -129,6 +129,8 @@ actor EmbedGate {
     /// immediately.
     func open() {
         isOpen = true
+        // The open releases each blocked call, thus no call is blocked now.
+        isBlocked = false
         let waiting = openWaiters
         openWaiters = []
         for continuation in waiting { continuation.resume() }

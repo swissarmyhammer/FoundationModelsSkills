@@ -78,9 +78,10 @@ struct SkillsCatalogNoticeTests {
         let tool = try await SkillsTool.make(registry: registry)
         let session = Session()
         session.mount(tool)
+        await watch.makeLive(root, of: registry)
+        // This iterator starts after the live batch, thus it gives only the
+        // batches of the writes below.
         var batches = registry.watchBatchesRead.makeAsyncIterator()
-        await watch.makeLive(root)
-        _ = await batches.next()
         // The watch sees each change below the root: the event of each write,
         // and then the signal that its batch was read.
         let giveEvent = {
