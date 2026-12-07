@@ -150,12 +150,11 @@ struct SkillDiagnosticCodeTests {
     // MARK: - A text that does not render
 
     /// Each text that does not render gives one finding, which names the text,
-    /// the cause, and the raw text that a reader gets.
+    /// the cause, and what a reader gets.
     @Test(arguments: [
         ("description", text("description: \(brokenTemplate)")),
         ("metadata.note", text("description: Greets.\nmetadata:\n  note: \(brokenTemplate)")),
         ("metadata.deep.notes", text("description: Greets.\nmetadata:\n  deep:\n    notes: [Fine, \"\(brokenTemplate)\"]")),
-        ("body", text("description: Greets.\npreload: true", body: brokenTemplate)),
     ])
     func aTextThatDoesNotRenderGivesAFinding(field: String, text: String) async throws {
         let fixture = try Fixture(texts: [text])
@@ -172,16 +171,42 @@ struct SkillDiagnosticCodeTests {
         #expect(try await fixture.call(op: "list diagnostics").contains("WARNING FAILED_RENDER `\(Self.skillID)`"))
     }
 
-    /// The check of a preloaded body starts no command, and does not read the
-    /// text of a command as a template. A body that is not preloaded has no
-    /// check, because `use skill` gives its error to the caller.
+    /// A body that does not render makes a call of the skill fail, thus the
+    /// finding is an error. A preloaded body has its raw text in the
+    /// instructions of the session, thus its finding is a warning.
+    @Test(arguments: [brokenTemplate, "{% if a %} Not closed."], [false, true])
+    func aBodyThatDoesNotRenderGivesAFinding(body: String, isPreloaded: Bool) async throws {
+        let fixture = try Fixture(texts: [Self.text("description: Greets.\npreload: \(isPreloaded)", body: body)])
+        defer { fixture.remove() }
+
+        let finding = try #require(fixture.registry.diagnostics.first)
+
+        #expect(fixture.registry.diagnostics.count == 1 && finding.code == .failedRender)
+        #expect(finding.catalogDiagnostic.severity == (isPreloaded ? .warning : .error))
+        let start = isPreloaded
+            ? "`body` does not render. The preload uses its raw text, and a call of the skill fails: "
+            : "`body` does not render, and a call of the skill fails: "
+        #expect(finding.message.hasPrefix(start))
+        await #expect(throws: (any Error).self) { try await fixture.registry.call(id: Self.skillID) }
+        #expect(await fixture.registry.preloadedBodies().contains(body) == isPreloaded)
+    }
+
+    /// The load of a body that is not preloaded checks only the syntax, thus it
+    /// opens no partial.
+    @Test func theCheckOfABodyThatIsNotPreloadedOpensNoPartial() throws {
+        let fixture = try Fixture(texts: [Self.text("description: Greets.", body: #"{% include "nofile.md" %}"#)])
+        defer { fixture.remove() }
+
+        #expect(fixture.registry.diagnostics.isEmpty)
+    }
+
+    /// The check of a body starts no command, and does not read the text of a
+    /// command as a template.
     @Test(arguments: [
-        text("description: Greets.\npreload: true", body: "Now: !`touch ran; echo '{{ a | uppercase }}'`"),
-        text("description: Greets.\npreload: true", body: "```!\ntouch ran; echo '{{ a | uppercase }}'\n```"),
-        text("description: Greets.", body: brokenTemplate),
-    ])
-    func theCheckOfABodyReadsOnlyThePreloadedTemplate(text: String) throws {
-        let fixture = try Fixture(texts: [text])
+        "Now: !`touch ran; echo '{{ a | uppercase }}'`", "```!\ntouch ran; echo '{{ a | uppercase }}'\n```",
+    ], [false, true])
+    func theCheckOfABodyReadsNoCommand(body: String, isPreloaded: Bool) throws {
+        let fixture = try Fixture(texts: [Self.text("description: Greets.\npreload: \(isPreloaded)", body: body)])
         defer { fixture.remove() }
 
         #expect(fixture.registry.diagnostics.isEmpty)

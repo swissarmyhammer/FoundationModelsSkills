@@ -14,7 +14,8 @@ public struct SkillDiagnostic: Sendable, Equatable {
     /// a rule violation whose skill still loads, possibly with changed
     /// visibility (`name` irregularities, an over-limit `description` or
     /// `compatibility`, a missing `description`, the retired `partial: true`
-    /// flag). `skip` means the skill did not load at all (unparseable YAML).
+    /// flag). `skip` means the skill did not load at all (unparseable YAML),
+    /// or that it loads and each call of it fails (a body with a wrong template).
     public enum Severity: String, Sendable, Equatable, CaseIterable {
         case advisory
         case warning

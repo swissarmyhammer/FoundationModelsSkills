@@ -119,7 +119,7 @@ public struct ShellInjection: ShellRenderPass {
 
     /// Gives `text` with a quarantined placeholder for each injection site, and starts no process.
     ///
-    /// The check of a preloaded body uses it: Stencil then reads the same template text as in a
+    /// The check of a body uses it: Stencil then reads the same template text as in a
     /// render, and not the text of a command. In `ToolMode.sandboxed`, `text` stays unchanged, as
     /// in a render.
     ///

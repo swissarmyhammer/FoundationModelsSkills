@@ -61,9 +61,10 @@ extension SkillDiagnostic {
 
         // MARK: The render
 
-        /// The template of the description, of a `metadata` value or of a
-        /// preloaded body does not render. The skill loads, and a reader gets
-        /// the raw text.
+        /// The template of the description, of a `metadata` value or of the
+        /// body does not render. The skill loads. It is a warning when a reader
+        /// gets the raw text, and an error for a body that is not preloaded,
+        /// because a call of the skill fails.
         case failedRender = "FAILED_RENDER"
 
         // MARK: The body
@@ -79,7 +80,7 @@ extension SkillDiagnostic {
 
 extension SkillDiagnostic.Severity {
     /// This severity in the shared enum of the catalog contract. A skill that
-    /// does not load is an error.
+    /// does not load, or whose call fails, is an error.
     var catalogSeverity: CatalogDiagnostic.Severity {
         switch self {
         case .skip: .error

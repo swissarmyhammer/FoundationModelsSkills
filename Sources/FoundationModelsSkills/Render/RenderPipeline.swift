@@ -323,9 +323,29 @@ public struct RenderPipeline: Sendable {
     /// - Parameter request: The render request of the body.
     /// - Throws: Any error thrown by passes 1 and 3.
     func checkBody(_ request: RenderRequest) throws {
+        _ = try stencil.render(textSkippingCommands(of: request), request: request)
+    }
+
+    /// Checks the template syntax of a body, with no render and no process.
+    ///
+    /// As `checkBody(_:)`, but pass 3 stops after the parse. Thus the check
+    /// opens no partial, and a body that passes it can still fail at its render.
+    ///
+    /// - Parameter request: The render request of the body.
+    /// - Throws: Any error thrown by pass 1, or the syntax error of pass 3.
+    func checkBodySyntax(_ request: RenderRequest) throws {
+        try (stencil as? StencilPass)?.checkSyntax(of: textSkippingCommands(of: request), request: request)
+    }
+
+    /// The text of a body for a check of pass 3: the output of pass 1, where
+    /// no command runs.
+    ///
+    /// - Parameter request: The render request of the body.
+    /// - Returns: The text.
+    /// - Throws: Any error thrown by pass 1.
+    private func textSkippingCommands(of request: RenderRequest) throws -> QuarantinedText {
         let substituted = try argumentSubstitution.render(QuarantinedText(original: request.text), request: request)
-        let checked = (shellInjection as? ShellInjection)?.skippingCommands(in: substituted) ?? substituted
-        _ = try stencil.render(checked, request: request)
+        return (shellInjection as? ShellInjection)?.skippingCommands(in: substituted) ?? substituted
     }
 
     /// Runs `passes` once each, in order.

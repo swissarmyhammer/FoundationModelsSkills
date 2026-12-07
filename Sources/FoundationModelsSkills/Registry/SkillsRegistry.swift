@@ -198,7 +198,8 @@ public struct SkillsRegistry: Sendable {
     /// Every diagnostic of this registry's current catalog generation, each
     /// carrying the winning root's provenance, sorted by the id of the skill:
     /// the findings of `SkillValidator`, and one finding for each text that
-    /// does not render with the template values of this registry.
+    /// does not render with the template values of this registry. For a body
+    /// that is not preloaded, only the syntax is checked.
     ///
     /// Reflects the same catalog generation `metadata()`,
     /// `commandListing()`, and `preloadedBodies()` currently read --
@@ -1208,46 +1209,64 @@ public struct SkillsRegistry: Sendable {
             .map(\.element)
     }
 
-    /// Renders each text of a skill that has a raw text as its fallback, and
-    /// gives one finding for each failure. It starts no process.
+    /// Checks each template of a skill, and gives one finding for each text
+    /// that does not render. It starts no process.
     ///
-    /// A body that is not preloaded has no fallback: `call(id:arguments:)`
-    /// throws its error to the caller.
+    /// The description, the metadata and a preloaded body render, and their
+    /// raw text is the fallback. A body that is not preloaded renders only in
+    /// `call(id:arguments:)`, which throws, thus only its syntax is checked,
+    /// and its finding is an error.
     ///
     /// - Parameter entry: The skill.
     /// - Returns: The findings, in the order description, metadata, body.
     private func renderDiagnostics(of entry: CatalogEntry) -> [SkillDiagnostic] {
         let description = entry.frontmatter.description.map { [(field: "description", text: $0)] } ?? []
         let metadata = Self.texts(in: .dictionary(entry.frontmatter.metadata), field: "metadata")
-        var findings = (description + metadata).compactMap { field, text in
-            renderDiagnostic(of: field, in: entry) {
+        let findings = (description + metadata).map { field, text in
+            renderDiagnostic(of: entry, problem: "`\(field)` does not render, and its raw text is used") {
                 _ = try pipeline.renderMetadata(renderRequest(text: text, entry: entry))
             }
         }
-        if entry.isPreloaded {
-            findings += [renderDiagnostic(of: "body", in: entry) { try pipeline.checkBody(bodyRequest(for: entry)) }]
-                .compactMap(\.self)
-        }
-        return findings
+        return (findings + [bodyDiagnostic(of: entry)]).compactMap(\.self)
     }
 
-    /// Gives the finding of one render.
+    /// Gives the finding of the body of a skill.
+    ///
+    /// - Parameter entry: The skill.
+    /// - Returns: The finding, or `nil` when the check finds no problem.
+    private func bodyDiagnostic(of entry: CatalogEntry) -> SkillDiagnostic? {
+        let request = bodyRequest(for: entry)
+        guard entry.isPreloaded else {
+            return renderDiagnostic(
+                of: entry, severity: .skip, problem: "`body` does not render, and a call of the skill fails"
+            ) { try pipeline.checkBodySyntax(request) }
+        }
+        return renderDiagnostic(
+            of: entry,
+            problem: "`body` does not render. The preload uses its raw text, and a call of the skill fails"
+        ) { try pipeline.checkBody(request) }
+    }
+
+    /// Gives the finding of one check.
     ///
     /// - Parameters:
-    ///   - field: The name of the text in the `SKILL.md`.
     ///   - entry: The skill.
-    ///   - render: The render of the text.
-    /// - Returns: The finding, or `nil` when the text renders.
+    ///   - severity: The severity of the finding. The default is a warning.
+    ///   - problem: The start of the message: the text that does not render,
+    ///     and what a reader gets. The cause follows.
+    ///   - check: The check of the text.
+    /// - Returns: The finding, or `nil` when the check does not throw.
     private func renderDiagnostic(
-        of field: String, in entry: CatalogEntry, render: () throws -> Void
+        of entry: CatalogEntry, severity: SkillDiagnostic.Severity = .warning, problem: String,
+        check: () throws -> Void
     ) -> SkillDiagnostic? {
         do {
-            try render()
+            try check()
             return nil
         } catch {
             return SkillDiagnostic(
-                code: .failedRender, severity: .warning, skillID: entry.id, provenance: entry.provenance,
-                message: "`\(field)` does not render, and its raw text is used: \(error)")
+                code: .failedRender, severity: severity, skillID: entry.id, provenance: entry.provenance,
+                message: "\(problem): \(error)")
         }
     }
 
@@ -1512,7 +1531,8 @@ public struct SkillsRegistry: Sendable {
         }
     }
 
-    /// The render request of a preloaded body, which has no arguments.
+    /// The render request of a body with no arguments, for the preload and for
+    /// the check of the body.
     ///
     /// - Parameter entry: The skill.
     /// - Returns: The request.

@@ -129,10 +129,27 @@ public struct StencilPass: RenderPass {
     ///   untrusted render refuse it, or when a `.quarantined` span sits
     ///   inside an open Stencil delimiter.
     public func render(_ text: QuarantinedText, request: RenderRequest) throws -> QuarantinedText {
-        let stack = makeStack(
-            DotfolderStack(layers: layers), variables(for: request), SkillFileInclude.resolver(for: request))
-        let rendered = try stack.render(text, in: request.winningLayer)
+        let rendered = try stack(for: request).render(text, in: request.winningLayer)
         return QuarantinedText(spans: [.quarantined(rendered)])
+    }
+
+    /// Checks the syntax of `text` with the trust of `request.winningLayer`,
+    /// and stops after the parse. It opens no partial.
+    ///
+    /// - Parameters:
+    ///   - text: The input text of this pass.
+    ///   - request: The render request of the text.
+    /// - Throws: The error that the render gives for the same syntax fault.
+    func checkSyntax(of text: QuarantinedText, request: RenderRequest) throws {
+        try stack(for: request).checkSyntax(text, in: request.winningLayer)
+    }
+
+    /// Makes the stenciled stack of one request.
+    ///
+    /// - Parameter request: The render request.
+    /// - Returns: The stack.
+    private func stack(for request: RenderRequest) -> StenciledDotfolderStack {
+        makeStack(DotfolderStack(layers: layers), variables(for: request), SkillFileInclude.resolver(for: request))
     }
 
     /// The variables of one render: the environment values, above them the
