@@ -83,10 +83,10 @@ and the `search skills` call. The list has no limit, unless the host
 gives one with `catalogCharacterLimit`. See
 [`docs/operations.md`](docs/operations.md).
 
-`search skills`, the `filter` of `list skills` and the `searchSkills` query of
-the endpoint use the one search of FoundationModelsMetadataRegistry. A skill
-gives its frontmatter to that search, thus a query can use its tags, its dates
-and its own keys. See [`docs/operations.md`](docs/operations.md#the-search).
+`search skills` and the `searchSkills` query of the endpoint use the one search
+of FoundationModelsMetadataRegistry. The `filter` of a list has the same syntax,
+but it only tests each skill and does not rank. A skill gives its frontmatter to
+that package, thus a query can use its tags, its dates and its own keys. See [`docs/operations.md`](docs/operations.md#the-search).
 
 `show skill` gives the fields and the source text of one skill, also one that is
 off. It does not load the skill.

@@ -239,20 +239,19 @@ struct SkillsGraphResolver: Sendable {
     /// Resolves `Query.skills`.
     ///
     /// - Parameter arguments: The filter.
-    /// - Returns: With no filter, each skill of the registry, the skills that
-    ///   are off included, sorted by id. With a filter, each skill that the
-    ///   search finds, the best match first.
-    /// - Throws: ``SkillSearchError``, or the error of the search.
+    /// - Returns: Each skill of the registry that passes the filter, the
+    ///   skills that are off included, sorted by id. With no filter, each
+    ///   skill.
+    /// - Throws: ``SkillSearchError`` for a filter that is not a query.
     func skills(
-        context: SkillsGraphContext, arguments: SkillsGraphSkillsArguments
+        context _: SkillsGraphContext, arguments: SkillsGraphSkillsArguments
     ) async throws -> [SkillsGraphSkill] {
+        let contents = registry.skillContents()
         guard let filter = arguments.filter, !filter.isBlank else {
-            return registry.skillContents().values
-                .sorted { $0.record.id < $1.record.id }.map(SkillsGraphSkill.init)
+            return contents.values.sorted { $0.record.id < $1.record.id }.map(SkillsGraphSkill.init)
         }
-        return try await searchSkills(
-            context: context, arguments: SkillsGraphSearchArguments(query: filter, first: .max, after: nil)
-        ).items.map(\.item)
+        return try SkillFilter(filter).skills(of: registry.searchItems())
+            .compactMap { contents[$0.id].map(SkillsGraphSkill.init) }
     }
 
     /// Resolves `Query.searchSkills`.
@@ -431,7 +430,7 @@ struct SkillsGraphAPI: API {
                 }
                 .description(
                     "Each skill of the folder, also the skills that are off, sorted by id. "
-                        + "With a filter, the skills that searchSkills finds, the best match first.")
+                        + "With a filter, only the skills that pass it, in the same order.")
                 Field("searchSkills", at: SkillsGraphResolver.searchSkills) {
                     Argument("query", at: \.query).description(SearchQuery.syntaxSummary)
                     Argument("first", at: \.first).description("The most items of the page.")

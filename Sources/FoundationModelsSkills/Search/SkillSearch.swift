@@ -65,12 +65,7 @@ struct SkillSearch: Sendable {
         _ text: String, limit: Int, cursor: String? = nil, hasSnippets: Bool = false, visibleIDs: Set<String>
     ) async throws -> SearchPage<SkillMetadata> {
         guard limit > 0 else { throw SkillSearchError.invalidLimit }
-        let query: SearchQuery
-        do {
-            query = try SearchQuery(parsing: text, timeZone: .current)
-        } catch {
-            throw SkillSearchError.invalidQuery(error.localizedDescription)
-        }
+        let query = try SearchQuery(ofSkills: text)
         let place = try cursor.map { text in
             guard let place = SearchCursor(text) else { throw SkillSearchError.invalidCursor }
             return place
@@ -86,6 +81,62 @@ struct SkillSearch: Sendable {
                 visible: visibleIDs.contains)
         } catch is SearchCursorMismatch {
             throw SkillSearchError.invalidCursor
+        }
+    }
+}
+
+/// The filter of a list: the `filter` of `list skills` and of the query
+/// `skills`.
+///
+/// A filter is a test of each skill. It does not rank, and it uses no index, no
+/// model and no embedder.
+struct SkillFilter: Sendable {
+    /// The query of the filter.
+    private let query: SearchQuery
+
+    /// Reads the text of a filter.
+    ///
+    /// - Parameter text: The text.
+    /// - Throws: ``SkillSearchError/invalidQuery(_:)`` for a text that is not a
+    ///   query.
+    init(_ text: String) throws {
+        query = try SearchQuery(ofSkills: text)
+    }
+
+    /// Gives the skills that pass the filter.
+    ///
+    /// - Parameter skills: The skills of the list.
+    /// - Returns: The skills that pass, in the order of the list.
+    func skills(of skills: [SkillMetadata]) -> [SkillMetadata] {
+        skills.filter { query.matches($0) }
+    }
+
+    /// Gives the keys of the filter that no skill has, for a list with no
+    /// skill.
+    ///
+    /// Only a page of the metadata registry has these keys, thus this function
+    /// makes one search with words only.
+    ///
+    /// - Parameter skills: The skills of the list before the filter.
+    /// - Returns: The keys.
+    /// - Throws: The error of the search.
+    func unknownKeys(in skills: [SkillMetadata]) async throws -> [String] {
+        try await MetadataSearcher(items: skills, mode: .retrieval, signals: [.bm25])
+            .search(query: query, limit: 1, snippetLength: nil).unknownKeys
+    }
+}
+
+extension SearchQuery {
+    /// Reads the text of a query or a filter of the skills.
+    ///
+    /// - Parameter text: The text.
+    /// - Throws: ``SkillSearchError/invalidQuery(_:)`` for a text that is not a
+    ///   query.
+    fileprivate init(ofSkills text: String) throws {
+        do {
+            self = try SearchQuery(parsing: text, timeZone: .current)
+        } catch {
+            throw SkillSearchError.invalidQuery(error.localizedDescription)
         }
     }
 }

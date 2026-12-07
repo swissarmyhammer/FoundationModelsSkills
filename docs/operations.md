@@ -67,7 +67,7 @@ whole session:
 | op | parameters | behavior |
 |---|---|---|
 | `search skills` | `query` (req), `limit?`, `cursor?` | Finds the skills for the kind of work that the model will do next. Search by the kind of work, not by the topic of the task. The answer is plain text: one line for each match of the model-visible catalog, in rank order, and the instruction that names the exact `use skill` call. See [The `search skills` and `list skills` answers](#the-search-skills-and-list-skills-answers). |
-| `list skills` | `filter?` | Lists each skill with its description: the model-visible catalog, in catalog order. With a `filter`, which is a query of `search skills`, it gives the matches, the best first. The answer is the same plain lines and the same instruction as `search skills`. |
+| `list skills` | `filter?` | Lists each skill with its description: the model-visible catalog, in catalog order. With a `filter`, it gives only the skills that pass it, in the same order. The answer is the same plain lines and the same instruction as `search skills`. |
 | `use skill` | `id` (req), `arguments?` | Loads the instructions of a skill for the model to follow: renders the pipeline with `arguments`. The answer is the rendered body as plain text. When the skill has files other than `SKILL.md`, the list of the files and the calls that read them follow the body. An unknown or hidden `id` returns a corrective sentence that names the closest usable ids and the `search skills` call. See [The `use skill` answer](#the-use-skill-answer). |
 | `show skill` | `id?` | Gives the fields of one skill as plain text, one line each: `id`, `name`, `description`, `path`, `layer` (the name and the root folder), `enabled` and `diagnostics`. The body follows after an empty line. The body is the text of the `SKILL.md`, not rendered, thus no shell command runs. It also shows a skill that is off, and a skill that the model surface hides. An unknown `id` returns the same corrective as `use skill`, after the code `NOT_FOUND: `; the query `skill(id:)` gives null. With no `id`, the answer is the answer of `list skills`. `get skill` is the same operation. |
 | `list resource` | `id` (req) | Lists each file of the combined view of the skill except `SKILL.md`. The list has no row limit, and `total` gives the count. |
@@ -113,10 +113,14 @@ the same skills on the two sides.
 
 ### The search
 
-`search skills`, `searchSkills(query:first:after:)` and each `filter` use one
-search: the search of FoundationModelsMetadataRegistry. That package has the
-query syntax, and this package has no syntax of its own. The description of
-each `query` and `filter` has a summary of the syntax.
+`search skills` and `searchSkills(query:first:after:)` use one search: the
+search of FoundationModelsMetadataRegistry. That package has the query syntax,
+and this package has no syntax of its own. The description of each `query` and
+`filter` has a summary of the syntax.
+
+A `filter` of a list has the same syntax, but it is a test and not a search. A
+skill is in the list only when it has each word and passes each term of the
+filter. The order of the list does not change.
 
 A skill gives this metadata to the search:
 
@@ -427,7 +431,7 @@ No skill matches this search.
 ```
 
 `list skills` gives the same lines and the same four instruction lines, in
-catalog order, with no first line. With a `filter`, the best match is first. For the call `{"op": "list skills"}`, the
+catalog order, with no first line. A `filter` does not change the order. For the call `{"op": "list skills"}`, the
 answer is:
 
 ```text

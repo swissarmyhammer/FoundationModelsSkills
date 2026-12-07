@@ -173,12 +173,7 @@ struct SkillOperationsTests {
     @Test func listSkillFilterMatchesCaseInsensitively() async throws {
         let output = try await ListSkill(filter: "COMMIT").execute(in: Self.makeFixtureContext())
 
-        // 2026-12-06: a defect of FoundationModelsMetadataRegistry. The short value
-        // `license: MIT` matches the query word "commit", which contains its
-        // letters. Remove the mark when the registry is corrected.
-        withKnownIssue("The registry matches `MIT` with the word \"commit\".", isIntermittent: true) {
-            #expect(SkillLineReader.ids(in: output) == ["commit"])
-        }
+        #expect(SkillLineReader.ids(in: output) == ["commit"])
     }
 
     @Test func useSkillWithAnUnknownIDReturnsACorrectiveCarryingTheCurrentIDs() async throws {

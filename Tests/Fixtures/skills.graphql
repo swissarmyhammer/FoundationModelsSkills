@@ -257,7 +257,7 @@ type Query {
   cursor: String!
 
   """
-  Each skill of the folder, also the skills that are off, sorted by id. With a filter, the skills that searchSkills finds, the best match first.
+  Each skill of the folder, also the skills that are off, sorted by id. With a filter, only the skills that pass it, in the same order.
   """
   skills(
     """

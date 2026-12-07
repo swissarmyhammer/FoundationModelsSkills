@@ -233,6 +233,33 @@ struct SkillQueryTests {
         return [object["description"] as? String].compactMap(\.self) + object.values.flatMap(descriptions)
     }
 
+    // MARK: - The filter of a list
+
+    /// The filter of a list is a test: the list has only the skills that have
+    /// the word, in the order of the list, also when each skill has a vector.
+    @Test func theFilterOfAListGivesOnlyTheSkillsThatHaveTheWord() async throws {
+        let root = try HotReloadTestSupport.makeTempDirectory()
+        defer { LayerFixtureSupport.removeDirectories([root]) }
+        try ReloadTestSupport.writeSkillFile(id: "alpha", in: root, body: "Do this before a commit.")
+        try ReloadTestSupport.writeSkillFile(id: "commit", in: root, body: "Make the commit.")
+        try ReloadTestSupport.writeSkillFile(id: "lint", in: root, extraFrontmatter: "license: MIT\n")
+        let registry = SkillsRegistry(roots: [root], mode: .open)
+        let searcher = MetadataSearcher(
+            items: registry.searchItems(), mode: .retrieval, embedder: FakeEmbedder(vectorLength: 2))
+        await searcher.waitForEmbeddings()
+        let context = try SkillsToolContext(
+            registry: registry, searchAgent: SkillSearchAgent(searcher: searcher), mode: registry.mode)
+        let graph = try #require(try SkillsTool.make(context: context).graphQLEndpoints.first as? SkillsGraph)
+
+        let answer = try await ListSkill(filter: "commit").execute(in: context)
+        let reply = try await GraphQLTestSupport.reply(
+            to: #"{ skills(filter: "commit") { id } }"#, of: graph, viewer: nil)
+
+        #expect(SkillLineReader.ids(in: answer) == ["alpha", "commit"])
+        let skills = try #require(reply.data?["skills"] as? [[String: Any]])
+        #expect(skills.compactMap { $0["id"] as? String } == ["alpha", "commit"])
+    }
+
     // MARK: - A change of the catalog
 
     /// A search after a reload finds the new skill, with no reload follower,
