@@ -112,6 +112,17 @@ enum LayerFixtureSupport {
     /// and that every other user may read and run.
     private static let executablePermissions = 0o755
 
+    /// Reads the text of a file below `directory`.
+    ///
+    /// - Parameters:
+    ///   - relativePath: The path of the file, relative to `directory`.
+    ///   - directory: The root of the path.
+    /// - Returns: The text of the file.
+    /// - Throws: Whatever `String(contentsOf:encoding:)` throws.
+    static func readText(at relativePath: String, in directory: URL) throws -> String {
+        try String(contentsOf: directory.appendingPathComponent(relativePath), encoding: .utf8)
+    }
+
     /// Gives the executable bit to the file at `url`.
     ///
     /// A test of the `executable` column of a resource row, or of the

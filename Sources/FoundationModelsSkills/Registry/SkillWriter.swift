@@ -252,7 +252,8 @@ public struct SkillWriter: Sendable {
             do throws(FrontmatterEditError) {
                 text = try SkillFileText.changed(current, description: description, body: body, enabled: enabled)
             } catch {
-                return .corrective(Self.lineEditMessage(error, name: name))
+                return .corrective(
+                    Self.lineEditMessage(error, name: name, changesContent: description != nil || body != nil))
             }
             let fileURL = target.folder.appendingPathComponent(Self.skillFileName)
             let changesContent = description != nil || body != nil
@@ -267,14 +268,24 @@ public struct SkillWriter: Sendable {
     /// The corrective of an edit of a key that the line edit refused. The
     /// file does not change.
     ///
+    /// An edit of the description or the body comes from `edit skill`, which
+    /// takes `content`. A change of `enabled` alone comes from `enable skill`
+    /// or `disable skill`, which take only an id, thus their advice names
+    /// `edit skill`.
+    ///
     /// - Parameters:
     ///   - error: Why the line edit refused.
     ///   - name: The name of the skill.
+    ///   - changesContent: `true` when the edit changes the description or
+    ///     the body.
     /// - Returns: The message: what is wrong, and what the person can do.
-    private static func lineEditMessage(_ error: FrontmatterEditError, name: String) -> String {
+    private static func lineEditMessage(_ error: FrontmatterEditError, name: String, changesContent: Bool) -> String {
         let reason = error.errorDescription ?? "The frontmatter cannot be edited by lines."
-        return "The `\(skillFileName)` of `\(name)` did not change. \(reason) "
-            + "Give the full text of the file with `content`, or change the file by hand."
+        let advice =
+            changesContent
+            ? "Give the full text of the file with `content`, or change the file by hand."
+            : "Change the file by hand, or give its full text with `\(EditSkill.opString)` and `content`."
+        return "The `\(skillFileName)` of `\(name)` did not change. \(reason) \(advice)"
     }
 
     // MARK: - The target of a write

@@ -11,8 +11,19 @@ comments:
     - Test: an edit of one key leaves each other byte as it was (comments, quotes, key order, unknown keys, blank lines, CRLF).
     - Order: after the two suites left on card 01M98YQB1RFXGN51SKTC2D5BG0.
   timestamp: 2026-12-07T19:50:21.363582+00:00
-position_column: todo
-position_ordinal: '8480'
+- actor: claude-code
+  id: 01m9938w9e63k0zfv50ta8ayt6
+  text: |-
+    ### done — an edit of one key leaves each other byte as it was (1025 tests pass, Extras 386138e)
+    - 0930cdd: `SkillFileText` uses `FrontmatterLineEdit` for an edit and for a new file; no `Yams.serialize` of a frontmatter stays; a failed edit gives a corrective and the file does not change; exact-text tests with CRLF, comments, quotes, a blank line, an unknown key.
+    - review of ca224d5..0930cdd: 3 findings, corrected:
+    - [x] SkillWriter.swift:277 the advice depends on the operation: `edit skill` names `content`; `enable skill`/`disable skill` name `edit skill` with `content`; a new test for each
+    - [x] SkillFrontmatterBytesTests.swift:43 `ToolArguments.generatedContent(_:)` is a shared test helper
+    - [x] SkillFrontmatterBytesTests.swift:51 `LayerFixtureSupport.readText(at:in:)` is a shared test helper
+    - note: `enable skill`/`disable skill` of a frontmatter that is a flow mapping now refuse; before, the Yams rebuild changed it (and lost its form).
+  timestamp: 2026-12-07T20:31:38.286849+00:00
+position_column: done
+position_ordinal: ffd780
 title: An edit of one frontmatter key leaves each other byte as it was
 ---
 ## Context
