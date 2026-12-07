@@ -377,6 +377,35 @@ struct SkillsGraphAPI: API {
                         .description("The cursor of the next page, for the argument after. Null on the last page.")
                 }
                 .description("One page of a list of Skill items.")
+                Type(SkillsGraphResource.self, as: "SkillResource") {
+                    Field("path", at: \.path).description("The path of the file, relative to the skill directory.")
+                    Field("kind", at: \.kind)
+                        .description("The kind of the file, from its top folder: script, reference, asset or other.")
+                    Field("bytes", at: \.bytes).description("The size of the file in bytes.")
+                    Field("executable", at: \.executable).description("True when the execute bit of the file is set.")
+                }
+                .description("One file of the combined view of a skill, from the layer that wins for its path.")
+                Type(SkillsGraphResourcePage.self, as: GraphQLPage.typeName(itemType: "SkillResource")) {
+                    Field(GraphQLPage.itemsField, at: \.items).description("The files of the page, sorted by path.")
+                    Field(GraphQLPage.nextCursorField, at: \.nextCursor)
+                        .description("The cursor of the next page, for the argument after. Null on the last page.")
+                    Field("total", at: \.total).description("The count of the files of the skill, on each page together.")
+                }
+                .description("One page of the files of a skill, SKILL.md not included.")
+                Type(SkillsGraphResourceContent.self, as: "SkillResourceContent") {
+                    Field("id", at: \.id).description("The id of the skill.")
+                    Field("path", at: \.path).description("The path of the file, relative to the skill directory.")
+                    Field("content", at: \.content)
+                        .description("The lines from start to end, as the file has them, not rendered. For a binary file, one sentence.")
+                    Field("start", at: \.start).description("The first line of content, from 1. 0 for a binary file.")
+                    Field("end", at: \.end).description("The last line of content. 0 for a binary file.")
+                    Field("totalLines", at: \.totalLines).description("The count of the lines of the file. 0 for a binary file.")
+                    Field("binary", at: \.binary).description("True when the file is not UTF-8 text.")
+                    Field("absolutePath", at: \.absolutePath)
+                        .description("The absolute path of the winning copy of a binary file. Null for a text file.")
+                    Field("byteSize", at: \.byteSize).description("The size of a binary file in bytes. Null for a text file.")
+                }
+                .description("The lines of one file of a skill, or the location and the size of a binary file.")
                 Type(SkillsGraphSearchPage.self, as: "SkillSearchPage") {
                     Field("items", at: \.items).description("The skills, the best match first.")
                     Field("nextCursor", at: \.nextCursor)
@@ -462,6 +491,24 @@ struct SkillsGraphAPI: API {
                 .description(
                     "The skills that a query finds, also the skills that are off, the best match first. "
                         + "Gives INVALID_QUERY for a wrong query, INVALID_CURSOR for a wrong after, and INVALID_PAGE_SIZE for a first below 1.")
+                Field("listResources", at: SkillsGraphResolver.listResources) {
+                    Argument("id", at: \.id).description("The id of the skill, which is its name.")
+                    Argument(GraphQLPage.firstArgument, at: \.first).defaultValue(ListPaging.defaultSize)
+                        .description(ListPaging.firstText)
+                    Argument(GraphQLPage.afterArgument, at: \.after).description(ListPaging.afterText)
+                }
+                .description(
+                    "One page of the files of a skill, SKILL.md not included, sorted by path, also for a skill that is off. "
+                        + "Gives NOT_FOUND for an unknown id, INVALID_CURSOR for a wrong after, and INVALID_PAGE_SIZE for a first below 1.")
+                Field("readResource", at: SkillsGraphResolver.readResource) {
+                    Argument("id", at: \.id).description("The id of the skill, which is its name.")
+                    Argument("path", at: \.path).description(ResourcePathRules.pathParameterDescription)
+                    Argument("start", at: \.start).description("The first line to read, from 1. Leave it out to start at line 1.")
+                    Argument("end", at: \.end).description("The last line to read. Leave it out to read to the end of the file.")
+                }
+                .description(
+                    "The lines of one file of a skill, as the file has them, not rendered. "
+                        + "Gives NOT_FOUND for an unknown id or file, and INVALID_SKILL for a path outside the skill or a file that cannot be read.")
                 Field("skill", at: SkillsGraphResolver.skill) {
                     Argument("id", at: \.id).description("The id of the skill, which is its name.")
                 }

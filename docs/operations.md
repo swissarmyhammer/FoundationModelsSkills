@@ -100,6 +100,8 @@ come from the catalog contract of `FoundationModelsExtras`.
 | `list skills`, `skills` | `all` | `listSkills`, `allSkills` |
 | `use skill` | `call`, `invoke` | — |
 | `show skill`, `skill(id:)` | `get` | `getSkill`, `showSkill` |
+| `list resource`, `listResources(id:first:after:)` | — | — |
+| `read resource`, `readResource(id:path:start:end:)` | — | — |
 | `add skill`, `addSkill` | `create`, `new` | `createSkill` |
 | `edit skill`, `updateSkill` | `update`, `change` | `editSkill` |
 | `remove skill`, `removeSkill` | `delete`, `rm`, `del` | `deleteSkill` |
@@ -118,6 +120,11 @@ query `skills`, `description`, `body` and `enabled` have no other name.
 The list of the tool has only the skills that the model can see. The query
 `skills` gives also the skills that are off or hidden. The same `filter` finds
 the same skills on the two sides.
+
+`listResources` and `readResource` give the rows and the content of
+`list resource` and `read resource`, with the same names of the fields. They
+read the files of each skill that `skill(id:)` gives, also a skill that is off.
+The endpoint does not cut a page or a file for the context of a model.
 
 ### The search
 
@@ -184,13 +191,13 @@ the same way.
 
 | code | when |
 |---|---|
-| `NOT_FOUND` | `updateSkill` or `removeSkill` of an id that no layer, or not the given layer, holds. |
+| `NOT_FOUND` | `updateSkill` or `removeSkill` of an id that no layer, or not the given layer, holds. `listResources` or `readResource` of an id that no skill has, or `readResource` of a path that no layer of the skill holds. |
 | `SKILL_EXISTS` | `addSkill` of an id that the layer already holds. |
 | `SKILL_READ_ONLY` | A write to a read-only layer, or a change of a skill that only read-only layers hold. |
-| `INVALID_SKILL` | The fields or the new file are not valid. The message tells why. |
-| `INVALID_PAGE_SIZE` | `skills` or `searchSkills` with a `first` below 1. |
+| `INVALID_SKILL` | The fields or the new file are not valid, or `readResource` has a path outside the skill or a file that cannot be read. The message tells why. |
+| `INVALID_PAGE_SIZE` | `skills`, `searchSkills` or `listResources` with a `first` below 1. |
 | `INVALID_QUERY` | The text of a `query` or a `filter` is not a query. The message names the place. |
-| `INVALID_CURSOR` | `skills` or `searchSkills` with an `after` that is not a cursor of the same list or query. |
+| `INVALID_CURSOR` | `skills`, `searchSkills` or `listResources` with an `after` that is not a cursor of the same list or query. |
 | `EXTERNAL_CLIENT_READ_ONLY` | A mutation of an external client. |
 | `RESYNC_REQUIRED` | `changes(after:)` with a cursor that cannot resume. |
 

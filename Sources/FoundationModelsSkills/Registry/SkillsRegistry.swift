@@ -1707,6 +1707,21 @@ public struct SkillsRegistry: Sendable {
         catalogBox.snapshot.catalog[id]?.contributingDirectories ?? []
     }
 
+    /// Every layer directory of `id`, lowest precedence first, also when the
+    /// skill is off.
+    ///
+    /// The `skills` endpoint reads the files of each skill that it gives,
+    /// and it gives the skills that are off too. The model surface uses
+    /// `contributingDirectories(id:)`, which has only the skills that are on.
+    ///
+    /// - Parameter id: The skill id to look up.
+    /// - Returns: The contributing directories, or an empty list when no
+    ///   skill that loads has the id.
+    internal func contributingDirectoriesIncludingOff(id: String) -> [ContributingDirectory] {
+        let generation = catalogBox.snapshot
+        return (generation.catalog[id] ?? generation.disabled[id])?.contributingDirectories ?? []
+    }
+
     /// `id`'s current catalog entry's tokenized `allowed-tools:` frontmatter -- the `run script`
     /// operation's grant source.
     ///

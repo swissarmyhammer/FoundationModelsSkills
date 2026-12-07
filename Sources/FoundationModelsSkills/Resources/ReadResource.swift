@@ -249,7 +249,7 @@ public struct ReadResource: OperationDefinition {
     /// - Returns: `.success(_:)` carrying the sliced content, or the binary
     ///   result for a file that is not UTF-8 text; `.corrective(_:)` for a
     ///   confinement violation or an unreadable file.
-    private func read(_ relativePath: String, in overlay: SkillOverlay) -> ReadResourceOutput {
+    internal func read(_ relativePath: String, in overlay: SkillOverlay) -> ReadResourceOutput {
         guard let winningCopy = overlay.resolve(relativePath) else {
             return .corrective(Self.unresolvedMessage(path: relativePath, in: overlay))
         }
