@@ -210,14 +210,17 @@ struct ShellInjectionTests {
         #expect(result == workingDirectory.path)
     }
 
+    /// The command sees the environment of the host process. The test reads
+    /// a variable that the process already has, `HOME`: a `setenv` here could
+    /// change the environment array while a parallel test spawns a process,
+    /// and `posix_spawn` then fails.
     @Test func inheritsTheHostProcessEnvironment() async throws {
-        setenv("SHELL_INJECTION_TESTS_ENV_VAR", "hello-env", 1)
-        defer { unsetenv("SHELL_INJECTION_TESTS_ENV_VAR") }
+        let home = try #require(ProcessInfo.processInfo.environment["HOME"])
 
         let workingDirectory = try makeTempDirectory()
-        let body = "!`echo $SHELL_INJECTION_TESTS_ENV_VAR`"
+        let body = "!`echo $HOME`"
         let result = try await render(body, request: request(text: body, workingDirectory: workingDirectory))
-        #expect(result == "hello-env")
+        #expect(result == home)
     }
 
     // MARK: - The sandboxed mode: each injection site unchanged, nothing runs

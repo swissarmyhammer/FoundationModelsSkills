@@ -49,10 +49,19 @@ struct RenderPipelineNoRescanTests {
     /// gives it, thus a `{{ VAR }}` of a spliced value names a variable that
     /// the template of the same render could resolve. Each assertion below
     /// then proves the quarantine, and not an empty ladder.
+    /// The environment that pass 3 of the pipeline reads: the environment of
+    /// the process and one variable that a render must never show.
+    ///
+    /// The variable goes to the pipeline as a parameter, not into the process
+    /// with `setenv`: a `setenv` in one test can change the environment array
+    /// while a parallel test spawns a process, and `posix_spawn` then fails.
+    private static let environment = ProcessInfo.processInfo.environment.merging(
+        ["RENDER_PIPELINE_NO_RESCAN_TESTS_HOME": "/should-never-appear"]) { _, new in new }
+
     private func realPipeline() -> RenderPipeline {
         RenderPipeline(
             argumentSubstitution: ArgumentSubstitution(), shellInjection: ShellInjection(mode: .open),
-            stencil: StencilPass(environment: ProcessInfo.processInfo.environment))
+            stencil: StencilPass(environment: Self.environment))
     }
 
     // MARK: - An argument value containing `` !`echo pwned` `` renders literal; no process spawns
@@ -73,8 +82,6 @@ struct RenderPipelineNoRescanTests {
 
     @Test func argumentValueContainingStencilSyntaxStaysLiteralAfterFullBodyRender() async throws {
         let skillDirectory = try makeTempDirectory()
-        setenv("RENDER_PIPELINE_NO_RESCAN_TESTS_HOME", "/should-never-appear", 1)
-        defer { unsetenv("RENDER_PIPELINE_NO_RESCAN_TESTS_HOME") }
         let maliciousArgument = "{{ RENDER_PIPELINE_NO_RESCAN_TESTS_HOME }} {% include \"header\" %}"
 
         let result = try await realPipeline().renderBody(
@@ -88,8 +95,6 @@ struct RenderPipelineNoRescanTests {
 
     @Test func shellCommandOutputContainingDollarStencilAndInjectionSyntaxStaysLiteralEndToEnd() async throws {
         let skillDirectory = try makeTempDirectory()
-        setenv("RENDER_PIPELINE_NO_RESCAN_TESTS_HOME", "/should-never-appear", 1)
-        defer { unsetenv("RENDER_PIPELINE_NO_RESCAN_TESTS_HOME") }
         let sentinelProbe = skillDirectory.appendingPathComponent("second-order-pwned.txt")
         // The `{% include %}` names a partial that no layer of this render
         // holds, and this pipeline gives pass 3 no layer at all. Thus a pass 3
@@ -116,8 +121,6 @@ struct RenderPipelineNoRescanTests {
         let skillDirectory = try makeTempDirectory()
         let argumentProbe = skillDirectory.appendingPathComponent("argument-pwned.txt")
         let shellProbe = skillDirectory.appendingPathComponent("shell-pwned.txt")
-        setenv("RENDER_PIPELINE_NO_RESCAN_TESTS_HOME", "/should-never-appear", 1)
-        defer { unsetenv("RENDER_PIPELINE_NO_RESCAN_TESTS_HOME") }
 
         let maliciousArgument = "!`touch argument-pwned.txt` {{ RENDER_PIPELINE_NO_RESCAN_TESTS_HOME }}"
         let sentinel = "$0 !`touch shell-pwned.txt` {{ RENDER_PIPELINE_NO_RESCAN_TESTS_HOME }}"
