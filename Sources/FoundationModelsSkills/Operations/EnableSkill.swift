@@ -34,7 +34,8 @@ public struct EnableSkill: OperationDefinition {
     public static let noun = skillOperationNoun
 
     /// A human- and model-facing summary of what this operation does.
-    public static let operationDescription = "Turn a skill on."
+    public static let operationDescription =
+        "Turn a skill on in its `SKILL.md`, thus each session that has the skill can load it."
 
     /// This operation's parameter: `id` (required).
     public static let parameterMetadata: [ParamMeta] = [

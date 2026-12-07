@@ -34,7 +34,9 @@ public struct DisableSkill: OperationDefinition {
     public static let noun = skillOperationNoun
 
     /// A human- and model-facing summary of what this operation does.
-    public static let operationDescription = "Turn a skill off. Its files stay. `enable skill` turns it on again."
+    public static let operationDescription =
+        "Turn a skill off in its `SKILL.md`, thus no session can load it. "
+        + "Its files stay. `enable skill` turns it on again."
 
     /// This operation's parameter: `id` (required).
     public static let parameterMetadata: [ParamMeta] = [

@@ -84,8 +84,8 @@ public struct EditSkill: OperationDefinition {
 
     /// A human- and model-facing summary of what this operation does.
     public static let operationDescription =
-        "Change the description or the body of a skill, or write the full text of one file: `SKILL.md`, or "
-        + "another file of the skill folder. "
+        "Replace the description, the body or one full file of a skill, and keep no copy of the old text. "
+        + "The file is `SKILL.md`, or another file of the skill folder. "
         + "The skill must be in the layer that you write."
 
     /// This operation's parameters, as the resolver and schema fusion need

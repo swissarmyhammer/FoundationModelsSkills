@@ -73,7 +73,8 @@ public struct UseSkill: OperationDefinition {
     ///
     /// It says what the model gets: instructions to follow, not a text to
     /// read.
-    public static let operationDescription = "Load the instructions of a skill. Follow them."
+    public static let operationDescription =
+        "Load the instructions of a skill, which can run the shell commands in its text. Follow the instructions."
 
     /// This operation's parameters, as the resolver and schema fusion need
     /// them: `id` (required) and `arguments` (optional).

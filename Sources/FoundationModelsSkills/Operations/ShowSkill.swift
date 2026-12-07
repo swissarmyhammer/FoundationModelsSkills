@@ -42,8 +42,12 @@ public struct ShowSkill: OperationDefinition {
     /// A human- and model-facing summary of what this operation does.
     public static let operationDescription =
         "Show the fields and the source text of one skill, also one that is off. "
-        + "With no id, give the list of the skills. To do the work of a skill, "
+        + "To do the work of a skill, "
         + "use `\(UseSkill.opString)`."
+
+    /// A call changes nothing that the user, another session or a later call
+    /// can see.
+    public static let isReadOnly = true
 
     /// This operation's parameter, as the resolver and schema fusion need
     /// it: `id` (optional).

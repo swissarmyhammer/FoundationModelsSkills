@@ -29,6 +29,10 @@ public struct ListDiagnostics: OperationDefinition {
     public static let operationDescription =
         "List each problem that the load of the skills found, also for a skill that does not load."
 
+    /// A call changes nothing that the user, another session or a later call
+    /// can see.
+    public static let isReadOnly = true
+
     /// This operation has no parameter.
     public static let parameterMetadata: [ParamMeta] = []
 

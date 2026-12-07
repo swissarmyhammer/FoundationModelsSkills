@@ -43,9 +43,10 @@ When no skill is visible, the description is `Skills are procedures for kinds
 of work.` and the line `No skills are installed now.`
 
 The `id` field of the schema is a plain string for every catalog, and is not
-an enum of the visible ids. The `id` field has the description
-`The id of the skill, which is the name of its folder.` The schema root has no description, thus the
-catalog is not in the prompt two times. The live registry checks the id at
+an enum of the visible ids. The description of the `id` field
+says that the id is the name of the folder, and that only `show skill` works
+with no id. The schema root has no description, thus the catalog is not in the
+prompt two times. The live registry checks the id at
 call time. An id that is not usable gets a corrective that names the closest
 usable ids and the `search skills` call. See
 [The `use skill` answer](#the-use-skill-answer).
@@ -63,6 +64,12 @@ whole session:
   a new tool, thus the skill is in its description.
 
 ## The operations
+
+`search skills`, `list skills`, `show skill`, `list resource`, `read resource`
+and `list diagnostics` have the read-only mark: a call changes nothing that the
+user, another session or a later call can see. `use skill` does not have it,
+because the body of a skill can run shell commands. The first sentence of the
+description of each operation with no mark names its worst effect.
 
 | op | parameters | behavior |
 |---|---|---|

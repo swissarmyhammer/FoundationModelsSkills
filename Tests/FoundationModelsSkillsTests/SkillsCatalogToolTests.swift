@@ -86,7 +86,10 @@ struct SkillsCatalogToolTests {
 
         #expect(idProperty["enum"] == nil, "a fixed enum would refuse a skill that a reload adds")
         #expect(idProperty["type"] as? String == Self.stringTypeName)
-        #expect(idProperty["description"] as? String == "The id of the skill, which is the name of its folder.")
+        #expect(
+            idProperty["description"] as? String
+                == "The id of the skill, which is the name of its folder. "
+                + "Only `show skill` works with no id: it then gives the list of the skills.")
     }
 
     // MARK: - A skill that a reload adds
@@ -153,7 +156,10 @@ struct SkillsCatalogToolTests {
         let tool = try await SkillsTool.make(registry: Self.makeFixtureRegistry())
         let descriptions = Dictionary(uniqueKeysWithValues: tool.operations.map { ($0.opString, $0.description) })
 
-        #expect(descriptions["use skill"] == "Load the instructions of a skill. Follow them.")
+        #expect(
+            descriptions["use skill"]
+                == "Load the instructions of a skill, which can run the shell commands in its text. "
+                + "Follow the instructions.")
         #expect(
             descriptions["search skills"]
                 == "Find the skills for the kind of work that you will do next, for example explore code, "

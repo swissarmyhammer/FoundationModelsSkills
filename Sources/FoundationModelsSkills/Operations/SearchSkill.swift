@@ -83,6 +83,10 @@ public struct SearchSkill: OperationDefinition {
         "Find the skills for the kind of work that you will do next, for example explore code, "
         + "find callers, or run tests. Search by the kind of work, not by the topic of the task."
 
+    /// A call changes nothing that the user, another session or a later call
+    /// can see.
+    public static let isReadOnly = true
+
     /// This operation's parameters, as the resolver and schema fusion need
     /// them: `query` (required), `limit` and `cursor` (optional).
     public static let parameterMetadata: [ParamMeta] = [

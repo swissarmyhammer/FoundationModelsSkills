@@ -43,7 +43,7 @@ public struct RemoveSkill: OperationDefinition {
 
     /// A human- and model-facing summary of what this operation does.
     public static let operationDescription =
-        "Delete a skill and all its files from one layer. A copy in another layer stays."
+        "Delete a skill and all its files from one layer, with no way to restore them. A copy in another layer stays."
 
     /// This operation's parameters, as the resolver and schema fusion need
     /// them: `id` (required), `layer` (optional).

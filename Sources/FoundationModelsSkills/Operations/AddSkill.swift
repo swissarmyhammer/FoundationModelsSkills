@@ -89,7 +89,8 @@ public struct AddSkill: OperationDefinition {
 
     /// A human- and model-facing summary of what this operation does.
     public static let operationDescription =
-        "Make a new skill. Give the id, the description and the body, or the full text of its `SKILL.md`."
+        "Make a new skill, which takes the place of a skill with the same id in a lower layer. "
+        + "Give the id, the description and the body, or the full text of its `SKILL.md`."
 
     /// This operation's parameters, as the resolver and schema fusion need
     /// them: `id` (required), `description`, `body`, `content`,

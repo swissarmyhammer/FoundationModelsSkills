@@ -14,8 +14,11 @@ internal let skillOperationNoun = "skill"
 /// gives the same text, which is true for all of them.
 internal enum SharedParameterText {
     /// The text of `id`, in each operation that names one skill. For `add
-    /// skill` it is the id of the new skill.
-    internal static let id = "The id of the skill, which is the name of its folder."
+    /// skill` it is the id of the new skill. Only `show skill` has an optional
+    /// `id`, and the text says so for each operation.
+    internal static let id =
+        "The id of the skill, which is the name of its folder. "
+        + "Only `show skill` works with no id: it then gives the list of the skills."
 
     /// The text of `arguments`, in `use skill` and `run script`.
     internal static let arguments = "Positional arguments, for the text of the skill or for the script."

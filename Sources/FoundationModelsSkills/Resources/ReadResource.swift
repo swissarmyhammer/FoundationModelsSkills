@@ -90,6 +90,10 @@ public struct ReadResource: OperationDefinition {
         + "as the `\(UseSkill.opString)` answer lists it. "
         + "A binary file gives its absolute path and its size, not its content."
 
+    /// A call changes nothing that the user, another session or a later call
+    /// can see.
+    public static let isReadOnly = true
+
     /// This operation's parameters, as the resolver and schema fusion need
     /// them: `id`/`path` (required), `start`/`end` (optional).
     public static let parameterMetadata: [ParamMeta] = [

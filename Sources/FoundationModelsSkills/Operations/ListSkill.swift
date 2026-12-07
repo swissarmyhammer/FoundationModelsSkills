@@ -48,6 +48,10 @@ public struct ListSkill: OperationDefinition {
     /// `filter` parameter describes the filter.
     public static let operationDescription = "List each skill with its description."
 
+    /// A call changes nothing that the user, another session or a later call
+    /// can see.
+    public static let isReadOnly = true
+
     /// This operation's parameters, as the resolver and schema fusion need
     /// them: an optional `filter`.
     public static let parameterMetadata: [ParamMeta] = [

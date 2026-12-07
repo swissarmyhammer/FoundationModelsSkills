@@ -47,6 +47,10 @@ public struct ListResource: OperationDefinition {
     public static let operationDescription =
         "List a skill's bundled resource files (scripts, references, assets), excluding SKILL.md."
 
+    /// A call changes nothing that the user, another session or a later call
+    /// can see.
+    public static let isReadOnly = true
+
     /// This operation's parameters, as the resolver and schema fusion need
     /// them: `id` (required).
     public static let parameterMetadata: [ParamMeta] = [

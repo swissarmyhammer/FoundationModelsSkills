@@ -71,7 +71,8 @@ public struct RunScript: OperationDefinition {
 
     /// A human- and model-facing summary of what this operation does.
     public static let operationDescription =
-        "Execute a skill's script file directly, under the triple gate, capturing merged stdout+stderr."
+        "Run a script of a skill with the rights of the user, thus it can change or delete files and start programs. "
+        + "The skill must permit the script in its `allowed-tools`. The answer has the output and the errors together."
 
     /// This operation's parameters, as the resolver and schema fusion need
     /// them: `id`/`path` (required), `arguments`/`timeout` (optional).
