@@ -5,9 +5,9 @@ import Testing
 
 @testable import FoundationModelsSkills
 
-/// Tests for `SkillsRegistry`'s reloadable half: `watch: true` wires a
-/// `DotfolderWatcher` of `FoundationModelsExtras` over every layer root and
-/// rebuilds the catalog on its coalesced signal, the rebuild swaps the
+/// Tests for `SkillsRegistry`'s reloadable half: `watch: true` watches every
+/// layer root with `SkillsRegistry.defaultFolderWatcher` and rebuilds the
+/// catalog once for each batch of events, the rebuild swaps the
 /// catalog atomically so a concurrent reader never
 /// observes a half-built catalog, `onReload` publishes the refreshed
 /// `[SkillMetadata]` exactly once per rebuild, `watch: false` performs no

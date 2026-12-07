@@ -109,6 +109,77 @@ struct SkillsRegistryWatchTests {
         #expect(edited.first?.description.contains("edited") == true)
     }
 
+    // MARK: - A layer root that does not exist yet
+
+    /// A registry over a layer root that does not exist yet, two levels
+    /// below a temporary folder, with fake events.
+    private struct MissingRootFixture {
+        let parent: URL
+        let root: URL
+        let events = GivenFolderEvents()
+        let registry: SkillsRegistry
+
+        init() throws {
+            parent = try WatcherTestSupport.makeTempDirectory()
+            root = parent.appendingPathComponent("project/.skills", isDirectory: true)
+            let watcher = FolderWatcher(
+                events: events, groupingLatency: SkillsRegistry.defaultGroupingLatency, clock: GivenClock())
+            registry = SkillsRegistry(
+                layers: [DotfolderStack.Layer(source: .project, root: root)], mode: .open, policy: RenderPolicy(),
+                folderWatcher: watcher, telemetry: SkillsTracing.Telemetry())
+        }
+
+        /// Makes the root with one skill in one step, and gives the event of
+        /// its creation.
+        func makeRoot(withSkill id: String) throws {
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            try ReloadTestSupport.writeSkillFile(id: id, in: root)
+            events.give(creationOf: root)
+        }
+
+        func remove() {
+            try? FileManager.default.removeItem(at: parent)
+        }
+    }
+
+    /// A layer root that does not exist when the registry starts, and that
+    /// is made later with a skill in one step, gives that skill.
+    @Test func aMissingRootThatIsMadeLaterGivesItsSkills() async throws {
+        let fixture = try MissingRootFixture()
+        defer { fixture.remove() }
+        var published = fixture.registry.onReload.makeAsyncIterator()
+        #expect(fixture.registry.metadata().isEmpty)
+
+        _ = await fixture.events.nextMarker()
+        try fixture.makeRoot(withSkill: "late")
+        let appeared = try #require(await published.next())
+
+        #expect(appeared.map(\.id) == ["late"])
+    }
+
+    /// A layer root that is removed gives an empty catalog, and the same
+    /// root made again gives its new skill.
+    @Test func aRootThatIsRemovedAndMadeAgainIsWatchedAgain() async throws {
+        let fixture = try MissingRootFixture()
+        defer { fixture.remove() }
+        var published = fixture.registry.onReload.makeAsyncIterator()
+
+        _ = await fixture.events.nextMarker()
+        try fixture.makeRoot(withSkill: "first")
+        let made = try #require(await published.next())
+        _ = await fixture.events.nextMarker()
+        try FileManager.default.removeItem(at: fixture.root)
+        fixture.events.give(removalOf: fixture.root)
+        let removed = try #require(await published.next())
+        _ = await fixture.events.nextMarker()
+        try fixture.makeRoot(withSkill: "second")
+        let madeAgain = try #require(await published.next())
+
+        #expect(made.map(\.id) == ["first"])
+        #expect(removed.isEmpty)
+        #expect(madeAgain.map(\.id) == ["second"])
+    }
+
     /// A registry with no watcher starts no watch, and has no watch state.
     @Test func aRegistryWithNoWatcherHasNoWatchState() throws {
         let root = try WatcherTestSupport.makeTempDirectory()
