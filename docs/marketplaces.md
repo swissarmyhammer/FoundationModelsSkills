@@ -375,7 +375,7 @@ refused source gets a diagnostic, and it has no layer.
 the URL of the source, and the commit. The `/` command listing shows the text
 of that provenance, `<id>@<short commit>`, for example
 `swissarmyhammer-skills@1a2b3c4`, and `SkillMetadata.source` holds the same text
-for a host. The model-facing `search skill` and `list skills` lines give the id
+for a host. The model-facing `search skills` and `list skills` lines give the id
 and the description only. The text never holds the URL. A
 shadow diagnostic names both sides, thus a user can see that a local skill
 shadows a marketplace skill.

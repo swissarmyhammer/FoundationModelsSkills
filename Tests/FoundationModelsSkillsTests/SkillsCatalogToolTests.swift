@@ -155,7 +155,7 @@ struct SkillsCatalogToolTests {
 
         #expect(descriptions["use skill"] == "Load the instructions of a skill. Follow them.")
         #expect(
-            descriptions["search skill"]
+            descriptions["search skills"]
                 == "Find the skills for the kind of work that you will do next, for example explore code, "
                 + "find callers, or run tests. Search by the kind of work, not by the topic of the task.")
         #expect(descriptions["list skills"] == "List each skill with its description.")

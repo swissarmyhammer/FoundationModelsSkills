@@ -1,5 +1,4 @@
 import FoundationModelsMetadataRegistry
-import Logging
 import Testing
 
 @testable import FoundationModelsSkills
@@ -163,138 +162,30 @@ struct SkillSearchAgentTests {
         #expect(afterBeta.isEmpty)
     }
 
-    // MARK: - Retrieval fallback
+    // MARK: - A model that fails
 
-    /// Shows that a searcher failure goes to the caller when the agent has
-    /// no retrieval fallback.
-    ///
-    /// A searcher in `.selection` mode with no selection tier throws
-    /// `SelectionTierUnavailable` on each search, with no session and no
-    /// model. Thus it is the failing searcher of these cases.
-    @Test func anAgentWithNoRetrievalFallbackGivesTheSearcherFailureToTheCaller() async throws {
-        let alpha = Self.alphaSkill
-        let agent = SkillSearchAgent(searcher: MetadataSearcher(items: [alpha], mode: .selection))
+    /// Shows that the failure of a tier that the mode names goes to the
+    /// caller.
+    @Test func aNamedTierThatIsNotThereGivesItsErrorToTheCaller() async throws {
+        let agent = SkillSearchAgent(searcher: MetadataSearcher(items: [Self.alphaSkill], mode: .selection))
 
         await #expect(throws: SelectionTierUnavailable.self) {
             try await agent.search(query: "alpha", limit: 10)
         }
     }
 
-    /// Shows that the retrieval fallback ranks the query when the searcher
-    /// fails, and that `update(items:)` reaches the fallback too.
-    ///
-    /// Both searchers start over `alpha`. The update adds `gamma`, and only
-    /// the fallback can rank a search, thus a `gamma` match proves that the
-    /// update reached the fallback.
-    @Test func theRetrievalFallbackRanksTheQueryWhenTheSearcherFailsAndFollowsUpdates() async throws {
-        let alpha = Self.alphaSkill
-        let gamma = Self.gammaSkill
-        let agent = SkillSearchAgent(
-            searcher: MetadataSearcher(items: [alpha], mode: .selection),
-            retrievalFallback: MetadataSearcher(items: [alpha], mode: .retrieval))
-
-        let before = try await agent.search(query: "alpha", limit: 10)
-        await agent.update(items: [alpha, gamma])
-        let after = try await agent.search(query: "gamma", limit: 10)
-
-        #expect(before.map(\.id) == ["alpha"])
-        #expect(after.map(\.id) == ["gamma"])
-    }
-
-    // MARK: - Which tier gave the answer
-
-    /// Shows that an answer of a searcher in `.retrieval` mode does not
-    /// claim the selection tier.
-    @Test func aRetrievalRankIsNotASelection() async throws {
-        let agent = SkillSearchAgent(searcher: MetadataSearcher(items: [Self.alphaSkill], mode: .retrieval))
-
-        let answer = try await agent.answer(query: "alpha", limit: 10)
-
-        #expect(answer.matches.map(\.id) == ["alpha"])
-        #expect(!answer.isSelection)
-    }
-
-    /// Shows that an answer of the retrieval fallback does not claim the
-    /// selection tier, although the wrapped searcher is in `.selection`
-    /// mode.
-    @Test func aRetrievalFallbackAnswerIsNotASelection() async throws {
-        let agent = SkillSearchAgent(
-            searcher: MetadataSearcher(items: [Self.alphaSkill], mode: .selection),
-            retrievalFallback: MetadataSearcher(items: [Self.alphaSkill], mode: .retrieval))
-
-        let answer = try await agent.answer(query: "alpha", limit: 10)
-
-        #expect(answer.matches.map(\.id) == ["alpha"])
-        #expect(!answer.isSelection)
-    }
-
-    /// Shows that a selection model that throws gives the rank of the
-    /// retrieval fallback, not a failed search.
-    ///
-    /// The model fails on the first prompt, thus the selection tier gives no
-    /// answer. The agent must then give the answer of the fallback, and that
-    /// answer must not claim the selection tier.
-    @Test func aSelectionModelThatThrowsGivesTheRetrievalRank() async throws {
+    /// Shows that a model that throws gives the order of the retrieval tier
+    /// in `.auto` mode, and that the page says so.
+    @Test func aModelThatThrowsGivesTheRetrievalTier() async throws {
         let model = ScriptedLanguageModel.failing
         let agent = SkillSearchAgent(
-            searcher: MetadataSearcher(
-                items: [Self.alphaSkill], mode: .selection,
-                selection: SelectionConfig(model: model)),
-            retrievalFallback: MetadataSearcher(items: [Self.alphaSkill], mode: .retrieval))
+            searcher: MetadataSearcher(items: [Self.alphaSkill], mode: .auto, selection: SelectionConfig(model: model)))
 
-        let answer = try await agent.answer(query: "alpha", limit: 10)
+        let page = try await agent.page(
+            of: SearchQuery(parsing: "alpha", timeZone: .gmt), limit: 10, visible: { _ in true })
 
         #expect(model.calls.count == 1)
-        #expect(answer.matches.map(\.id) == ["alpha"])
-        #expect(!answer.isSelection)
-    }
-
-    // MARK: - The log record of a fallback
-
-    /// Shows that a fallback writes one log record with the error type, and
-    /// that no record of the search holds content.
-    ///
-    /// The error description and the query both hold `contentMarker`. The
-    /// description of a selection error can hold the query or the model
-    /// response, thus the record must hold neither: a fixed message, and the
-    /// error type in the metadata. The same logger also gets the "enter"
-    /// record of the search span, thus the case finds the fallback record by
-    /// its error type, and holds each record of the logger to the no-content
-    /// rule.
-    @Test func aFallbackLogsOneRecordWithTheErrorTypeAndNoContent() async throws {
-        let recorder = Recorder<LogRecord>()
-        let agent = SkillSearchAgent(
-            searcher: MetadataSearcher(
-                items: [Self.alphaSkill], mode: .selection,
-                selection: SelectionConfig(model: ScriptedLanguageModel(answers: [.error(ContentError())]))),
-            retrievalFallback: MetadataSearcher(items: [Self.alphaSkill], mode: .retrieval),
-            visibilityPredicate: { $0.isModelVisible },
-            telemetry: SkillsTracing.Telemetry(
-                logger: RecordingLogHandler.makeLogger(label: SkillsTracing.LoggerLabel.search, recorder: recorder)))
-
-        let answer = try await agent.answer(query: "alpha \(Self.contentMarker)", limit: 10)
-
-        let records = recorder.recorded
-        let fallbackRecords = records.filter { $0.metadata[SkillsTracing.MetadataKey.errorType] != nil }
-        #expect(answer.matches.map(\.id) == ["alpha"])
-        #expect(fallbackRecords.count == 1)
-        #expect(
-            fallbackRecords.first?.metadata[SkillsTracing.MetadataKey.errorType]
-                == .string(String(reflecting: ContentError.self)))
-        #expect(records.allSatisfy { !$0.holds(Self.contentMarker) })
-    }
-
-    /// The text that the error description and the query of the fallback case
-    /// hold, and that no log record may hold.
-    private static let contentMarker = "QUERY-AND-RESPONSE-CONTENT-7f3c"
-
-    /// The error of the selection model of the fallback case. Its
-    /// description holds `contentMarker`, as the description of a selection
-    /// error can hold the query or the model response.
-    private struct ContentError: Error, CustomStringConvertible {
-        /// The description of the error: the content marker.
-        var description: String {
-            "the model answered: \(SkillSearchAgentTests.contentMarker)"
-        }
+        #expect(page.hits.map(\.id) == ["alpha"])
+        #expect(page.tier == .retrieval)
     }
 }

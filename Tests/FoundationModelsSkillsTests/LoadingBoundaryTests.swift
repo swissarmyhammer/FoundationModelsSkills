@@ -28,6 +28,10 @@ import Testing
 /// layer holds that file, thus it is exempt from the `FileManager` rule and
 /// from the `Data(contentsOf` rule.
 ///
+/// The dates of a file are not its content. `SkillFileDates` reads the two
+/// dates of a `SKILL.md` for a search by date, and Extras gives no date, thus
+/// that file is exempt from the `FileManager` rule.
+///
 /// This suite is the one guard of that whole boundary. It gives
 /// `SwiftSourceScan` a test of a line, and that reader walks every Swift file
 /// under `Sources/FoundationModelsSkills/`. The walk reads the full text of
@@ -72,6 +76,9 @@ struct LoadingBoundaryTests {
     /// The run of a process, which reads and deletes the temporary file with
     /// the output. That file is in no layer, thus no stack can read it.
     private static let capturedProcessFile = "\(sourcesPath)/Resources/CapturedProcess.swift"
+
+    /// The reader of the dates of a `SKILL.md`. Extras gives no date of a file.
+    private static let skillFileDatesFile = "\(sourcesPath)/Registry/SkillFileDates.swift"
 
     /// The re-export file, whose comment tells a host which names of Extras
     /// one `import FoundationModelsSkills` gives it.
@@ -137,7 +144,7 @@ struct LoadingBoundaryTests {
         Rule(
             name: "FileManager",
             reason: "the stack of Extras opens each directory and each file of a skill",
-            exemptFiles: [skillWriterFile, capturedProcessFile]),
+            exemptFiles: [skillWriterFile, capturedProcessFile, skillFileDatesFile]),
         fileHandleRule,
         Rule(
             name: "String(contentsOf",

@@ -128,7 +128,7 @@ internal enum ResourceIDLookup {
     /// - Returns: `whenGranted`'s result, or the corrective message for an
     ///   id that did not resolve. `UnusableSkillIDText` writes that message,
     ///   thus `use skill` gives the same text: the closest usable ids and the
-    ///   `search skill` call.
+    ///   `search skills` call.
     /// - Throws: Whatever `whenGranted` throws.
     internal static func withResolvedOverlay<Success: Encodable & Sendable & Equatable>(
         id: String, context: SkillsToolContext, whenGranted: (SkillOverlay) async throws -> CorrectiveOutcome<Success>

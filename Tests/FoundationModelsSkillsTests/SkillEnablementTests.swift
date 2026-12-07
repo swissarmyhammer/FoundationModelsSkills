@@ -65,7 +65,7 @@ struct SkillEnablementTests {
         let tool = try SkillsTool.make(context: ResourceTestSupport.makeContext(registry: fixture.registry))
 
         let answer = try await tool.call(
-            arguments: GeneratedContent(properties: ["op": "search skill", "query": Self.offSkillID]))
+            arguments: GeneratedContent(properties: ["op": "search skills", "query": Self.offSkillID]))
 
         #expect(!SkillLineReader.ids(in: answer).contains(Self.offSkillID))
     }

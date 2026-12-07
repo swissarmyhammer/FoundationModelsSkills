@@ -1,3 +1,4 @@
+import FoundationModelsMetadataRegistry
 import Logging
 import Metrics
 import Tracing
@@ -63,8 +64,7 @@ enum SkillsTracing {
 
     /// The operation name of each span that the package opens.
     enum SpanName {
-        /// One ``SkillSearchAgent/answer(query:limit:)`` call: the selection
-        /// tier, and the retrieval fallback when the selection tier fails.
+        /// One search of ``SkillSearchAgent``.
         static let search = prefix + "search"
 
         /// One build of the catalog: the build at the start of a
@@ -94,13 +94,9 @@ enum SkillsTracing {
         /// The number of matches that a search gave.
         static let searchResultCount = "search.result_count"
 
-        /// The tier that chose the matches of a search. See
-        /// ``SkillsTracing/SearchTier``.
+        /// The tier that gave the order of a search: the raw value of
+        /// `SearchTier` of the metadata registry.
         static let searchTier = "search.tier"
-
-        /// `true` when the selection tier failed and the retrieval fallback
-        /// ranked the query.
-        static let searchFallback = "search.fallback"
 
         /// The number of diagnostics that a catalog load found.
         static let diagnosticCount = "diagnostic.count"
@@ -108,16 +104,6 @@ enum SkillsTracing {
         /// The type name of an error, from `String(reflecting:)` on the type
         /// of the error. Never the description of the error.
         static let errorType = "error.type"
-    }
-
-    /// The value that ``AttributeKey/searchTier`` and the dimension of
-    /// ``MetricName/searchDuration`` hold: the tier that chose the matches.
-    enum SearchTier: String {
-        /// The selection tier: a language model chose the matches.
-        case selection
-
-        /// The retrieval tier: the keyword and vector rank chose the matches.
-        case retrieval
     }
 
     /// The name of each metric that the package records.

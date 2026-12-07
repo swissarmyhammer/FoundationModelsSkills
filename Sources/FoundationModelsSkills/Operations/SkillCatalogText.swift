@@ -1,9 +1,10 @@
+import FoundationModelsMetadataRegistry
 import Operations
 
 /// Builds the plain text that tells the model which skills exist and how to
 /// load one.
 ///
-/// `search skill`, `list skills`, and the description of the fused `skills`
+/// `search skills`, `list skills`, and the description of the fused `skills`
 /// tool give the model the same line for each skill, `- <id>: <description>`,
 /// and name the same load call, `{"op": "use skill", "id": "<id>"}`. This type
 /// is the one place that writes them, thus the three texts cannot drift.
@@ -19,7 +20,7 @@ internal enum SkillCatalogText {
     /// The id placeholder in the general form of the load call.
     private static let idPlaceholder = "<id>"
 
-    /// The answer of `search skill` and `list skills` when the calling
+    /// The answer of `search skills` and `list skills` when the calling
     /// context's visibility predicate accepts no skill.
     internal static let emptyCatalogMessage = "No skills are available."
 
@@ -64,6 +65,18 @@ internal enum SkillCatalogText {
             return body
         }
         return heading + partBreak + body
+    }
+
+    /// Gives the answer of a search that matches no skill.
+    ///
+    /// - Parameters:
+    ///   - message: The line of the operation.
+    ///   - unknownKeys: The metadata keys of the query that no skill has.
+    /// - Returns: The line, and one more line when a key is unknown.
+    internal static func noMatch(_ message: String, unknownKeys: [String]) -> String {
+        guard !unknownKeys.isEmpty else { return message }
+        let keys = unknownKeys.map { "`\($0)`" }.joined(separator: ", ")
+        return message + lineBreak + "No skill has these keys of the query: \(keys)."
     }
 
     /// Gives the four lines that tell the model how to load a skill and what
@@ -131,7 +144,7 @@ internal enum SkillCatalogText {
     /// The name of the `path` field of a call.
     private static let pathFieldName = "path"
 
-    /// The name of the `query` field of a `search skill` call.
+    /// The name of the `query` field of a `search skills` call.
     private static let queryFieldName = "query"
 
     /// Gives the arguments of one `skills` call that names a skill, as the
@@ -152,12 +165,12 @@ internal enum SkillCatalogText {
         return call(op: op, fields: [(name: idFieldName, value: id)] + pathFields)
     }
 
-    /// Gives the arguments of the `search skill` call, as the model writes
+    /// Gives the arguments of the `search skills` call, as the model writes
     /// them.
     ///
     /// - Parameter query: The query of the search, or a placeholder for it.
     /// - Returns: The call, for example
-    ///   `{"op": "search skill", "query": "<the kind of work>"}`.
+    ///   `{"op": "search skills", "query": "<the kind of work>"}`.
     internal static func searchCall(query: String) -> String {
         call(op: SearchSkill.opString, fields: [(name: queryFieldName, value: query)])
     }
@@ -195,5 +208,20 @@ internal enum SkillCatalogText {
     /// - Returns: The description on one line.
     internal static func oneLine(_ text: String) -> String {
         text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+}
+
+extension [SkillMetadata] {
+    /// Gives the skills that a search found, in the order of the search.
+    ///
+    /// The rows come from this list and not from the index, because the
+    /// registry of one agent run renders a description with its own template
+    /// values.
+    ///
+    /// - Parameter hits: The matches.
+    /// - Returns: The skill of each match.
+    internal func matching(_ hits: [SearchHit<SkillMetadata>]) -> [SkillMetadata] {
+        let skills = Dictionary(map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return hits.compactMap { skills[$0.id] }
     }
 }

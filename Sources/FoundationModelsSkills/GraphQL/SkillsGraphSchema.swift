@@ -1,4 +1,5 @@
 import FoundationModelsExtras
+import FoundationModelsMetadataRegistry
 import Graphiti
 import GraphQL
 
@@ -126,13 +127,45 @@ struct SkillsGraphSkill: Sendable {
     }
 }
 
+/// The `SkillSearchItem` object: one skill that a search found.
+struct SkillsGraphSearchItem: Sendable {
+    /// The skill.
+    let item: SkillsGraphSkill
+
+    /// The parts of the searched text with the words of the query.
+    let snippets: [String]
+}
+
+/// The `SkillSearchPage` object: one page of a search.
+struct SkillsGraphSearchPage: Sendable {
+    /// The skills, the best match first.
+    let items: [SkillsGraphSearchItem]
+
+    /// The cursor of the next page, or `nil` on the last page.
+    let nextCursor: String?
+
+    /// The metadata keys of the query that no skill has.
+    let unknownKeys: [String]
+}
+
 // MARK: - Arguments
 
 /// The arguments of `Query.skills`.
 struct SkillsGraphSkillsArguments: Codable, Sendable {
-    /// The text that the id or the description must hold, or `nil` for each
-    /// skill.
+    /// The query of a search, or `nil` for each skill.
     let filter: String?
+}
+
+/// The arguments of `Query.searchSkills`.
+struct SkillsGraphSearchArguments: Codable, Sendable {
+    /// The text of the query.
+    let query: String
+
+    /// The most items of the page.
+    let first: Int
+
+    /// The `nextCursor` of the page before, or `nil` for the first page.
+    let after: String?
 }
 
 /// The arguments of `Query.skill`.
@@ -177,6 +210,9 @@ struct SkillsGraphResolver: Sendable {
     /// The registry whose skills the endpoint gives.
     let registry: SkillsRegistry
 
+    /// The search of the endpoint, over ``registry``.
+    let search: SkillSearch
+
     /// The change log that `SkillChangeFeed` fills from the reloads of
     /// ``registry``.
     let changeLog: ChangeLog<ChangedIDs>
@@ -203,13 +239,42 @@ struct SkillsGraphResolver: Sendable {
     /// Resolves `Query.skills`.
     ///
     /// - Parameter arguments: The filter.
-    /// - Returns: Each skill of the registry that matches, the skills that are
-    ///   off included, sorted by id.
-    func skills(context _: SkillsGraphContext, arguments: SkillsGraphSkillsArguments) -> [SkillsGraphSkill] {
-        let filter = SkillFilter(arguments.filter)
-        return registry.skillContents().values
-            .filter { filter.matches(id: $0.record.id, description: $0.record.description) }
-            .sorted { $0.record.id < $1.record.id }.map(SkillsGraphSkill.init)
+    /// - Returns: With no filter, each skill of the registry, the skills that
+    ///   are off included, sorted by id. With a filter, each skill that the
+    ///   search finds, the best match first.
+    /// - Throws: ``SkillSearchError``, or the error of the search.
+    func skills(
+        context: SkillsGraphContext, arguments: SkillsGraphSkillsArguments
+    ) async throws -> [SkillsGraphSkill] {
+        guard let filter = arguments.filter, !filter.isBlank else {
+            return registry.skillContents().values
+                .sorted { $0.record.id < $1.record.id }.map(SkillsGraphSkill.init)
+        }
+        return try await searchSkills(
+            context: context, arguments: SkillsGraphSearchArguments(query: filter, first: .max, after: nil)
+        ).items.map(\.item)
+    }
+
+    /// Resolves `Query.searchSkills`.
+    ///
+    /// - Parameter arguments: The query and the page.
+    /// - Returns: The page, the skills that are off included.
+    /// - Throws: ``SkillSearchError``, or the error of the search.
+    func searchSkills(
+        context _: SkillsGraphContext, arguments: SkillsGraphSearchArguments
+    ) async throws -> SkillsGraphSearchPage {
+        let contents = registry.skillContents()
+        let page = try await search.page(
+            arguments.query, limit: arguments.first, cursor: arguments.after, hasSnippets: true,
+            visibleIDs: Set(contents.keys))
+        return SkillsGraphSearchPage(
+            items: page.hits.compactMap { hit in
+                contents[hit.id].map { content in
+                    SkillsGraphSearchItem(
+                        item: SkillsGraphSkill(content), snippets: hit.snippet.map { [$0.text] } ?? [])
+                }
+            },
+            nextCursor: page.next?.description, unknownKeys: page.unknownKeys)
     }
 
     /// Resolves `Query.skill`.
@@ -289,6 +354,20 @@ struct SkillsGraphAPI: API {
                     Field("diagnostics", at: \.diagnostics).description("The findings of the load of the skill.")
                 }
                 .description("One skill on disk, also one that is off.")
+                Type(SkillsGraphSearchItem.self, as: "SkillSearchItem") {
+                    Field("item", at: \.item).description("The skill.")
+                    Field("snippets", at: \.snippets)
+                        .description("The parts of the searched text with the words of the query.")
+                }
+                .description("One skill that a search found.")
+                Type(SkillsGraphSearchPage.self, as: "SkillSearchPage") {
+                    Field("items", at: \.items).description("The skills, the best match first.")
+                    Field("nextCursor", at: \.nextCursor)
+                        .description("The cursor of the next page, or null on the last page.")
+                    Field("unknownKeys", at: \.unknownKeys)
+                        .description("The metadata keys of the query that no skill has. They say why a page is empty.")
+                }
+                .description("One page of a search.")
                 Type(RemoveSkillPayload.self) {
                     Field("id", at: \.id).description("The id of the deleted skill.")
                     Field("layer", at: \.layer).description("The layer that the mutation deleted the skill from.")
@@ -348,10 +427,20 @@ struct SkillsGraphAPI: API {
                 Field("cursor", at: SkillsGraphResolver.cursor)
                     .description("The cursor of the newest change of the skills, for changes(after:).")
                 Field("skills", at: SkillsGraphResolver.skills) {
-                    Argument("filter", at: \.filter)
-                        .description("Case-insensitive text to find in the id or the description. Omit it for each skill.")
+                    Argument("filter", at: \.filter).description(SearchQuery.syntaxSummary)
                 }
-                    .description("Each skill of the folder, also the skills that are off, sorted by id.")
+                .description(
+                    "Each skill of the folder, also the skills that are off, sorted by id. "
+                        + "With a filter, the skills that searchSkills finds, the best match first.")
+                Field("searchSkills", at: SkillsGraphResolver.searchSkills) {
+                    Argument("query", at: \.query).description(SearchQuery.syntaxSummary)
+                    Argument("first", at: \.first).description("The most items of the page.")
+                    Argument("after", at: \.after)
+                        .description("The nextCursor of the page before. Omit it for the first page.")
+                }
+                .description(
+                    "The skills that a query finds, also the skills that are off, the best match first. "
+                        + "Gives INVALID_QUERY, INVALID_CURSOR or INVALID_SKILL for a wrong query, after or first.")
                 Field("skill", at: SkillsGraphResolver.skill) {
                     Argument("id", at: \.id).description("The id of the skill, which is its name.")
                 }

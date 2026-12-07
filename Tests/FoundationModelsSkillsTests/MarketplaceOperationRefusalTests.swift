@@ -78,7 +78,7 @@ struct MarketplaceOperationRefusalTests {
         defer { fixture.remove() }
 
         let answer = try await fixture.tool.call(
-            arguments: GeneratedContent(properties: ["op": "search skill", "query": Self.marketplaceWord]))
+            arguments: GeneratedContent(properties: ["op": "search skills", "query": Self.marketplaceWord]))
 
         #expect(!answer.contains("has no operation"))
     }

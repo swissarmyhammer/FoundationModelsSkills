@@ -1,15 +1,15 @@
 import Foundation
 import FoundationModels
+import FoundationModelsMetadataRegistry
 import Operations
 
 /// Lists the calling context's visible skill catalog, optionally filtered.
 ///
 /// The answer is plain text: one `- <id>: <description>` line for each skill
-/// in catalog order, and then the same load instruction as `search skill`
-/// (`SkillCatalogText`). Never fails correctively: a `filter` matching
-/// nothing gives the one line "No skill matches this filter.", not an error.
-/// Reads the live registry's rendered metadata directly -- no session, no
-/// ranking, no tokens. Which entries count as visible is
+/// in catalog order, and then the same load instruction as `search skills`
+/// (`SkillCatalogText`). With a `filter`, the skills are those that the search
+/// of `search skills` finds, the best match first, and a filter that matches
+/// nothing gives the line "No skill matches this filter.". Which entries count as visible is
 /// `context.visibilityPredicate`'s call, not this operation's -- model
 /// dispatch and `SkillsCLI` supply different predicates over the same
 /// registry.
@@ -22,15 +22,14 @@ public struct ListSkill: OperationDefinition {
     /// `SkillsCatalogTool` gives the model that string as plain text.
     public typealias Output = String
 
-    /// A case-insensitive substring to match against a skill's id or
-    /// description; `nil` or blank lists the whole catalog.
+    /// The query of a search; `nil` or a blank text gives the whole catalog.
     public var filter: String?
 
     /// Creates a `ListSkill` operation by directly assigning its parameters,
     /// bypassing `GeneratedContent` decoding.
     ///
-    /// - Parameter filter: A case-insensitive substring to match against a
-    ///   skill's id or description; `nil` or blank lists the whole catalog.
+    /// - Parameter filter: The query of a search, or `nil` for the whole
+    ///   catalog.
     public init(filter: String? = nil) {
         self.filter = filter
     }
@@ -53,7 +52,7 @@ public struct ListSkill: OperationDefinition {
     public static let parameterMetadata: [ParamMeta] = [
         ParamMeta(
             name: filterKey, type: .string, required: false,
-            description: "Case-insensitive substring to match against a skill's id or description.")
+            description: SearchQuery.syntaxSummary)
     ]
 
     /// The `GeneratedContent` property name for `filter`.
@@ -80,23 +79,28 @@ public struct ListSkill: OperationDefinition {
         return GeneratedContent(properties: [Self.filterKey: filter])
     }
 
-    /// Lists `context`'s visible catalog, filtered by `filter` when present.
+    /// Lists `context`'s visible catalog, or the skills that `filter` finds.
     ///
-    /// - Parameter context: The shared context supplying the registry and
-    ///   which entries `context.visibilityPredicate` accepts.
-    /// - Returns: The plain text of the matching skills in catalog order,
-    ///   with the load instruction. With no match, one line: "No skill
-    ///   matches this filter." for a filter, or "No skills are available."
-    ///   with no filter.
-    /// - Throws: Nothing; the signature carries `throws` to satisfy the
-    ///   `OperationDefinition` protocol requirement.
+    /// - Parameter context: The shared context supplying the registry, the
+    ///   search, and which entries `context.visibilityPredicate` accepts.
+    /// - Returns: The plain text of the skills, with the load instruction, or
+    ///   one line when there is no skill, or the corrective text of a filter
+    ///   that is not a query.
+    /// - Throws: The error of the search.
     public func execute(in context: SkillsToolContext) async throws -> String {
-        let filter = SkillFilter(filter)
-        let matches = context.registry.metadata().filter { skill in
-            context.visibilityPredicate(skill) && filter.matches(id: skill.id, description: skill.description)
+        let skills = context.visibleSkills
+        guard let filter, !filter.isBlank, !skills.isEmpty else {
+            return SkillCatalogText.listing(
+                skills, heading: nil, emptyMessage: SkillCatalogText.emptyCatalogMessage)
         }
-        let emptyMessage = filter.isActive ? Self.noMatchMessage : SkillCatalogText.emptyCatalogMessage
-        return SkillCatalogText.listing(matches, heading: nil, emptyMessage: emptyMessage)
+        do {
+            let page = try await context.search.page(filter, limit: .max, visibleIDs: Set(skills.map(\.id)))
+            return SkillCatalogText.listing(
+                skills.matching(page.hits), heading: nil,
+                emptyMessage: SkillCatalogText.noMatch(Self.noMatchMessage, unknownKeys: page.unknownKeys))
+        } catch let error as SkillSearchError {
+            return error.plainText
+        }
     }
 
     /// The answer of a filter that matches no visible skill.

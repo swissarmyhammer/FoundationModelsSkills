@@ -420,7 +420,7 @@ private struct SandboxFixture {
         let id = SandboxedModeTests.skillID
         let addedID = SandboxedModeTests.addedSkillID
         return [
-            GeneratedContent(properties: ["op": "search skill", "query": id]),
+            GeneratedContent(properties: ["op": "search skills", "query": id]),
             GeneratedContent(properties: ["op": "list skill"]),
             useArguments(),
             GeneratedContent(properties: ["op": "list resource", "id": id]),

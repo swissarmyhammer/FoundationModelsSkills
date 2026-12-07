@@ -1,6 +1,16 @@
 ---
-position_column: doing
-position_ordinal: '80'
+comments:
+- actor: claude-code
+  id: 01m96xew7z3ygn8vvjzw3cpbr7
+  text: |-
+    ### implement — changed
+    - evidence: `swift test`, 970 tests pass (Extras a1e6344, metadata registry 8820f49).
+    - The tool (`search skills`, `filter` of `list skills`) and the endpoint (`searchSkills`, `skills(filter:)`) use one search of the metadata registry. `SkillFilter` and the fallback of this package are gone.
+    - A search reads the registry at the time of the call, and does not wait for the embed (test with a gate).
+    - Open point for the coordinator: `#tag` finds only the top-level key `tags`, not `metadata.tags`. This package has no code for that case.
+  timestamp: 2026-12-07T00:11:34.527465+00:00
+position_column: done
+position_ordinal: ffca80
 title: Skill search uses the one search of the registry
 ---
 ## Context

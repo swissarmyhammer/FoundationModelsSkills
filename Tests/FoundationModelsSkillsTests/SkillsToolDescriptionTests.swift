@@ -77,7 +77,7 @@ struct SkillsToolDescriptionTests {
     ]
 
     /// The words of the step (d) note, after the count.
-    private static let notListedNote = "more skills are not listed. Find them with `search skill`."
+    private static let notListedNote = "more skills are not listed. Find them with `search skills`."
 
     // MARK: - (a) The full descriptions fit
 

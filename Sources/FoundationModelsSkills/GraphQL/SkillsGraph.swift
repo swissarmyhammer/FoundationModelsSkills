@@ -1,4 +1,5 @@
 import FoundationModelsExtras
+import FoundationModelsMetadataRegistry
 import GraphQL
 
 /// The `skills` GraphQL endpoint (SK-5): the skills of one registry for the
@@ -18,6 +19,10 @@ import GraphQL
 /// - `Query.diagnostics` gives each finding of the load of the skills, and
 ///   `Skill.diagnostics` gives the findings of one skill (D251). A skill that
 ///   does not load is only in `Query.diagnostics`.
+/// - `Query.searchSkills` gives one page of a search, with the query syntax
+///   of the metadata registry. The errors are the codes of
+///   `SkillSearchError`: `INVALID_QUERY`, `INVALID_CURSOR`, and
+///   `INVALID_SKILL` for a wrong `first`.
 /// - `Query.cursor` and `Subscription.changes(after:)` give the changes of
 ///   the skills (rule 9): one `SkillChange` for each reload of the registry
 ///   that adds, changes or removes a skill, the skills that are off included.
@@ -86,7 +91,8 @@ public final class SkillsGraph: GraphQLEndpoint {
         try self.init(registry: registry, changeLog: ChangeLog())
     }
 
-    /// Makes the endpoint over a registry and a change log.
+    /// Makes the endpoint over a registry and a change log, with a search of
+    /// its own that uses no model.
     ///
     /// A test gives a small change log, so that a cursor can fall out of its
     /// buffer.
@@ -96,9 +102,24 @@ public final class SkillsGraph: GraphQLEndpoint {
     ///   - changeLog: The change log of the endpoint. The endpoint is its one
     ///     writer.
     /// - Throws: An error of the schema builder.
-    init(registry: SkillsRegistry, changeLog: ChangeLog<ChangedIDs>) throws {
-        api = try SkillsGraphAPI(resolver: SkillsGraphResolver(registry: registry, changeLog: changeLog))
-        feed = SkillChangeFeed(registry: registry, changeLog: changeLog)
+    convenience init(registry: SkillsRegistry, changeLog: ChangeLog<ChangedIDs>) throws {
+        let agent = SkillSearchAgent(searcher: MetadataSearcher(items: registry.searchItems(), mode: .retrieval))
+        try self.init(search: SkillSearch(agent: agent, registry: registry), changeLog: changeLog)
+    }
+
+    /// Makes the endpoint over the search of a `skills` tool, thus the tool
+    /// and the endpoint give the same items for the same query.
+    ///
+    /// - Parameters:
+    ///   - search: The search, with the registry whose skills the endpoint
+    ///     gives.
+    ///   - changeLog: The change log of the endpoint. The endpoint is its one
+    ///     writer.
+    /// - Throws: An error of the schema builder.
+    init(search: SkillSearch, changeLog: ChangeLog<ChangedIDs>) throws {
+        api = try SkillsGraphAPI(
+            resolver: SkillsGraphResolver(registry: search.registry, search: search, changeLog: changeLog))
+        feed = SkillChangeFeed(registry: search.registry, changeLog: changeLog)
     }
 
     /// The schema of the endpoint in SDL.

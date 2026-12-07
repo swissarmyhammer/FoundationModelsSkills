@@ -12,7 +12,7 @@ import Testing
 /// The case puts one unique marker in each kind of content that the package
 /// touches: the search query, the arguments of a skill, the body of a skill
 /// and the output of a script. It then runs a search whose selection tier
-/// fails (thus the retrieval fallback and its log record run too), a skill
+/// fails (thus the retrieval tier answers, and the registry writes its log record too), a skill
 /// load that renders the body with the arguments and the script, and a hot
 /// reload. `TelemetryCapture` of `FoundationModelsExtras` reads each span
 /// name and attribute, each log message and metadata value, and each metric
@@ -102,8 +102,8 @@ struct TelemetryContentSafetyTests {
         Set(names.filter { $0.hasPrefix(SkillsTracing.prefix) })
     }
 
-    /// Runs one search for the query marker. The selection tier has no
-    /// model, thus it fails, and the retrieval fallback answers.
+    /// Runs one search for the query marker. The model of the selection tier
+    /// fails, and the retrieval tier answers.
     ///
     /// - Parameters:
     ///   - registry: The registry whose catalog the search ranks.
@@ -111,10 +111,10 @@ struct TelemetryContentSafetyTests {
     private static func search(registry: SkillsRegistry, telemetry: SkillsTracing.Telemetry) async throws {
         let items = registry.metadata()
         let agent = SkillSearchAgent(
-            searcher: MetadataSearcher(items: items, mode: .selection),
-            retrievalFallback: MetadataSearcher(items: items, mode: .retrieval),
+            searcher: MetadataSearcher(
+                items: items, mode: .auto, selection: SelectionConfig(model: ScriptedLanguageModel.failing)),
             visibilityPredicate: { $0.isModelVisible }, telemetry: telemetry)
-        _ = try await agent.answer(query: "\(skillID) \(queryMarker)", limit: searchLimit)
+        _ = try await agent.search(query: "\(skillID) \(queryMarker)", limit: searchLimit)
     }
 
     /// Adds one skill whose body holds the body marker, and waits for

@@ -247,7 +247,7 @@ struct SkillsToolAssemblyTests {
 
     // MARK: - An empty catalog asks the model nothing
 
-    /// Shows that `search skill` over a stack with no skill answers a
+    /// Shows that `search skills` over a stack with no skill answers a
     /// corrective, and that it does not send a prompt to the model.
     ///
     /// The factory builds the searcher in `.auto` mode with a selection
@@ -312,7 +312,7 @@ struct SkillsToolAssemblyTests {
     /// The operations of the fused tool, in the order `SkillsTool.make`
     /// lists them. The marketplace does not change the model surface.
     private static let expectedOperationNames = [
-        "search skill", "list skills", "use skill", "show skill", "list resource", "read resource", "run script",
+        "search skills", "list skills", "use skill", "show skill", "list resource", "read resource", "run script",
         "add skill", "edit skill", "remove skill", "enable skill", "disable skill",
         "list diagnostics",
     ]
@@ -320,7 +320,7 @@ struct SkillsToolAssemblyTests {
     /// The parameter names of each operation of the fused tool, keyed by the
     /// operation name.
     private static let expectedParameterNames: [String: [String]] = [
-        "search skill": ["query", "limit"],
+        "search skills": ["query", "limit", "cursor"],
         "list skills": ["filter"],
         "use skill": ["id", "arguments"],
         "show skill": ["id"],
@@ -409,7 +409,7 @@ struct SkillsToolAssemblyTests {
 
     // MARK: - Dispatch
 
-    /// Dispatches one `search skill` operation through `tool` and gives back
+    /// Dispatches one `search skills` operation through `tool` and gives back
     /// the ranked ids.
     ///
     /// Follows the dispatch pattern in `SkillOperationsTests`, and reads the
@@ -426,7 +426,7 @@ struct SkillsToolAssemblyTests {
         SkillLineReader.ids(in: try await searchText(through: tool, query: query))
     }
 
-    /// Dispatches one `search skill` operation through `tool` and gives back
+    /// Dispatches one `search skills` operation through `tool` and gives back
     /// the plain text of the answer.
     ///
     /// - Parameters:
@@ -437,7 +437,7 @@ struct SkillsToolAssemblyTests {
     private static func searchText(
         through tool: SkillsCatalogTool, query: String
     ) async throws -> String {
-        try await tool.call(arguments: GeneratedContent(properties: ["op": "search skill", "query": query]))
+        try await tool.call(arguments: GeneratedContent(properties: ["op": "search skills", "query": query]))
     }
 
     /// Dispatches one `use` call through `tool`, as a model sends it, and

@@ -8,15 +8,15 @@ import Testing
 ///
 /// The `id` field of the schema is a plain string, thus a small model can
 /// guess an id. The corrective names the closest usable ids, at most five,
-/// by edit distance and then by id. It then gives the exact `search skill`
+/// by edit distance and then by id. It then gives the exact `search skills`
 /// call. `use skill` and each resource operation give the same text.
 struct UnusableSkillIDCorrectiveTests {
     // MARK: - Constants
 
     /// The sentence that ends each corrective with usable ids: the exact
-    /// `search skill` call.
+    /// `search skills` call.
     private static let searchSentence =
-        #"To find a skill, call the `skills` tool with {"op": "search skill", "query": "<the kind of work>"}."#
+        #"To find a skill, call the `skills` tool with {"op": "search skills", "query": "<the kind of work>"}."#
 
     /// The skills of the near-miss case. `explain` sorts before `explore`,
     /// thus the order of the answer shows the edit distance, not the id.

@@ -37,7 +37,7 @@ the first one that fits:
    list fit. A shortened description ends with `…`.
 3. The ids only, on one comma-separated line.
 4. As many ids as fit, then the line
-   ``<N> more skills are not listed. Find them with `search skill`.``
+   ``<N> more skills are not listed. Find them with `search skills`.``
 
 When no skill is visible, the description is `Skills are procedures for kinds
 of work.` and the line `No skills are installed now.`
@@ -47,7 +47,7 @@ an enum of the visible ids. The `id` field has the description
 `The id of the skill to load.` The schema root has no description, thus the
 catalog is not in the prompt two times. The live registry checks the id at
 call time. An id that is not usable gets a corrective that names the closest
-usable ids and the `search skill` call. See
+usable ids and the `search skills` call. See
 [The `use skill` answer](#the-use-skill-answer).
 
 ### Hot reload
@@ -56,7 +56,7 @@ A tool description and a schema are fixed when a session is made. A hot
 reload does not rebuild the tool, thus the schema stays the same for the
 whole session:
 
-- `search skill` and `list skills` find a skill that a hot reload adds.
+- `search skills` and `list skills` find a skill that a hot reload adds.
 - `use skill` loads that skill in the same session, because the `id` field is
   a plain string and the operation reads the live registry.
 - The description of the tool does not show that skill. The next session gets
@@ -66,9 +66,9 @@ whole session:
 
 | op | parameters | behavior |
 |---|---|---|
-| `search skill` | `query` (req), `limit?` | Finds the skills for the kind of work that the model will do next. Search by the kind of work, not by the topic of the task. The answer is plain text: one line for each match from `SkillSearchAgent` over the model-visible catalog, in rank order, and the instruction that names the exact `use skill` call. See [The `search skill` and `list skills` answers](#the-search-skill-and-list-skills-answers). |
-| `list skills` | `filter?` | Lists each skill with its description: the model-visible catalog (with an optional filter), in catalog order, with no ranking. The answer is the same plain lines and the same instruction as `search skill`. |
-| `use skill` | `id` (req), `arguments?` | Loads the instructions of a skill for the model to follow: renders the pipeline with `arguments`. The answer is the rendered body as plain text. When the skill has files other than `SKILL.md`, the list of the files and the calls that read them follow the body. An unknown or hidden `id` returns a corrective sentence that names the closest usable ids and the `search skill` call. See [The `use skill` answer](#the-use-skill-answer). |
+| `search skills` | `query` (req), `limit?`, `cursor?` | Finds the skills for the kind of work that the model will do next. Search by the kind of work, not by the topic of the task. The answer is plain text: one line for each match of the model-visible catalog, in rank order, and the instruction that names the exact `use skill` call. See [The `search skills` and `list skills` answers](#the-search-skills-and-list-skills-answers). |
+| `list skills` | `filter?` | Lists each skill with its description: the model-visible catalog, in catalog order. With a `filter`, which is a query of `search skills`, it gives the matches, the best first. The answer is the same plain lines and the same instruction as `search skills`. |
+| `use skill` | `id` (req), `arguments?` | Loads the instructions of a skill for the model to follow: renders the pipeline with `arguments`. The answer is the rendered body as plain text. When the skill has files other than `SKILL.md`, the list of the files and the calls that read them follow the body. An unknown or hidden `id` returns a corrective sentence that names the closest usable ids and the `search skills` call. See [The `use skill` answer](#the-use-skill-answer). |
 | `show skill` | `id?` | Gives the fields of one skill as plain text, one line each: `id`, `name`, `description`, `path`, `layer` (the name and the root folder), `enabled` and `diagnostics`. The body follows after an empty line. The body is the text of the `SKILL.md`, not rendered, thus no shell command runs. It also shows a skill that is off, and a skill that the model surface hides. An unknown `id` returns the same corrective as `use skill`, after the code `NOT_FOUND: `; the query `skill(id:)` gives null. With no `id`, the answer is the answer of `list skills`. `get skill` is the same operation. |
 | `list resource` | `id` (req) | Lists each file of the combined view of the skill except `SKILL.md`. The list has no row limit, and `total` gives the count. |
 | `read resource` | `id` (req), `path` (req), `start?`, `end?` | Returns the winning copy of a file verbatim, from the line `start` to the line `end`. With no `start` and no `end` it returns the whole file. When the result does not fit in the context of the model, the content ends with a mark that gives the `start` of the next call, and `end` is the last full line. The tool never renders the file. `totalLines` is exact. See [development.md](development.md) for the rules of the cut. `path` is relative to the skill directory. The tool also accepts an absolute path in a layer directory of the skill, and the result gives the relative path; each other absolute path is refused. A file that is not UTF-8 text is binary, and a binary file gives its absolute path and its size, not its content: the result has `binary: true`, `absolutePath` (the winning copy) and `byteSize`, and `start`, `end` and `totalLines` are `0`. Give that absolute path to a different tool, or to `read resource` again. A text read gives `binary: false`. |
@@ -88,7 +88,7 @@ come from the catalog contract of `FoundationModelsExtras`.
 
 | name | other names in the tool | other names in the endpoint |
 |---|---|---|
-| `search skill` | `find`, `discover` | — |
+| `search skills`, `searchSkills` | `find`, `discover` | — |
 | `list skills`, `skills` | `all` | `listSkills`, `allSkills` |
 | `use skill` | `call`, `invoke` | — |
 | `show skill`, `skill(id:)` | `get` | `getSkill`, `showSkill` |
@@ -101,13 +101,45 @@ come from the catalog contract of `FoundationModelsExtras`.
 
 The parameters have the same other names on the two sides: `name`,
 `skillName`, `skillId` and `skillID` for `id`; `source` and `target` for
-`layer`; `text` for `content`; and `document` and `file` for `path`. Each
+`layer`; `text` for `content`; and `document` and `file` for `path`. In a
+search, `text` and `q` are other names of `query`, and the tool also accepts
+`first` for `limit` and `after` for `cursor`. Each
 operation accepts `skill` and `skills`. `filter` of `list skills` and of the
 query `skills`, `description`, `body` and `enabled` have no other name.
 
 The list of the tool has only the skills that the model can see. The query
-`skills` gives also the skills that are off or hidden. The same `filter` matches
-the same text on the two sides.
+`skills` gives also the skills that are off or hidden. The same `filter` finds
+the same skills on the two sides.
+
+### The search
+
+`search skills`, `searchSkills(query:first:after:)` and each `filter` use one
+search: the search of FoundationModelsMetadataRegistry. That package has the
+query syntax, and this package has no syntax of its own. The description of
+each `query` and `filter` has a summary of the syntax.
+
+A skill gives this metadata to the search:
+
+- Each key of the frontmatter, as it is. A key in the `metadata` map has the
+  name `metadata.<key>`.
+- `name` (the id), `description`, and `tags`.
+- `created` and `updated`. When the frontmatter does not have them, they are
+  the dates of the `SKILL.md` file.
+- `layer` and `enabled`, and a reference to the marketplace of the skill.
+
+The rules of a page:
+
+- In the endpoint, `first` is required. In the tool, `limit` is optional: with
+  no `limit`, the page has the matches that fit in the context of the model.
+- The cursor of a page gives the next page of the same query. The tool writes
+  it in the last line of the answer, and the endpoint gives `nextCursor`.
+- `unknownKeys` has the keys of the query that no skill has. The tool writes
+  them when the page is empty.
+- A search finds the skills that the registry has at the time of the call. It
+  does not wait for the embed of a new skill.
+
+In the tool, the text of a wrong search starts with the same code as the error
+of the endpoint.
 
 ### The error codes of the endpoint
 
@@ -116,7 +148,9 @@ the same text on the two sides.
 | `NOT_FOUND` | `updateSkill` or `removeSkill` of an id that no layer, or not the given layer, holds. |
 | `SKILL_EXISTS` | `addSkill` of an id that the layer already holds. |
 | `SKILL_READ_ONLY` | A write to a read-only layer, or a change of a skill that only read-only layers hold. |
-| `INVALID_SKILL` | The fields or the new file are not valid. The message tells why. |
+| `INVALID_SKILL` | The fields or the new file are not valid, or `first` is less than 1. The message tells why. |
+| `INVALID_QUERY` | The text of a `query` or a `filter` is not a query. The message names the place. |
+| `INVALID_CURSOR` | `searchSkills` with an `after` that is not a cursor of the same query. |
 | `EXTERNAL_CLIENT_READ_ONLY` | A mutation of an external client. |
 | `RESYNC_REQUIRED` | `changes(after:)` with a cursor that cannot resume. |
 
@@ -317,11 +351,11 @@ Before, the answer was a JSON object:
 
 An error is a plain sentence too. It says what is wrong. For an unknown or
 hidden id, it names the closest ids that the model can use, then the exact
-`search skill` call. A small model can guess an id, because the `id` field is
+`search skills` call. A small model can guess an id, because the `id` field is
 a plain string, thus the sentence points to the right one:
 
 ```text
-The skill id `explor` is not currently usable. Closest usable ids: explore, explain, lint. To find a skill, call the `skills` tool with {"op": "search skill", "query": "<the kind of work>"}.
+The skill id `explor` is not currently usable. Closest usable ids: explore, explain, lint. To find a skill, call the `skills` tool with {"op": "search skills", "query": "<the kind of work>"}.
 ```
 
 - The closeness is the edit distance: the fewest one-character insertions,
@@ -338,7 +372,7 @@ The resource operations keep their JSON answers. The command line
 (`SkillsCLI`) prints the JSON of each operation, thus `skills skill search`,
 `skills skill list`, and `skills skill use` print the text as one JSON string.
 
-## The `search skill` and `list skills` answers
+## The `search skills` and `list skills` answers
 
 A list of matches alone is a menu. A model can read it as information and
 continue with no skill. Thus the answer names the exact call that loads a
@@ -348,7 +382,7 @@ JSON object, no `use` field, no `next` field, and no body of a skill.
 `use skill` is the one way to get a skill. The tool adds no tag, marker, or
 wrapper.
 
-For the call `{"op": "search skill", "query": "explore codebase and find symbol"}`,
+For the call `{"op": "search skills", "query": "explore codebase and find symbol"}`,
 the answer is:
 
 ```text
@@ -368,6 +402,7 @@ If a skill in this list helps with any part of your task, load it now, and do th
 - Each match is on one line, `- <id>: <description>`, in rank order. `limit`
   sets the most lines. A description on more than one line becomes one line.
 - The example call loads the first match.
+- When more skills match, the last line gives the cursor of the next page.
 
 A search with no match gives one line, with no load instruction. Thus the
 answer never tells the model to load a skill that is not there:
@@ -377,7 +412,7 @@ No skill matches this search.
 ```
 
 `list skills` gives the same lines and the same four instruction lines, in
-catalog order, with no first line. For the call `{"op": "list skills"}`, the
+catalog order, with no first line. With a `filter`, the best match is first. For the call `{"op": "list skills"}`, the
 answer is:
 
 ```text
@@ -391,7 +426,7 @@ If a skill in this list helps with any part of your task, load it now, and do th
 ```
 
 A `filter` that matches no skill gives the one line
-`No skill matches this filter.` With no visible skill, `search skill` and
+`No skill matches this filter.` With no visible skill, `search skills` and
 `list skills` give `No skills are available.`
 
 Before, the answer was a JSON object with `matches`, `total`, a `use` object
@@ -401,8 +436,8 @@ match, the rendered body of that match in a `skill` field.
 ## Marketplaces
 
 The `skills` tool holds no marketplace operation. A marketplace skill is an
-ordinary skill of the same catalog, thus `search skill`, `list skills`, and `use
-skill` show it with no change. A `search skill` or `list skills` line gives the
+ordinary skill of the same catalog, thus `search skills`, `list skills`, and `use
+skill` show it with no change. A `search skills` or `list skills` line gives the
 id and the description only. The `/` command listing
 (`registry.commandListing()`) names the marketplace that the skill came from,
 for example `swissarmyhammer-skills@1a2b3c4`. This tool cannot add, remove, pin,
@@ -482,7 +517,7 @@ read of the catalog, as `skill(id:)` of the endpoint.
 `enabled: false` turns a skill off. The key comes from `FoundationModelsExtras`.
 
 - A skill that is off is not in the catalog. Thus no surface shows it: not
-  `metadata()`, not the list in the tool description, not `search skill` or
+  `metadata()`, not the list in the tool description, not `search skills` or
   `list skills`, not the preload, not the `/` menu, and not the CLI.
 - `use skill` and each resource operation give a skill that is off the same
   corrective as an unknown id.

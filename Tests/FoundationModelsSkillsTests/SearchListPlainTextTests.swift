@@ -4,7 +4,7 @@ import Testing
 
 @testable import FoundationModelsSkills
 
-/// Tests for the answers of `search skill` and `list skill` through the fused
+/// Tests for the answers of `search skills` and `list skill` through the fused
 /// `skills` tool.
 ///
 /// A model reads each answer as plain text. The answer gives one line for
@@ -14,9 +14,9 @@ import Testing
 struct SearchListPlainTextTests {
     // MARK: - Constants
 
-    /// Each op spelling of the `search skill` operation that a model can
+    /// Each op spelling of the `search skills` operation that a model can
     /// write: the canonical op and its `find` and `discover` aliases.
-    private static let searchSkillOps = ["search skill", "skill_find", "skill_discover"]
+    private static let searchSkillOps = ["search skills", "skill_find", "skill_discover"]
 
     /// The ids the selection double chooses, in its rank order. The order is
     /// not the catalog order, thus a case that keeps it shows the rank order.
@@ -31,7 +31,7 @@ struct SearchListPlainTextTests {
     private static let noMatchQuery = "xqzjvw"
 
     /// A `list skill` filter that no fixture id or description holds.
-    private static let noMatchFilter = "no-such-skill-exists"
+    private static let noMatchFilter = "xqzjvw"
 
     /// The fixture skill that declares no parameter and references no
     /// argument: `use skill` renders its body with no argument at all.
@@ -65,14 +65,14 @@ struct SearchListPlainTextTests {
     private static let ruleCountInOperations = 1
 
     /// How many times the host guide shows the last line of the load
-    /// instruction: the `search skill` example and the `list skill` example.
+    /// instruction: the `search skills` example and the `list skill` example.
     private static let lastLineCountInOperations = 2
 
     /// The first sentence of the tool description, which does not change.
     private static let descriptionPurpose =
         "Skills are procedures for kinds of work. Each one tells you how to do the work and which tools to use."
 
-    // MARK: - search skill with matches
+    // MARK: - search skills with matches
 
     @Test(arguments: searchSkillOps)
     func aSearchWithMatchesGivesTheQueryLineTheRankedLinesAndTheLoadInstruction(op: String) async throws {
@@ -90,7 +90,7 @@ struct SearchListPlainTextTests {
 
     @Test func performGivesTheSameSearchText() async throws {
         let tool = try await Self.makeSelectionTool(registry: Self.makeFixtureRegistry())
-        let arguments = GeneratedContent(properties: ["op": "search skill", "query": Self.anyQuery])
+        let arguments = GeneratedContent(properties: ["op": "search skills", "query": Self.anyQuery])
 
         let performed = try await tool.perform(arguments)
         let called = try await tool.call(arguments: arguments)
@@ -104,7 +104,7 @@ struct SearchListPlainTextTests {
         let body = try await registry.call(id: Self.noArgumentSkillID)
 
         let answer = try await tool.call(
-            arguments: GeneratedContent(properties: ["op": "search skill", "query": Self.anyQuery]))
+            arguments: GeneratedContent(properties: ["op": "search skills", "query": Self.anyQuery]))
 
         #expect(!answer.contains(body))
         #expect(!answer.hasPrefix("{"))
@@ -116,13 +116,13 @@ struct SearchListPlainTextTests {
         #expect(!answer.contains("\\n"))
     }
 
-    // MARK: - search skill with no match
+    // MARK: - search skills with no match
 
     @Test func aSearchWithNoMatchGivesOneLine() async throws {
         let tool = try await SkillsTool.make(registry: Self.makeFixtureRegistry())
 
         let answer = try await tool.call(
-            arguments: GeneratedContent(properties: ["op": "search skill", "query": Self.noMatchQuery]))
+            arguments: GeneratedContent(properties: ["op": "search skills", "query": Self.noMatchQuery]))
 
         #expect(answer == Self.noMatchAnswer)
     }

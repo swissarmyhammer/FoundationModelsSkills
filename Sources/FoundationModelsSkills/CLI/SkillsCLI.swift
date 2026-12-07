@@ -19,8 +19,9 @@ public enum SkillsCLI {
     /// Builds an `OperationCLIDriver` over `registry`'s user-facing subset.
     ///
     /// The command line has the operations of the model tool, with one
-    /// difference: `list skills` is `skill list`, in the group of the other
-    /// skill operations (`ListSkillCommand`).
+    /// difference: `search skills` and `list skills` are `skill search` and
+    /// `skill list`, in the group of the other skill operations
+    /// (`SkillCommand`).
     ///
     /// Rebuilds a fresh, session-free `.retrieval`-mode `MetadataSearcher`
     /// from `registry`'s current catalog on every call, matching a one-shot
@@ -39,7 +40,11 @@ public enum SkillsCLI {
         let commandTool = try OperationTool(
             name: tool.name, description: tool.description, context: context,
             operations: tool.operations.map { operation in
-                operation.opString == ListSkill.opString ? AnyOperation(ListSkillCommand.self) : operation
+                switch operation.opString {
+                case SearchSkill.opString: AnyOperation(SkillCommand<SearchSkill>.self)
+                case ListSkill.opString: AnyOperation(SkillCommand<ListSkill>.self)
+                default: operation
+                }
             },
             resolver: SkillsTool.makeResolver())
         return try OperationCLIDriver(tool: commandTool, executableName: Self.executableName)

@@ -95,9 +95,9 @@ struct ReadmeExampleTests {
 
         let skillsTool = try await SkillsTool.make(registry: registry)
         let answer = try await skillsTool.call(
-            arguments: GeneratedContent(properties: ["op": "search skill", "query": Self.searchQuery]))
+            arguments: GeneratedContent(properties: ["op": "search skills", "query": Self.searchQuery]))
 
-        // `search skill` answers with plain text, one skill on each line, best
+        // `search skills` answers with plain text, one skill on each line, best
         // first. `SkillLineReader` imports nothing, thus the import list of this
         // file stays the same.
         #expect(SkillLineReader.ids(in: answer).first == Self.bestMatchSkillID)

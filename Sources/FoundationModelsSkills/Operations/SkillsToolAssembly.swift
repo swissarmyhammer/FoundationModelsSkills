@@ -30,11 +30,8 @@ extension SkillsTool {
     /// retrieval tier.
     ///
     /// The searcher runs in `.auto` mode, thus the selection tier answers
-    /// every search. A second searcher in `.retrieval` mode shares the first
-    /// one's index, and is the fallback of `SkillSearchAgent`. With an
-    /// `embedder`, the index is embedded one time for both searchers. A hot
-    /// reload updates both searchers, thus a block that the reload changed is
-    /// embedded one time for each searcher.
+    /// every search that has words to rank, and the retrieval tier answers
+    /// when the model fails.
     ///
     /// This factory is `async` because a non-`nil` `embedder` embeds every
     /// item's block while it builds the index.
@@ -194,15 +191,9 @@ extension SkillsTool {
     /// selection:followReloads:catalogCharacterLimit:visibilityPredicate:sandboxProbe:)`
     /// hands to `SkillsTool.make(context:catalogCharacterLimit:)`.
     ///
-    /// The searcher, the agent, and the context all get the same
-    /// `visibilityPredicate`. Thus one surface holds for the first search,
-    /// for every later hot reload, and for the `list skills` and `use skill`
-    /// operations.
-    ///
-    /// With a `selection` configuration, the agent also gets a retrieval
-    /// fallback: a second searcher in `.retrieval` mode over the same index.
-    /// The index is built one time, thus an `embedder` embeds each block one
-    /// time for both searchers.
+    /// The index has each skill, because the endpoint of the tool uses it
+    /// too. The agent and the context get the same `visibilityPredicate`, and
+    /// each search of the tool gives only the skills that it accepts.
     ///
     /// The reload stream is taken before the seed catalog is read, and that
     /// order matters: `registry.onReload` carries every publication from the
@@ -250,14 +241,10 @@ extension SkillsTool {
         let reloads = followReloads ? registry.onReload : nil
         let catalogReloads = registry.onReload
         let index = await MetadataIndex.build(
-            items: registry.metadata().filter(visibilityPredicate),
+            items: registry.searchItems(),
             embedder: embedder)
         let searcher = MetadataSearcher(index: index, mode: mode, embedder: embedder, selection: selection)
-        let retrievalFallback = selection.map { _ in
-            MetadataSearcher(index: index, mode: .retrieval, embedder: embedder)
-        }
-        let agent = SkillSearchAgent(
-            searcher: searcher, retrievalFallback: retrievalFallback, visibilityPredicate: visibilityPredicate)
+        let agent = SkillSearchAgent(searcher: searcher, visibilityPredicate: visibilityPredicate)
         let noticeFollower = SkillsCatalogNoticeFollower(
             reloads: catalogReloads, seed: registry.metadata(), visibilityPredicate: visibilityPredicate)
         return try SkillsToolContext(
@@ -266,7 +253,7 @@ extension SkillsTool {
             mode: registry.mode,
             sandboxProbe: sandboxProbe,
             visibilityPredicate: visibilityPredicate,
-            reloadFollower: reloads.map { SkillsReloadFollower(reloads: $0, agent: agent) },
+            reloadFollower: reloads.map { SkillsReloadFollower(reloads: $0, registry: registry, agent: agent) },
             catalogNoticeFollower: noticeFollower)
     }
 }

@@ -46,20 +46,19 @@ struct SkillsTelemetryTests {
         let registry = SkillsRegistry(roots: [Self.projectSkillsRoot], mode: .open)
         let agent = SkillSearchAgent(
             searcher: MetadataSearcher(items: registry.metadata().filter(\.isModelVisible)),
-            retrievalFallback: nil, visibilityPredicate: { $0.isModelVisible }, telemetry: capture.telemetry)
+            visibilityPredicate: { $0.isModelVisible }, telemetry: capture.telemetry)
 
-        let answer = try await agent.answer(query: Self.commitQuery, limit: Self.searchLimit)
+        let matches = try await agent.search(query: Self.commitQuery, limit: Self.searchLimit)
 
         let spans = capture.spans(named: SkillsTracing.SpanName.search)
         let span = try #require(spans.first)
-        let tier = SkillsTracing.SearchTier.retrieval.rawValue
+        let tier = SearchTier.retrieval.rawValue
         #expect(spans.count == 1)
         #expect(span.attributes.get(SkillsTracing.AttributeKey.searchLimit) == Self.searchLimit.toSpanAttribute())
         #expect(
             span.attributes.get(SkillsTracing.AttributeKey.searchResultCount)
-                == answer.matches.count.toSpanAttribute())
+                == matches.count.toSpanAttribute())
         #expect(span.attributes.get(SkillsTracing.AttributeKey.searchTier) == tier.toSpanAttribute())
-        #expect(span.attributes.get(SkillsTracing.AttributeKey.searchFallback) == false.toSpanAttribute())
         #expect(capture.enterRecords(ofSpanNamed: SkillsTracing.SpanName.search).count == 1)
         let timer = try capture.metrics.expectTimer(
             SkillsTracing.MetricName.searchDuration, [(SkillsTracing.AttributeKey.searchTier, tier)])

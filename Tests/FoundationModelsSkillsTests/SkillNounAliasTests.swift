@@ -28,7 +28,7 @@ struct SkillNounAliasTests {
     /// Each verb of the table reaches its operation, with the noun in the
     /// singular and in the plural.
     @Test(arguments: [
-        ("search", "search skill"), ("find", "search skill"), ("discover", "search skill"),
+        ("search", "search skills"), ("find", "search skills"), ("discover", "search skills"),
         ("list", "list skill"), ("all", "list skill"),
         ("use", "use skill"), ("call", "use skill"), ("invoke", "use skill"),
         ("show", "show skill"), ("get", "show skill"),

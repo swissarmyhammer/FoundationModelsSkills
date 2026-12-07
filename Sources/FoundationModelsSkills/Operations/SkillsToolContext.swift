@@ -36,6 +36,11 @@ public struct SkillsToolContext: Sendable {
     /// user-facing surface instead.
     public let visibilityPredicate: @Sendable (SkillMetadata) -> Bool
 
+    /// The search of the tool and of its endpoint. Its registry is the one
+    /// that the host gave, also in the context of one agent run, thus the
+    /// template values of a run do not change the shared index.
+    internal let search: SkillSearch
+
     /// The follower that pumps `registry.onReload` into `searchAgent`, or
     /// `nil` when nothing follows the registry's reloads.
     ///
@@ -151,6 +156,7 @@ public struct SkillsToolContext: Sendable {
         self.mode = mode
         self.registry = registry
         self.searchAgent = searchAgent
+        search = SkillSearch(agent: searchAgent, registry: registry)
         self.visibilityPredicate = visibilityPredicate
         self.reloadFollower = reloadFollower
         self.catalogNoticeFollower = catalogNoticeFollower
@@ -181,10 +187,17 @@ public struct SkillsToolContext: Sendable {
         mode = base.mode
         self.registry = registry
         searchAgent = base.searchAgent
+        search = base.search
         visibilityPredicate = base.visibilityPredicate
         reloadFollower = base.reloadFollower
         catalogNoticeFollower = base.catalogNoticeFollower
         catalogNoticeBoard = base.catalogNoticeBoard
         outputFolder = base.outputFolder
+    }
+
+    /// The skills that the caller of this context can see now, in catalog
+    /// order.
+    internal var visibleSkills: [SkillMetadata] {
+        registry.metadata().filter(visibilityPredicate)
     }
 }

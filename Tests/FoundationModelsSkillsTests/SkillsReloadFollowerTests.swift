@@ -13,7 +13,7 @@ import Testing
 /// out by hand, because that is what a host had to write before this
 /// follower existed. This suite drives the seam with no host loop at all:
 /// the tool comes out of a factory, a skill file lands on disk, and the
-/// tool's own `search skill` answer is the whole proof.
+/// tool's own `search skills` answer is the whole proof.
 ///
 /// Every case is GPU-free. No case builds an embedder or a session, thus the
 /// searcher every case reads runs keyword retrieval only.
@@ -167,7 +167,7 @@ struct SkillsReloadFollowerTests {
 
     // MARK: - Dispatch
 
-    /// Dispatches one `search skill` operation through `tool`.
+    /// Dispatches one `search skills` operation through `tool`.
     ///
     /// - Parameters:
     ///   - tool: The assembled `skills` tool to dispatch through.
@@ -177,10 +177,10 @@ struct SkillsReloadFollowerTests {
     private static func searchText(
         through tool: SkillsCatalogTool, query: String
     ) async throws -> String {
-        try await tool.call(arguments: GeneratedContent(properties: ["op": "search skill", "query": query]))
+        try await tool.call(arguments: GeneratedContent(properties: ["op": "search skills", "query": query]))
     }
 
-    /// Dispatches `search skill` until its answer satisfies `isSatisfied` or
+    /// Dispatches `search skills` until its answer satisfies `isSatisfied` or
     /// `reloadTimeout` elapses, then dispatches one final time and gives
     /// back that answer.
     ///
@@ -204,7 +204,7 @@ struct SkillsReloadFollowerTests {
         return try await Self.searchText(through: tool, query: query)
     }
 
-    /// Tells whether a plain `search skill` answer lists the skill `id`.
+    /// Tells whether a plain `search skills` answer lists the skill `id`.
     ///
     /// The check reads the skill lines of the answer. Thus text elsewhere in
     /// the answer, for example the query in the heading, never counts as a
@@ -212,7 +212,7 @@ struct SkillsReloadFollowerTests {
     ///
     /// - Parameters:
     ///   - id: The skill id to look for.
-    ///   - answer: The plain text of one `search skill` answer.
+    ///   - answer: The plain text of one `search skills` answer.
     /// - Returns: `true` when a skill line of `answer` has the id `id`.
     private static func lists(_ id: String, in answer: String) -> Bool {
         SkillLineReader.ids(in: answer).contains(id)

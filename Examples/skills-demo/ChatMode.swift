@@ -4,7 +4,7 @@ import FoundationModelsSkills
 import Operations
 
 /// Drives `skills-demo --chat`'s scripted, manual-run live-model validation:
-/// a root session over the fused `skills` tool, its `search skill` -> `use
+/// a root session over the fused `skills` tool, its `search skills` -> `use
 /// skill` round trip.
 ///
 /// Manual-run only, never part of `swift test` for its live-model path --
@@ -46,11 +46,11 @@ enum ChatMode {
         let expectedOpString: String
     }
 
-    /// The scripted prompt set: a `search skill` -> `use skill` round trip.
+    /// The scripted prompt set: a `search skills` -> `use skill` round trip.
     private static let scriptedPrompts: [ScriptedPrompt] = [
         ScriptedPrompt(
             prompt: "Search the skills library for something that helps commit my changes.",
-            expectedOpString: "search skill"),
+            expectedOpString: "search skills"),
         ScriptedPrompt(prompt: "Use the commit skill with argument 'fix parser'.", expectedOpString: "use skill"),
     ]
 

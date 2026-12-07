@@ -1,0 +1,87 @@
+import Foundation
+import FoundationModelsExtras
+import FoundationModelsMetadataRegistry
+
+/// A failure of a search that the caller can correct: the text of
+/// `search skills`, and an error of `searchSkills`.
+enum SkillSearchError: CodedError, Equatable {
+    /// The text is not a query of the metadata registry.
+    case invalidQuery(String)
+
+    /// The cursor is not a cursor of the query.
+    case invalidCursor
+
+    /// The page size is less than one.
+    case invalidLimit
+
+    /// The code of the error.
+    var code: String {
+        switch self {
+        case .invalidQuery: "INVALID_QUERY"
+        case .invalidCursor: "INVALID_CURSOR"
+        case .invalidLimit: NounAliasTable.skill.errorCodes.invalid
+        }
+    }
+
+    /// The text of the error, for a person or a model.
+    var message: String {
+        switch self {
+        case .invalidQuery(let reason): reason
+        case .invalidCursor: "The cursor is not a cursor of this query. Search again with no cursor."
+        case .invalidLimit: "A page must have one item or more. Give 1 or a larger number."
+        }
+    }
+
+    /// The answer of an operation that fails with this error.
+    var plainText: String {
+        "\(code): \(message)"
+    }
+}
+
+/// The one search of the `skills` tool and of the `skills` endpoint: the index
+/// of one agent over the skills of one registry.
+struct SkillSearch: Sendable {
+    /// The agent with the index.
+    let agent: SkillSearchAgent
+
+    /// The registry whose skills the index has.
+    let registry: SkillsRegistry
+
+    /// Gives one page of a search. The index first gets the skills that the
+    /// registry has now, thus a search never gives an old skill. The search does
+    /// not wait for the embed of a new skill.
+    ///
+    /// - Parameters:
+    ///   - text: The text of the query. The metadata registry reads it.
+    ///   - limit: The most matches of the page.
+    ///   - cursor: The text of the cursor of the page before, or `nil`.
+    ///   - hasSnippets: Whether each match has a snippet. The text of a skill
+    ///     in the index is short, thus a snippet can be the full text.
+    ///   - visibleIDs: The ids of the skills that the caller can see.
+    /// - Returns: The page.
+    /// - Throws: ``SkillSearchError``, or the error of a model that the mode
+    ///   of the searcher names.
+    func page(
+        _ text: String, limit: Int, cursor: String? = nil, hasSnippets: Bool = false, visibleIDs: Set<String>
+    ) async throws -> SearchPage<SkillMetadata> {
+        guard limit > 0 else { throw SkillSearchError.invalidLimit }
+        let query: SearchQuery
+        do {
+            query = try SearchQuery(parsing: text, timeZone: .current)
+        } catch {
+            throw SkillSearchError.invalidQuery(error.localizedDescription)
+        }
+        let place = try cursor.map { text in
+            guard let place = SearchCursor(text) else { throw SkillSearchError.invalidCursor }
+            return place
+        }
+        await agent.updateKeywordIndex(from: registry)
+        let longest = hasSnippets ? registry.searchItems().map { $0.renderBlock().count }.max() : nil
+        do {
+            return try await agent.page(
+                of: query, limit: limit, snippetLength: longest, cursor: place, visible: visibleIDs.contains)
+        } catch is SearchCursorMismatch {
+            throw SkillSearchError.invalidCursor
+        }
+    }
+}

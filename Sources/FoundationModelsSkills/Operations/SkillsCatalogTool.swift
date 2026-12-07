@@ -18,15 +18,15 @@ import Operations
 /// Both are fixed when the tool is made, thus the schema stays the same for
 /// the whole session. A hot reload does not rebuild this tool. Each
 /// operation reads the live registry at call time, thus a skill that a hot
-/// reload adds is found by `search skill` and loads with `use skill` in the
+/// reload adds is found by `search skills` and loads with `use skill` in the
 /// same session. An id that is not usable gets a corrective that names the
-/// closest usable ids and the `search skill` call (`UnusableSkillIDText`).
+/// closest usable ids and the `search skills` call (`UnusableSkillIDText`).
 ///
 /// Each call goes to `operationTool`, the `OperationTool` of the
 /// `Operations` runtime. It resolves the payload, dispatches the operation,
 /// and keeps the retry cap.
 ///
-/// The answers of `search skill`, `list skills`, `use skill`, `show skill`,
+/// The answers of `search skills`, `list skills`, `use skill`, `show skill`,
 /// `add skill`, `edit skill`, `remove skill`, `enable skill`, `disable skill`,
 /// and `list diagnostics` are plain text: the lines of the skills with the
 /// load instruction, the rendered body of the skill, the fields of a skill,

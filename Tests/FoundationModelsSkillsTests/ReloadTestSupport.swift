@@ -231,7 +231,7 @@ enum ReloadTestSupport {
     ///
     /// The marker comes into the root, and goes out of it, with one rename.
     /// Thus no rebuild finds a part of it. It is hidden from the model, thus
-    /// no search index holds it.
+    /// no search of the model gives it.
     ///
     /// - Parameters:
     ///   - tallies: The tallies that follow `registry`.

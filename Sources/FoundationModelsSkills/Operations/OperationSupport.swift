@@ -26,9 +26,8 @@ extension String {
     /// Whether this string is empty once leading/trailing whitespace is
     /// trimmed.
     ///
-    /// Shared by `SearchSkill`'s blank-query check and `ListSkill`'s
-    /// blank-filter check, so the two operations can never drift on what
-    /// counts as "blank."
+    /// A blank `filter` is no filter: the tool and the endpoint both use this
+    /// test.
     internal var isBlank: Bool {
         trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }

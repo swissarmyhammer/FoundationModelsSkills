@@ -124,6 +124,29 @@ type Skill {
   diagnostics: [Diagnostic!]!
 }
 
+"""One skill that a search found."""
+type SkillSearchItem {
+  """The skill."""
+  item: Skill!
+
+  """The parts of the searched text with the words of the query."""
+  snippets: [String!]!
+}
+
+"""One page of a search."""
+type SkillSearchPage {
+  """The skills, the best match first."""
+  items: [SkillSearchItem!]!
+
+  """The cursor of the next page, or null on the last page."""
+  nextCursor: String
+
+  """
+  The metadata keys of the query that no skill has. They say why a page is empty.
+  """
+  unknownKeys: [String!]!
+}
+
 """What removeSkill deleted."""
 type RemoveSkillPayload {
   """The id of the deleted skill."""
@@ -233,13 +256,31 @@ type Query {
   """The cursor of the newest change of the skills, for changes(after:)."""
   cursor: String!
 
-  """Each skill of the folder, also the skills that are off, sorted by id."""
+  """
+  Each skill of the folder, also the skills that are off, sorted by id. With a filter, the skills that searchSkills finds, the best match first.
+  """
   skills(
     """
-    Case-insensitive text to find in the id or the description. Omit it for each skill.
+    The query. Terms: `word`, `"two words"`, `#<tag>`, `^<id>`, `@<moniker or id>`, `<key>:<value>`, `after:<date>`, `before:<date>`, `created:<date>`, `updated:<date>`, `is:<key>`, `not:<key>`. Operators: `a b`, `a && b`, `a || b`, `!a`, `-a`, `( a b )`. A space is "and". A date is YYYY-MM-DD.
     """
     filter: String
   ): [Skill!]!
+
+  """
+  The skills that a query finds, also the skills that are off, the best match first. Gives INVALID_QUERY, INVALID_CURSOR or INVALID_SKILL for a wrong query, after or first.
+  """
+  searchSkills(
+    """
+    The query. Terms: `word`, `"two words"`, `#<tag>`, `^<id>`, `@<moniker or id>`, `<key>:<value>`, `after:<date>`, `before:<date>`, `created:<date>`, `updated:<date>`, `is:<key>`, `not:<key>`. Operators: `a b`, `a && b`, `a || b`, `!a`, `-a`, `( a b )`. A space is "and". A date is YYYY-MM-DD.
+    """
+    query: String!
+
+    """The most items of the page."""
+    first: Int!
+
+    """The nextCursor of the page before. Omit it for the first page."""
+    after: String
+  ): SkillSearchPage!
 
   """One skill, or null when no skill has the id."""
   skill(

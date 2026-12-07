@@ -5,7 +5,7 @@ import FoundationModelsSkills
 import Operations
 import Testing
 
-/// Tests for the Layer-4 model surface: dispatching `search skill` / `list skill` /
+/// Tests for the Layer-4 model surface: dispatching `search skills` / `list skill` /
 /// `use skill` through the fused `skills` `OperationTool` against a
 /// stub-searcher context, the full corrective matrix, and the resolver's
 /// forgiving spellings including the verb aliases.
@@ -65,7 +65,7 @@ struct SkillOperationsTests {
         successValue(of: output)
     }
 
-    /// The plain text of a successful `search skill` outcome.
+    /// The plain text of a successful `search skills` outcome.
     ///
     /// - Parameter output: The outcome of `SearchSkill.execute(in:)`.
     /// - Returns: The text of the answer.
@@ -107,7 +107,7 @@ struct SkillOperationsTests {
 
     @Test func searchSkillDispatchReturnsTheQueryLineAndTheLineOfEachMatch() async throws {
         let tool = try Self.makeFixtureTool()
-        let arguments = GeneratedContent(properties: ["op": "search skill", "query": "commit"])
+        let arguments = GeneratedContent(properties: ["op": "search skills", "query": "commit"])
 
         let answer = try await tool.call(arguments: arguments)
 
@@ -138,51 +138,34 @@ struct SkillOperationsTests {
 
     // MARK: - Corrective matrix
 
-    @Test func searchSkillWithBlankQueryReturnsACorrective() async throws {
+    @Test func searchSkillWithABlankQueryReturnsTheCorrectiveOfTheRegistry() async throws {
         let output = try await SearchSkill(query: "   ", limit: nil).execute(in: Self.makeFixtureContext())
 
-        guard case .corrective(let message) = output else {
-            Issue.record("expected a corrective outcome, got \(output)")
-            return
-        }
-        #expect(message.contains("query"))
+        #expect(output == .corrective("INVALID_QUERY: The query has no term."))
     }
 
-    @Test func searchSkillNeverLeaksAModelHiddenSkillSeededDirectlyIntoTheSearcher() async throws {
-        // Seeds the searcher directly (bypassing `SkillSearchAgent.update(
-        // items:)`'s own filtering), so this exercises
-        // `SearchSkill.execute`'s own `context.visibilityPredicate` filter
-        // as the last line of defense.
-        let hidden = SkillMetadata(id: "hidden-tool", description: "A hidden diagnostic tool.", isModelVisible: false)
-        let visible = SkillMetadata(id: "visible-tool", description: "A visible diagnostic tool.", isModelVisible: true)
+    /// The index has the skill that the model cannot see, and the search does
+    /// not give it.
+    @Test func searchSkillNeverGivesAModelHiddenSkillOfTheIndex() async throws {
         let registry = SkillsRegistry(roots: [Self.projectSkillsRoot], mode: .open)
-        let searcher = MetadataSearcher(items: [hidden, visible])
+        let searcher = MetadataSearcher(items: registry.metadata())
         let context = try SkillsToolContext(
             registry: registry, searchAgent: SkillSearchAgent(searcher: searcher), mode: registry.mode)
+        #expect(await searcher.ids().contains("deploy"))
 
-        let output = try await SearchSkill(query: "diagnostic tool", limit: nil).execute(in: context)
+        let output = try await SearchSkill(query: "deploy || commit").execute(in: context)
 
-        let ids = SkillLineReader.ids(in: try Self.successText(of: output))
-        #expect(!ids.contains("hidden-tool"))
-        #expect(ids.contains("visible-tool"))
+        #expect(SkillLineReader.ids(in: try Self.successText(of: output)) == ["commit"])
     }
 
     @Test func searchSkillGivesNoMoreLinesThanTheLimit() async throws {
-        let items = (1...5).map { index in
-            SkillMetadata(id: "widget-\(index)", description: "Handles widget tasks.", isModelVisible: true)
-        }
-        let registry = SkillsRegistry(roots: [Self.projectSkillsRoot], mode: .open)
-        let searcher = MetadataSearcher(items: items)
-        let context = try SkillsToolContext(
-            registry: registry, searchAgent: SkillSearchAgent(searcher: searcher), mode: registry.mode)
-
-        let output = try await SearchSkill(query: "widget", limit: 2).execute(in: context)
+        let output = try await SearchSkill(query: "layer:project", limit: 2).execute(in: Self.makeFixtureContext())
 
         #expect(SkillLineReader.ids(in: try Self.successText(of: output)).count == 2)
     }
 
     @Test func listSkillWithANoMatchFilterReturnsOneLineNotACorrective() async throws {
-        let output = try await ListSkill(filter: "no-such-skill-exists").execute(in: Self.makeFixtureContext())
+        let output = try await ListSkill(filter: "xqzjvw").execute(in: Self.makeFixtureContext())
 
         #expect(output == "No skill matches this filter.")
     }
@@ -451,7 +434,7 @@ struct SkillOperationsTests {
         #expect(
             message
                 == "The skill id `\(id)` is not currently usable. Closest usable ids: \(id). "
-                + #"To find a skill, call the `skills` tool with {"op": "search skill", "query": "<the kind of work>"}."#
+                + #"To find a skill, call the `skills` tool with {"op": "search skills", "query": "<the kind of work>"}."#
         )
     }
 
@@ -460,12 +443,12 @@ struct SkillOperationsTests {
     @Test func resolverAcceptsTheCanonicalOpStrings() async throws {
         let tool = try Self.makeFixtureTool()
 
-        for op in ["search skill", "list skill", "use skill"] {
+        for op in ["search skills", "list skill", "use skill"] {
             let payload: GeneratedContent
             switch op {
             case "use skill":
                 payload = GeneratedContent(properties: ["op": op, "id": "commit", "arguments": ["fix parser"]])
-            case "search skill":
+            case "search skills":
                 payload = GeneratedContent(properties: ["op": op, "query": "commit"])
             default:
                 payload = GeneratedContent(properties: ["op": op])
@@ -698,7 +681,7 @@ struct SkillOperationsTests {
 
         #expect(
             tool.operations.map(\.opString) == [
-                "search skill", "list skills", "use skill", "show skill", "list resource", "read resource", "run script",
+                "search skills", "list skills", "use skill", "show skill", "list resource", "read resource", "run script",
                 "add skill", "edit skill", "remove skill", "enable skill", "disable skill",
                 "list diagnostics",
             ])

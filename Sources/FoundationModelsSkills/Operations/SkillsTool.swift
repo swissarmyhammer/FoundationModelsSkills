@@ -16,7 +16,7 @@ public enum SkillsTool {
     /// The fused tool's model- and CLI-facing name.
     ///
     /// `SkillCatalogText` names the tool in the load instruction of a
-    /// `search skill` or `list skills` answer.
+    /// `search skills` or `list skills` answer.
     internal static let toolName = "skills"
 
     /// The limit that each `make` factory had before the limit was optional.
@@ -76,13 +76,13 @@ public enum SkillsTool {
     public static func make(
         context: SkillsToolContext, catalogCharacterLimit: Int? = nil
     ) throws -> SkillsCatalogTool {
-        let catalog = context.registry.metadata().filter(context.visibilityPredicate)
+        let catalog = context.visibleSkills
         return try SkillsCatalogTool(
             context: context, name: toolName,
             description: SkillsToolDescription.make(catalog: catalog, characterLimit: catalogCharacterLimit),
             operations: operations(for: context.mode),
             resolver: makeResolver(), skillIDs: catalog.map(\.id),
-            skillsGraph: SkillsGraph(registry: context.registry))
+            skillsGraph: SkillsGraph(search: context.search, changeLog: ChangeLog()))
     }
 
     /// The operations of the tool in `mode`, in schema order.

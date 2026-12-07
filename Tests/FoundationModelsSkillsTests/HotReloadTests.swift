@@ -21,12 +21,9 @@ import Testing
 /// A `charlie` skill (`preload: true`, `disable-model-invocation: true`)
 /// rides alongside `alpha`/`bravo` across steps 1-3, so `preloadedBodies()`
 /// is genuinely exercised through an add/edit/remove -- not merely asserted
-/// empty because nothing in the scenario was ever preloaded. Its
-/// `disable-model-invocation: true` keeps it out of the search agent
-/// entirely (`SkillSearchAgent.update(items:)` filters to
-/// `isModelVisible` before ever reaching `MetadataSearcher`), so it never
-/// perturbs the embed-count/diagnostic assertions steps 1-2 already make
-/// about `alpha`/`bravo`.
+/// empty because nothing in the scenario was ever preloaded. The index has
+/// each skill, thus `charlie` is in it too, and a search of the model does not
+/// give it. An edit of its body does not change the text of the index.
 ///
 /// The count-only event tally, generic polling, "exactly one event" wait,
 /// and `SKILL.md` fixture-writing helpers all live in shared
@@ -171,14 +168,12 @@ struct HotReloadTests {
         #expect(blocked, "expected the embed catch-up to have started (and be blocked on the gate) by now")
 
         let searchAnswer = try await tool.call(
-            arguments: GeneratedContent(properties: ["op": "search skill", "query": "bravo"]))
+            arguments: GeneratedContent(properties: ["op": "search skills", "query": "bravo"]))
         #expect(
             SkillLineReader.ids(in: searchAnswer).contains("bravo"),
             "keyword/trigram search must succeed on a newly added item while its embed catch-up is still pending")
 
-        // `charlie` (`disable-model-invocation: true`) never reaches the
-        // search agent at all -- only `registry.preloadedBodies()` sees it
-        // -- so this read is unaffected by the still-closed gate.
+        // This read uses no embedder, thus the closed gate does not hold it.
         let preloadedAfterAdd = await registry.preloadedBodies()
 
         await embedGate.open()
@@ -187,10 +182,10 @@ struct HotReloadTests {
         let caughtUp = await Self.waitForDiagnostic(
             diagnostics, timeout: ReloadTestSupport.expectedSignalTimeout
         ) { diagnostic in
-            if case .embedCatchUp(_, let total) = diagnostic { return total == 2 }
+            if case .embedCatchUp(_, let total) = diagnostic { return total == 3 }
             return false
         }
-        #expect(caughtUp, "expected an .embedCatchUp diagnostic covering both catalog items")
+        #expect(caughtUp, "expected an .embedCatchUp diagnostic covering each catalog item")
 
         return preloadedAfterAdd
     }
@@ -229,7 +224,7 @@ struct HotReloadTests {
         let countAfterRealEdit = embedder.embeddedTextCount
         #expect(
             countAfterRealEdit == countBeforeEdit + 1,
-            "only the changed, searcher-visible item should re-embed -- charlie is model-hidden and never reaches the embedder"
+            "only the item with a new description should re-embed -- the body of charlie is not in the index"
         )
 
         let preloadedAfterEdit = await registry.preloadedBodies()
@@ -249,7 +244,7 @@ struct HotReloadTests {
     // MARK: - Step 3: remove
 
     /// Removes `alpha` and `charlie`, confirming `alpha`'s id disappears
-    /// from `search skill` / `list skill`, that `use skill` against it draws
+    /// from `search skills` / `list skill`, that `use skill` against it draws
     /// the corrective naming the closest usable ids, and that `charlie`'s
     /// preloaded body no longer survives in `preloadedBodies()`.
     ///
@@ -272,7 +267,7 @@ struct HotReloadTests {
         try await ReloadTestSupport.expectExactlyOneEvent(updates, since: baseline, of: registry, in: root)
 
         let searchAnswer = try await tool.call(
-            arguments: GeneratedContent(properties: ["op": "search skill", "query": "alpha"]))
+            arguments: GeneratedContent(properties: ["op": "search skills", "query": "alpha"]))
         #expect(!SkillLineReader.ids(in: searchAnswer).contains("alpha"))
 
         let listAnswer = try await tool.call(arguments: GeneratedContent(properties: ["op": "list skill"]))
@@ -314,7 +309,7 @@ struct HotReloadTests {
         try await ReloadTestSupport.expectExactlyOneEvent(updates, since: baseline, of: registry, in: root)
 
         let searchAnswer = try await tool.call(
-            arguments: GeneratedContent(properties: ["op": "search skill", "query": "bravo"]))
+            arguments: GeneratedContent(properties: ["op": "search skills", "query": "bravo"]))
         #expect(!SkillLineReader.ids(in: searchAnswer).contains("bravo"))
 
         let useAnswer = try await tool.call(

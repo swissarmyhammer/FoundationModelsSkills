@@ -22,7 +22,7 @@ struct SkillCatalogConformanceTests {
     private static let newSkillID = "fresh"
 
     /// An id that no skill has.
-    private static let missingSkillID = "nosuchskill"
+    private static let missingSkillID = "xqzjvw"
 
     /// A text that only the description of ``otherSkillID`` holds, in another
     /// case.
@@ -38,7 +38,7 @@ struct SkillCatalogConformanceTests {
 
         let problems = await GraphQLCatalogConformance.problems(
             tool: fixture.tool, endpoint: fixture.graph, rules: SkillsGraph.rules, noun: .skill,
-            columns: [.layer, .enabled, .diagnostics, .content, .path])
+            columns: [.layer, .enabled, .diagnostics, .content, .path, .search])
 
         #expect(problems == [])
     }

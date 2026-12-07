@@ -1,4 +1,5 @@
 import FoundationModelsExtras
+import FoundationModelsMetadataRegistry
 
 /// A YAML scalar/collection value, used for `SkillFrontmatter.metadata`'s
 /// arbitrary-typed values and for `arguments:`'s dual spelling (a
@@ -149,6 +150,14 @@ public struct SkillFrontmatter: Sendable, Equatable {
     /// be raised downstream.
     public var partial: Bool?
 
+    // MARK: - The frontmatter as it is
+
+    /// Each top-level key of the file with its value, as the author wrote it.
+    ///
+    /// The search reads it (`SkillMetadata.searchMetadata`). Only the decoder
+    /// fills it; the direct initializer leaves it empty.
+    public internal(set) var values: [String: FrontmatterValue] = [:]
+
     // MARK: - Diagnostics
 
     /// Top-level keys this decoder does not recognize, sorted for
@@ -247,8 +256,12 @@ extension SkillFrontmatter: Decodable {
     ///
     /// The `enabled` key is known too. Extras reads it, and this decoder
     /// does not: the registry leaves a skill that is off out of the catalog.
+    /// The keys that have one meaning in each search are known for the same
+    /// reason: the metadata registry reads them.
     private static let knownTopLevelKeys: Set<String> =
-        Self.specFieldKeys.union(ExtensionKey.allCases.map(\.rawValue)).union([FrontmatterEnablement.key])
+        Self.specFieldKeys.union(ExtensionKey.allCases.map(\.rawValue)).union([
+            FrontmatterEnablement.key, SearchMetadata.Key.tags, SearchMetadata.Key.created, SearchMetadata.Key.updated,
+        ])
 
     /// Extension-field spellings, shared between top-level lookup and
     /// `metadata.*` lookup so the two stay in lockstep.
@@ -458,6 +471,9 @@ extension SkillFrontmatter: Decodable {
             expectedType: Self.booleanExtensionFieldTypeDescription, metadata: metadata, notes: &notes)
 
         self.notes = notes
+        values = try container.allKeys.reduce(into: [:]) { values, key in
+            values[key.stringValue] = try container.decode(FrontmatterValue.self, forKey: key)
+        }
         self.unknownTopLevelKeys =
             container.allKeys
             .map(\.stringValue)

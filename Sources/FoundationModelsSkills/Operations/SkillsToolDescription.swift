@@ -19,7 +19,7 @@
 ///    keeps a minimum of one full word.
 /// 3. The ids only, on one comma-separated line.
 /// 4. As many ids as fit, then a line with the count of the ids that are
-///    not listed, and the tip to find them with `search skill`.
+///    not listed, and the tip to find them with `search skills`.
 ///
 /// The fixed sentences are never cut. The text holds no tag, XML, or other
 /// wrapper.
@@ -42,7 +42,7 @@ internal enum SkillsToolDescription {
     private static let noSkillsLine = "No skills are installed now."
 
     /// The words after the count on the last line of step 4.
-    private static let notListedNote = "more skills are not listed. Find them with `search skill`."
+    private static let notListedNote = "more skills are not listed. Find them with `search skills`."
 
     /// The text between two ids on the id line of steps 3 and 4.
     private static let idSeparator = ", "

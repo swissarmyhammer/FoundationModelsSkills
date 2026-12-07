@@ -1,4 +1,4 @@
-/// Reads the skill ids back out of the plain text of a `search skill` or
+/// Reads the skill ids back out of the plain text of a `search skills` or
 /// `list skill` answer.
 ///
 /// Each skill of an answer is on one line: `- <id>: <description>`, or
@@ -17,7 +17,7 @@ enum SkillLineReader {
 
     /// Gives the id of each skill line of `answer`, in line order.
     ///
-    /// - Parameter answer: The plain text of one `search skill` or
+    /// - Parameter answer: The plain text of one `search skills` or
     ///   `list skill` answer.
     /// - Returns: The skill ids, in the order the answer gives them. Empty
     ///   for an answer with no skill line.

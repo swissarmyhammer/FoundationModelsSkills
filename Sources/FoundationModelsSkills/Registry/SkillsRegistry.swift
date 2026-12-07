@@ -1,5 +1,6 @@
 import Foundation
 import FoundationModelsExtras
+import FoundationModelsMetadataRegistry
 import Synchronization
 import Tracing
 
@@ -38,17 +39,25 @@ public struct SkillMetadata: Sendable, Equatable {
     public var parameters: [String]
 
     /// Whether this skill is currently eligible for the model-facing
-    /// surface: `search skill`/`list skills`/`use skill`.
+    /// surface: `search skills`/`list skills`/`use skill`.
     public var isModelVisible: Bool
 
     /// The marketplace this skill came from, for example
     /// `swissarmyhammer-skills@1a2b3c4`, or `nil` for a local skill.
     ///
     /// Display only, for a host that reads `SkillsRegistry.metadata()`. The
-    /// model-facing `list skills` and `search skill` lines do not show it. It
+    /// model-facing `list skills` and `search skills` lines do not show it. It
     /// stays out of `renderBlock()`, thus a marketplace name can never
     /// change how a search ranks a skill.
     public var source: String?
+
+    /// The keys and the values that a term of a search query can name: the
+    /// frontmatter of the `SKILL.md` as it is, the rendered description, the
+    /// dates, and the layer, with a reference to the marketplace.
+    ///
+    /// `SkillsRegistry` fills it. It stays empty in a value that a caller
+    /// makes, until the caller sets it.
+    public var searchMetadata = SearchMetadata()
 
     /// Creates a `SkillMetadata` by directly assigning every field.
     ///
@@ -778,6 +787,8 @@ public struct SkillsRegistry: Sendable {
         /// The marketplace `winningLayer` came from, or `nil` for a local
         /// skill.
         let marketplace: MarketplaceProvenance?
+        /// The dates of the winning `SKILL.md`, read with this generation.
+        let fileDates: SkillFileDates
         let isModelVisible: Bool
         let isUserInvocable: Bool
         let isPreloaded: Bool
@@ -808,6 +819,7 @@ public struct SkillsRegistry: Sendable {
             self.winningLayer = winningLayer
             self.contributingDirectories = contributingDirectories
             self.marketplace = marketplace
+            fileDates = SkillFileDates(of: SkillDiscovery.skillFileURL(in: discovered.skillDirectory))
 
             let visibility = ResolvedVisibility(validated: validated)
             isModelVisible = visibility.isModelVisible
@@ -1211,16 +1223,45 @@ public struct SkillsRegistry: Sendable {
     ///
     /// - Returns: One `SkillMetadata` per catalog entry, sorted by id.
     public func metadata() -> [SkillMetadata] {
-        sortedCatalogEntries()
-            .map { entry in
-                SkillMetadata(
-                    id: entry.id,
-                    description: renderedDescription(entry: entry),
-                    metadata: renderedMetadataFields(entry: entry),
-                    parameters: parameterSummaries(entry: entry),
-                    isModelVisible: entry.isModelVisible,
-                    source: entry.marketplace?.displayText)
-            }
+        sortedCatalogEntries().map { metadataRow(for: $0, isEnabled: true) }
+    }
+
+    /// The items of the search: the rows of `metadata()`, and one row for
+    /// each skill that its `enabled` key turns off, sorted by id.
+    ///
+    /// The `skills` endpoint shows a skill that is off, and the tool does
+    /// not. The two use one index, thus the index has each skill, and the
+    /// caller of a search tells which ones it can see.
+    ///
+    /// - Returns: One row for each skill. A skill that is off is never
+    ///   visible to the model.
+    internal func searchItems() -> [SkillMetadata] {
+        let generation = catalogBox.snapshot
+        let enabled = generation.catalog.values.map { metadataRow(for: $0, isEnabled: true) }
+        let disabled = generation.disabled.values.map { metadataRow(for: $0, isEnabled: false) }
+        return (enabled + disabled).sorted { $0.id < $1.id }
+    }
+
+    /// Builds one `metadata()` row for `entry`.
+    ///
+    /// - Parameters:
+    ///   - entry: The catalog entry to build a row for.
+    ///   - isEnabled: Whether the skill is on.
+    /// - Returns: The row.
+    private func metadataRow(for entry: CatalogEntry, isEnabled: Bool) -> SkillMetadata {
+        let description = renderedDescription(entry: entry)
+        var row = SkillMetadata(
+            id: entry.id,
+            description: description,
+            metadata: renderedMetadataFields(entry: entry),
+            parameters: parameterSummaries(entry: entry),
+            isModelVisible: isEnabled && entry.isModelVisible,
+            source: entry.marketplace?.displayText)
+        row.searchMetadata = SearchMetadata(
+            ofSkill: entry.id, description: description, frontmatter: entry.frontmatter.values,
+            dates: entry.fileDates, layer: entry.winningLayer.source, isEnabled: isEnabled,
+            marketplaceID: entry.marketplace?.id)
+        return row
     }
 
     /// The `description:` of `entry`, rendered through render passes 1 and 3
@@ -1578,7 +1619,10 @@ public struct SkillsRegistry: Sendable {
     /// hold a skill that does not load, and the marketplace commit of each
     /// layer that they name.
     private struct CatalogFingerprint: Sendable, Equatable {
-        /// The `metadata()` rows, which `onReload` publishes.
+        /// The `metadata()` rows, which `onReload` publishes, with no search
+        /// metadata. That metadata has the dates of the files, and a new date
+        /// of a file with the same text is not a change of the catalog. The
+        /// rest of it is in `contents`.
         let metadata: [SkillMetadata]
 
         /// The `skillContents()` values, the skills that are off included.
@@ -1592,7 +1636,11 @@ public struct SkillsRegistry: Sendable {
         ///
         /// - Parameter registry: The registry to read.
         init(of registry: SkillsRegistry) {
-            metadata = registry.metadata()
+            metadata = registry.metadata().map { row in
+                var row = row
+                row.searchMetadata = SearchMetadata()
+                return row
+            }
             contents = registry.skillContents()
             diagnostics = registry.diagnostics
         }

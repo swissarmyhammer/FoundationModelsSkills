@@ -59,7 +59,7 @@ final class FakeEmbedder: PooledEmbedding {
     }
 
     /// The total number of texts passed to `embed(texts:)` across every call
-    /// so far.
+    /// so far, without the marker skill of `ReloadTestSupport.settle`.
     var embeddedTextCount: Int { counter.count }
 
     /// Gives one all-zero vector for each text, and counts the texts.
@@ -68,7 +68,7 @@ final class FakeEmbedder: PooledEmbedding {
     /// - Returns: One all-zero vector of `vectorLength` values for each text.
     func embed(texts: [String]) async throws -> [[Float]] {
         if let gate { await gate.waitUntilOpen() }
-        counter.increment(by: texts.count)
+        counter.increment(by: texts.filter { !$0.hasPrefix(ReloadTestSupport.markerSkillID) }.count)
         return texts.map { _ in [Float](repeating: 0, count: vectorLength) }
     }
 }

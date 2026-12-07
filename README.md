@@ -76,12 +76,17 @@ The tool shows the catalog to the model before it plans. Its description lists
 each visible skill with its description, and tells the model to load each skill
 that helps with any part of the task with `use skill`. The `id` field of its
 schema is a plain string. The description and the schema are fixed when the
-tool is made. A skill that a hot reload adds is found by `search skill` and
+tool is made. A skill that a hot reload adds is found by `search skills` and
 loads with `use skill` in the same session. The next session gets it in the
 description. An unknown id gets a corrective that names the closest usable ids
-and the `search skill` call. The list has no limit, unless the host
+and the `search skills` call. The list has no limit, unless the host
 gives one with `catalogCharacterLimit`. See
 [`docs/operations.md`](docs/operations.md).
+
+`search skills`, the `filter` of `list skills` and the `searchSkills` query of
+the endpoint use the one search of FoundationModelsMetadataRegistry. A skill
+gives its frontmatter to that search, thus a query can use its tags, its dates
+and its own keys. See [`docs/operations.md`](docs/operations.md#the-search).
 
 `show skill` gives the fields and the source text of one skill, also one that is
 off. It does not load the skill.

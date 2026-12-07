@@ -152,7 +152,7 @@ public struct UseSkill: OperationDefinition {
 
     /// The corrective for an `id` that is unknown, stale, or not visible on
     /// the surface of the call: the closest usable ids and the
-    /// `search skill` call (`UnusableSkillIDText`).
+    /// `search skills` call (`UnusableSkillIDText`).
     ///
     /// - Parameters:
     ///   - catalog: The catalog snapshot to take the usable ids from.

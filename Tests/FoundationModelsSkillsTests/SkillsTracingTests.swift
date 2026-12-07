@@ -51,7 +51,6 @@ struct SkillsTracingTests {
         SkillsTracing.AttributeKey.searchLimit,
         SkillsTracing.AttributeKey.searchResultCount,
         SkillsTracing.AttributeKey.searchTier,
-        SkillsTracing.AttributeKey.searchFallback,
         SkillsTracing.AttributeKey.diagnosticCount,
         SkillsTracing.AttributeKey.errorType,
     ]
@@ -106,11 +105,6 @@ struct SkillsTracingTests {
     @Test func theErrorTypeMetadataKeyIsTheErrorTypeAttributeKey() {
         #expect(Self.metadataKeys == [SkillsTracing.AttributeKey.errorType])
         #expect(SkillsTracing.AttributeKey.errorType == "error.type")
-    }
-
-    @Test func theSearchTierValuesAreSelectionAndRetrieval() {
-        #expect(SkillsTracing.SearchTier.selection.rawValue == "selection")
-        #expect(SkillsTracing.SearchTier.retrieval.rawValue == "retrieval")
     }
 
     // MARK: - Tracer

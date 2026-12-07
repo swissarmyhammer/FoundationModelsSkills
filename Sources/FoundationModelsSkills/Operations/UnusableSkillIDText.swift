@@ -4,7 +4,7 @@
 ///
 /// The `id` field of the schema of the `skills` tool is a plain string, thus
 /// a model can guess an id. The corrective names the closest usable ids and
-/// gives the exact `search skill` call, thus the model can try again.
+/// gives the exact `search skills` call, thus the model can try again.
 ///
 /// The measure of closeness is the edit distance: the fewest one-character
 /// insertions, deletions, and substitutions that turn the given id into a
@@ -18,12 +18,12 @@ internal enum UnusableSkillIDText {
     /// The most usable ids that the corrective names.
     private static let closestIDLimit = 5
 
-    /// The query placeholder of the `search skill` call: the kind of work, as
-    /// the description of `search skill` asks for.
+    /// The query placeholder of the `search skills` call: the kind of work, as
+    /// the description of `search skills` asks for.
     private static let searchQueryPlaceholder = "<the kind of work>"
 
     /// The last sentence of a corrective that names usable ids: the exact
-    /// `search skill` call.
+    /// `search skills` call.
     private static let searchSentence =
         "To find a skill, "
         + SkillCatalogText.callTheTool(with: SkillCatalogText.searchCall(query: searchQueryPlaceholder)) + "."
@@ -36,7 +36,7 @@ internal enum UnusableSkillIDText {
     ///   - visibilityPredicate: Which catalog entries are usable on the
     ///     surface of the call.
     /// - Returns: The corrective: the closest usable ids and the
-    ///   `search skill` call, or the sentence that no skill is usable.
+    ///   `search skills` call, or the sentence that no skill is usable.
     internal static func message(
         id: String, catalog: [SkillMetadata], visibilityPredicate: (SkillMetadata) -> Bool
     ) -> String {

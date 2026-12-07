@@ -220,7 +220,7 @@ struct SkillsCLITests {
 
         let cliResult = await driver.run(arguments: ["skill", "search", "--query", "commit"])
         let modelOutput = try await modelTool.call(
-            arguments: GeneratedContent(properties: ["op": "search skill", "query": "commit"]))
+            arguments: GeneratedContent(properties: ["op": "search skills", "query": "commit"]))
 
         // The CLI prints the JSON string of the answer; the model gets the
         // same answer as plain text.

@@ -52,6 +52,25 @@ public final class SkillsReloadFollower: Sendable {
         }
     }
 
+    /// Creates a follower that gives the agent each skill of a registry, the
+    /// skills that are off included, after each reload.
+    ///
+    /// A search reads the registry itself (`SkillSearch`). The follower does
+    /// the work of a reload, for example the embedding, before that search.
+    ///
+    /// - Parameters:
+    ///   - reloads: The already-subscribed `onReload` stream of `registry`.
+    ///   - registry: The registry. The task holds only its `detachedReader`.
+    ///   - agent: The search agent that gets the skills.
+    init(reloads: AsyncStream<[SkillMetadata]>, registry: SkillsRegistry, agent: SkillSearchAgent) {
+        let reader = registry.detachedReader
+        forwarding = Task {
+            for await _ in reloads {
+                await agent.update(from: reader)
+            }
+        }
+    }
+
     /// Cancels the forwarding task, thus no forward outlives its follower.
     ///
     /// The loop needs no cancellation test of its own: an `AsyncStream`
