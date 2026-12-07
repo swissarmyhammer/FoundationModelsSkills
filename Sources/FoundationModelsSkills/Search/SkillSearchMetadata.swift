@@ -5,6 +5,10 @@ extension SearchMetadata {
     /// The key of the layer of a skill, the name of the field of the endpoint.
     private static let layerKey = "layer"
 
+    /// The key of the tags in the `metadata` map, where the Agent Skills
+    /// specification puts the keys that it does not define.
+    private static let nestedTagsKey = "metadata.tags"
+
     /// The noun of the item that gives a marketplace skill. A query names the
     /// marketplace with `marketplace:<id>` or `@<id>`.
     private static let marketplaceNoun = "marketplace"
@@ -13,7 +17,8 @@ extension SearchMetadata {
     ///
     /// The frontmatter goes to the registry as it is. The id is the name of a
     /// skill, the rendered description replaces the raw one, and a date of the
-    /// file is there only when the frontmatter does not have that date.
+    /// file is there only when the frontmatter does not have that date. The tags
+    /// are the top-level `tags` and the `tags` of the `metadata` map together.
     ///
     /// - Parameters:
     ///   - id: The id of the skill.
@@ -30,6 +35,8 @@ extension SearchMetadata {
         layer: DotfolderStack.Source, isEnabled: Bool, marketplaceID: String?
     ) {
         var values = frontmatter.mapValues(MetadataValue.init)
+        let nestedTags = SearchMetadata(values)[Self.nestedTagsKey].map(MetadataValue.scalar)
+        values[Key.tags] = .list([values[Key.tags] ?? .null] + nestedTags)
         values[Key.name] = .text(id)
         values[Key.description] = .text(description)
         values[Self.layerKey] = .text(SkillsGraphLayerName(layer).rawValue)

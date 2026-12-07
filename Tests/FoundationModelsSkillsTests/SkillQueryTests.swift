@@ -84,6 +84,23 @@ struct SkillQueryTests {
         #expect(page.ids == expected)
     }
 
+    /// A tag of the `metadata` map is a tag, with the top-level tags. The key
+    /// `metadata.tags` stays as it is.
+    @Test(arguments: [
+        ("#inner", ["list", "text"]), ("#outer", ["list"]), ("#more", ["list"]),
+        ("metadata.tags:inner", ["list", "text"]), ("metadata.tags:outer", []),
+    ])
+    func aTagOfTheMetadataMapIsATag(query: String, expected: [String]) async throws {
+        let fixture = try await Fixture(files: [
+            "list": "---\nname: list\ndescription: Does it.\ntags: [outer]\nmetadata:\n  tags: [inner, more]\n---\nDo it.\n",
+            "text": "---\nname: text\ndescription: Does it.\nmetadata:\n  tags: inner\n---\nDo it.\n",
+        ])
+        defer { fixture.remove() }
+
+        #expect(SkillLineReader.ids(in: try await fixture.call(["query": query])).sorted() == expected)
+        #expect(try await fixture.page(query: query, first: Self.wholePage).ids.sorted() == expected)
+    }
+
     /// The endpoint gives a skill that is off, and the tool does not.
     @Test func onlyTheEndpointGivesASkillThatIsOff() async throws {
         let fixture = try await Fixture(files: Self.files)

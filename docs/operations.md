@@ -122,7 +122,8 @@ A skill gives this metadata to the search:
 
 - Each key of the frontmatter, as it is. A key in the `metadata` map has the
   name `metadata.<key>`.
-- `name` (the id), `description`, and `tags`.
+- `name` (the id), `description`, and `tags`. The tags are the top-level `tags`
+  and the `tags` of the `metadata` map together.
 - `created` and `updated`. When the frontmatter does not have them, they are
   the dates of the `SKILL.md` file.
 - `layer` and `enabled`, and a reference to the marketplace of the skill.
