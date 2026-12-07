@@ -45,11 +45,7 @@ public final class SkillsReloadFollower: Sendable {
     ///     above before you build one.
     ///   - agent: The search agent every publication goes to.
     public init(reloads: AsyncStream<[SkillMetadata]>, agent: SkillSearchAgent) {
-        forwarding = Task {
-            for await items in reloads {
-                await agent.update(items: items)
-            }
-        }
+        forwarding = Self.forward(reloads) { await agent.update(items: $0) }
     }
 
     /// Creates a follower that gives the agent each skill of a registry, the
@@ -64,9 +60,22 @@ public final class SkillsReloadFollower: Sendable {
     ///   - agent: The search agent that gets the skills.
     init(reloads: AsyncStream<[SkillMetadata]>, registry: SkillsRegistry, agent: SkillSearchAgent) {
         let reader = registry.detachedReader
-        forwarding = Task {
-            for await _ in reloads {
-                await agent.update(from: reader)
+        forwarding = Self.forward(reloads) { _ in await agent.update(from: reader) }
+    }
+
+    /// Starts the task that runs `action` for each publication, in order.
+    ///
+    /// - Parameters:
+    ///   - reloads: The reload stream.
+    ///   - action: The work for one publication. It must not capture a
+    ///     follower.
+    /// - Returns: The task.
+    private static func forward(
+        _ reloads: AsyncStream<[SkillMetadata]>, to action: @escaping @Sendable ([SkillMetadata]) async -> Void
+    ) -> Task<Void, Never> {
+        Task {
+            for await items in reloads {
+                await action(items)
             }
         }
     }

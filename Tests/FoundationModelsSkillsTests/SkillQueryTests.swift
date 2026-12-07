@@ -150,6 +150,7 @@ struct SkillQueryTests {
         #expect(metadata.references == [MetadataReference(noun: "marketplace", id: "shop")])
         #expect(metadata["layer"] == [.text("MARKETPLACE")])
         #expect(metadata["updated"].isEmpty)
+        #expect(metadata.values["tags"] == nil, "a skill with no tags must not have the key")
     }
 
     /// The old name `search skill` gives the same answer as `search skills`.
