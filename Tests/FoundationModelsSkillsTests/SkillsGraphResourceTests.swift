@@ -77,7 +77,8 @@ struct SkillsGraphResourceTests {
 
         #expect(
             await GraphQLPageConformance.problems(
-                ofList: "listResources", on: fixture.graph, id: "path", arguments: #"id: "\#(Self.pagedID)""#) == [])
+                ofList: "listResources", on: fixture.graph, id: "path", arguments: #"id: "\#(Self.pagedID)""#,
+                otherValues: ["id": #""\#(Self.offID)""#], otherLists: ["searchSkills": #"query: "paged""#]) == [])
     }
 
     /// `listResources` gives the rows and the total of `list resource`.

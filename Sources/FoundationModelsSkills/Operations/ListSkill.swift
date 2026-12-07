@@ -156,7 +156,8 @@ public struct ListSkill: OperationDefinition {
             }
             emptyMessage = Self.noMoreMessage
         }
-        let page = try ListPaging.page(of: matches, id: \.id, order: nil, request: request)
+        let page = try ListPaging.page(
+            of: matches, id: \.id, order: nil, request: request, list: SkillPageList.skills(filter: filter))
         return try await SkillCatalogText.listPage(page, emptyMessage: emptyMessage, nextLine: nextPageInstruction)
     }
 

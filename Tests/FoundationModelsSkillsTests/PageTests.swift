@@ -187,8 +187,11 @@ struct PageTests {
 
     // MARK: - The endpoint
 
-    /// The list `skills` and its alias `listSkills` pass the page check of
-    /// FoundationModelsExtras over ``GraphQLPageConformance/itemCount`` skills.
+    /// The list `skills` passes the page check of FoundationModelsExtras over
+    /// ``GraphQLPageConformance/itemCount`` skills. The check takes the
+    /// canonical field: an alias, such as `listSkills`, is the same list, thus
+    /// its cursor is valid in `skills`; `SkillNounAliasTests` tests the
+    /// aliases.
     /// The check reads a flat id of each item, thus it cannot read the pages
     /// of `searchSkills`, whose items hold the skill in `item`.
     @Test func theListsOfTheEndpointPassThePageCheck() async throws {
@@ -201,9 +204,25 @@ struct PageTests {
         let context = try FixtureLibrary.makeSkillsToolContext(registry: SkillsRegistry(roots: [root], mode: .open))
         let endpoint = try #require(try SkillsTool.make(context: context).graphQLEndpoints.first)
 
-        #expect(await GraphQLPageConformance.problems(ofList: "skills", on: endpoint) == [])
-        #expect(await GraphQLPageConformance.problems(ofList: "listSkills", on: endpoint) == [])
+        let problems = await GraphQLPageConformance.problems(
+            ofList: "skills", on: endpoint, otherValues: ["filter": ##""#paged""##],
+            otherLists: Self.otherLists(resourceID: "skill-01"))
+        #expect(problems == [])
     }
+
+    /// The arguments of each other list field of the endpoint that requires
+    /// some, for the check of the list of a cursor: a cursor of one list must
+    /// give `INVALID_CURSOR` in each other list.
+    ///
+    /// - Parameter resourceID: The id of a skill that loads, for
+    ///   `listResources`.
+    /// - Returns: The arguments of `searchSkills` and `listResources`.
+    private static func otherLists(resourceID: String) -> [String: String] {
+        ["searchSkills": #"query: "paged""#, "listResources": #"id: "\#(resourceID)""#]
+    }
+
+    /// The skill that loads in the fixture of the diagnostics.
+    private static let liveSkillID = "live-skill"
 
     // MARK: - The diagnostics
 
@@ -218,6 +237,9 @@ struct PageTests {
         for id in brokenIDs {
             _ = try LayerFixtureSupport.writeTextFile("---\nname: [unterminated\n---\nBody.\n", at: "\(id)/SKILL.md", in: root)
         }
+        // One skill that loads, for the list `listResources` of the check of
+        // the other lists. It gives no finding.
+        try ReloadTestSupport.writeSkillFile(id: Self.liveSkillID, in: root)
         let context = try FixtureLibrary.makeSkillsToolContext(registry: SkillsRegistry(roots: [root], mode: .open))
         let endpoint = try #require(try SkillsTool.make(context: context).graphQLEndpoints.first)
 
@@ -228,7 +250,9 @@ struct PageTests {
 
         #expect(pages.map(\.count) == [10, 1])
         #expect(pages.flatMap { $0 }.sorted() == brokenIDs)
-        #expect(await GraphQLPageConformance.problems(ofList: "diagnostics", on: endpoint) == [])
+        #expect(
+            await GraphQLPageConformance.problems(
+                ofList: "diagnostics", on: endpoint, otherLists: Self.otherLists(resourceID: Self.liveSkillID)) == [])
         #expect(try await ListDiagnostics(limit: 0, cursor: nil).execute(in: context).hasPrefix("INVALID_PAGE_SIZE: "))
         #expect(try await ListDiagnostics(limit: nil, cursor: "no").execute(in: context).hasPrefix("INVALID_CURSOR: "))
     }

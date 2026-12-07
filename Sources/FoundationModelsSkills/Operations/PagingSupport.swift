@@ -12,26 +12,36 @@ extension PageError {
     }
 }
 
-extension Page {
-    /// Gives the cursor of the next page when the answer shows only the first
-    /// `count` items of this page.
+/// The lists of the pages of a skill: the name and the parts of each
+/// `PageList`. A cursor holds the key of its list, thus a cursor of one list
+/// gives `INVALID_CURSOR` in another. The tool and the endpoint of one list
+/// read the same name here, thus their cursors agree.
+internal enum SkillPageList {
+    /// The list of the skills, with the filter as its one part. A blank
+    /// filter is no filter.
     ///
-    /// When the answer shows each item, the cursor is ``Page/nextCursor``.
-    /// When it shows fewer, the cursor names the last item that it shows, so
-    /// that the next page starts with the first item that was cut. This is
-    /// the cursor that `ListPaging.page(of:id:order:request:)` gives for an
-    /// item with no order value.
-    ///
-    /// - Parameters:
-    ///   - count: The number of items that the answer shows.
-    ///   - id: Gives the id of an item, the id of its cursor.
-    /// - Returns: The cursor, or `nil` when no item follows.
-    internal func cursor(afterShowing count: Int, id: (Item) -> String) -> String? {
-        guard count < items.count else { return nextCursor }
-        return items.prefix(count).last.map { PageCursor(id: id($0), orderValue: nil).text }
+    /// - Parameter filter: The filter of the list, or `nil`.
+    /// - Returns: The list.
+    internal static func skills(filter: String?) -> PageList {
+        let parts = filter.flatMap { $0.isBlank ? nil : ["filter=\($0)"] } ?? []
+        return PageList(skillsName, parts: parts)
     }
-}
 
+    /// The list of the files of one skill.
+    ///
+    /// - Parameter id: The id of the skill.
+    /// - Returns: The list.
+    internal static func resources(of id: String) -> PageList {
+        PageList(resourcesName, parts: [id])
+    }
+
+    /// The name of the list of the skills: the root field `skills`.
+    private static let skillsName = "skills"
+
+    /// The name of the list of the files of a skill: the root field
+    /// `listResources`.
+    private static let resourcesName = "listResources"
+}
 /// The page parameters of an operation of the tool: their names, and their
 /// names in the endpoint. Each list operation and the endpoint read these
 /// names, thus the tool and the endpoint cannot differ on them.

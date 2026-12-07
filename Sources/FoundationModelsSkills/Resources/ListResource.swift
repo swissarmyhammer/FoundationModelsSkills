@@ -143,7 +143,8 @@ public struct ListResource: OperationDefinition {
             let rows = Self.listedRows(in: overlay)
             let page: Page<ResourceRow>
             do throws(PageError) {
-                page = try ListPaging.page(of: rows, id: \.path, order: nil, request: request)
+                page = try ListPaging.page(
+                    of: rows, id: \.path, order: nil, request: request, list: SkillPageList.resources(of: id))
             } catch {
                 return .corrective(error.correctiveText)
             }
@@ -166,7 +167,7 @@ public struct ListResource: OperationDefinition {
     ) async throws -> ListResourceResult {
         func result(_ rows: [ResourceRow]) -> ListResourceResult {
             ListResourceResult(
-                id: id, resources: rows, total: total, nextCursor: page.cursor(afterShowing: rows.count, id: \.path))
+                id: id, resources: rows, total: total, nextCursor: page.cursor(afterShowing: rows.count))
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]

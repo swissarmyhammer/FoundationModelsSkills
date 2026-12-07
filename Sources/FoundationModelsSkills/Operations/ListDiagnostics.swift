@@ -60,15 +60,15 @@ public struct ListDiagnostics: OperationDefinition {
     /// can see.
     public static let isReadOnly = true
 
-    /// This operation's parameters: `limit` and `cursor`, both optional,
-    /// with the names of the endpoint, `first` and `after`, as aliases.
+    /// This operation's parameters: `limit` and `cursor`, both optional.
     ///
-    /// The alias table of the noun `skill` gives these aliases to the list
-    /// operations of a skill. The noun of this operation is `diagnostics`,
-    /// which no table of the tool has, thus the operation declares them.
+    /// The aliases `first` and `after` come from the shared table of the noun
+    /// `diagnostics` of FoundationModelsExtras, which the resolver uses when
+    /// no table of the tool names the noun. Thus this operation declares no
+    /// alias of its own.
     public static let parameterMetadata: [ParamMeta] = [
-        PageParameter.limitMeta,
-        PageParameter.cursorMeta,
+        ParamMeta(name: limitKey, type: .integer, required: false, description: SharedParameterText.limit),
+        ParamMeta(name: cursorKey, type: .string, required: false, description: SharedParameterText.cursor),
     ]
 
     /// The `GeneratedContent` property name for `limit`.

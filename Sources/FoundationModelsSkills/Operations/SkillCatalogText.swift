@@ -90,7 +90,7 @@ internal enum SkillCatalogText {
     ) async throws -> String {
         let budget = ToolContext.current?.modelTextBudget
         func next(after skills: [SkillMetadata]) -> String? {
-            page.cursor(afterShowing: skills.count, id: \.id)
+            page.cursor(afterShowing: skills.count)
         }
         func readingItem(_ skill: SkillMetadata) -> String {
             "Call \(ShowSkill.opString) with the id `\(skill.id)` for the whole skill."

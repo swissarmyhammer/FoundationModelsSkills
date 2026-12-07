@@ -120,4 +120,23 @@ struct SkillFrontmatterBytesTests {
         #expect(answer.contains("Change the file by hand, or give its full text with `edit skill` and `content`."))
         #expect(try fixture.fileText() == flow)
     }
+
+    // MARK: - A key that the operation does not have
+
+    /// `edit skill` with a wrong key, `tittle`, runs with the keys that it
+    /// knows, and its answer names the key that it ignored (Extras 1768128).
+    @Test func editSkillWithAWrongKeyRunsAndNamesIt() async throws {
+        let fixture = try Fixture(text: Self.original)
+        defer { fixture.remove() }
+
+        let answer = try await fixture.call([
+            "op": "edit skill", "id": Self.skillID, "description": "A new description.", "tittle": "Wrong.",
+        ])
+
+        #expect(answer.contains("ignored: tittle"))
+        #expect(
+            try fixture.fileText()
+                == Self.original.replacingOccurrences(
+                    of: "description: 'Keeps each byte.'", with: "description: A new description."))
+    }
 }

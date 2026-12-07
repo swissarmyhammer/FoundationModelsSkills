@@ -268,7 +268,8 @@ struct SkillsGraphResolver: Sendable {
         if let filter = arguments.filter, !filter.isBlank {
             ids = try SkillFilter(filter).skills(of: registry.searchItems()).map(\.id)
         }
-        let page = try ListPaging.page(of: ids, id: { $0 }, order: nil, request: request)
+        let page = try ListPaging.page(
+            of: ids, id: { $0 }, order: nil, request: request, list: SkillPageList.skills(filter: arguments.filter))
         return SkillsGraphSkillPage(
             items: page.items.compactMap { contents[$0].map(SkillsGraphSkill.init) }, nextCursor: page.nextCursor)
     }
