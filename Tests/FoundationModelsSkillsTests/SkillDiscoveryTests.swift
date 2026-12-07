@@ -87,6 +87,26 @@ struct SkillDiscoveryTests {
         #expect(discovered.map(\.id) == ["real-skill"])
     }
 
+    // MARK: - The Trash of a layer
+
+    /// No `SKILL.md` below the Trash of a layer loads: not a trashed skill
+    /// at `.trash/<id>/SKILL.md`, and not a `SKILL.md` in `.trash` itself.
+    /// The registry has only the live skill.
+    @Test func noSkillInTheTrashOfALayerLoads() throws {
+        let root = try WatcherTestSupport.makeTempDirectory()
+        defer { LayerFixtureSupport.removeDirectories([root]) }
+        // The name of the Trash folder of a layer (decision of the user,
+        // 2026-12-07), written here, thus the test also checks the name.
+        let trash = root.appendingPathComponent(".trash", isDirectory: true)
+
+        try Self.writeSkillFile(in: root.appendingPathComponent("live-skill", isDirectory: true))
+        try Self.writeSkillFile(in: trash.appendingPathComponent("trashed-skill", isDirectory: true))
+        try Self.writeSkillFile(in: trash)
+
+        #expect(SkillDiscovery(roots: [root]).discover().map(\.id) == ["live-skill"])
+        #expect(SkillsRegistry(roots: [root], mode: .open).metadata().map(\.id) == ["live-skill"])
+    }
+
     // MARK: - Depth bound: exactly one level below root, never the root itself
 
     /// A `SKILL.md` two levels below `root` (`root/a/b/SKILL.md`) is not

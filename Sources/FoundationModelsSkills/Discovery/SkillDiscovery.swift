@@ -25,7 +25,16 @@ public struct SkillDiscovery: Sendable {
     /// the child directories of the layer roots.
     /// ``SkillMarketplaceLayout/skills`` gives the same names to the
     /// marketplace reader, thus its scan skips the same directories.
-    internal static let excludedDirectoryNames: Set<String> = [".git", "node_modules"]
+    ///
+    /// `.trash` is the Trash of a layer (decision of the user, 2026-12-07: "A
+    /// Trash folder inside each layer"). The walk of the layer roots does not
+    /// skip a hidden folder, thus this name keeps a `.trash/SKILL.md` out of
+    /// the catalog. A trashed skill is at `.trash/<id>/`, two levels down,
+    /// which discovery never reads.
+    internal static let excludedDirectoryNames: Set<String> = [".git", "node_modules", trashDirectoryName]
+
+    /// The name of the Trash folder of a layer.
+    internal static let trashDirectoryName = ".trash"
 
     /// The layers to discover over, lowest precedence first.
     public var layers: [DotfolderStack.Layer]
