@@ -1,8 +1,16 @@
 ---
 assignees:
 - claude-code
-position_column: todo
-position_ordinal: '8280'
+comments:
+- actor: claude-code
+  id: 01m993hajqnmjc45mt6j7eqg7a
+  text: |-
+    ### done — find is an alias of search in the tool and in the endpoint (1027 tests pass, Extras 386138e)
+    - Checked: the alias comes from Extras (`NounAliasTable.addingSearch`: the verb `find` for `search`, the root field `find<Nouns>` for `search<Nouns>`); `GraphQLNameRules.standardQueryVerbs` no longer maps `find` to the plural. This package has no `find` of its own.
+    - New `SkillFindAliasTests`: `find skills` gives the text of `search skills`; `findSkills` gives the page of `searchSkills` (under the name that the caller wrote).
+  timestamp: 2026-12-07T20:36:15.063940+00:00
+position_column: done
+position_ordinal: ffd880
 title: find skills and findSkills are aliases of the search
 ---
 ## Context
