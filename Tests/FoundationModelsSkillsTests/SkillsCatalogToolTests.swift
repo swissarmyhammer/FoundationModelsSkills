@@ -98,14 +98,13 @@ struct SkillsCatalogToolTests {
         let root = try HotReloadTestSupport.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: Self.skillBeforeReload, in: root)
-        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher)
+        let registry = SkillsRegistry(roots: [root], mode: .open)
         let tool = try await SkillsTool.make(registry: registry)
-        let tally = ReloadTestSupport.EventTally()
-        let subscription = ReloadTestSupport.tally(registry.onReload, into: tally)
-        defer { subscription.cancel() }
 
         try ReloadTestSupport.writeSkillFile(id: Self.skillAddedByReload, in: root)
-        await ReloadTestSupport.expectEvent(tally)
+        // `reload()` rebuilds the catalog before it returns: the same rebuild
+        // as a batch of the folder watch, with no wait for a time.
+        registry.reload()
         let idProperty = try Self.property(named: Self.idFieldName, in: tool.parameters)
         let answer = try await tool.call(
             arguments: GeneratedContent(properties: ["op": "use skill", "id": Self.skillAddedByReload]))

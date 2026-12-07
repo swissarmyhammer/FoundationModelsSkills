@@ -69,7 +69,7 @@ struct TelemetryContentSafetyTests {
                 tracer: context.tracer, metricsFactory: context.metricsFactory, logger: context.logger)
             let registry = SkillsRegistry(
                 layers: [DotfolderStack.Layer(source: .project, root: root)], mode: .open, policy: RenderPolicy(),
-                folderWatcher: ReloadTestSupport.folderWatcher,
+                folderWatcher: nil,
                 telemetry: telemetry)
 
             try await Self.search(registry: registry, telemetry: telemetry)
@@ -117,17 +117,15 @@ struct TelemetryContentSafetyTests {
         _ = try await agent.search(query: "\(skillID) \(queryMarker)", limit: searchLimit)
     }
 
-    /// Adds one skill whose body holds the body marker, and waits for
-    /// the reload that the change gives.
+    /// Adds one skill whose body holds the body marker, and reloads the
+    /// registry. `reload()` rebuilds before it returns: the same rebuild as
+    /// a batch of the folder watch, with no wait for a time.
     ///
     /// - Parameters:
-    ///   - registry: The registry that watches `root`.
+    ///   - registry: The registry over `root`.
     ///   - root: The layer root to write the skill under.
     private static func reload(registry: SkillsRegistry, root: URL) async throws {
-        let tally = ReloadTestSupport.EventTally()
-        let subscription = ReloadTestSupport.tally(registry.onReload, into: tally)
-        defer { subscription.cancel() }
         try ReloadTestSupport.writeSkillFile(id: reloadedSkillID, in: root, body: bodyMarker)
-        await ReloadTestSupport.expectEvent(tally)
+        registry.reload()
     }
 }

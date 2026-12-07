@@ -183,12 +183,15 @@ struct SlashCommandProvidingTests {
     // MARK: - commandUpdates reload tick
 
     @Test func editingASkillFileProducesACommandUpdatesTickWithTheChangedCommandSet() async throws {
-        let command = try await Self.onlyCommandUpdateAfterAnEdit(folderWatcher: ReloadTestSupport.folderWatcher) { _ in }
+        let watch = ReloadTestSupport.GivenWatch()
+        let command = try await Self.firstCommandUpdateAfterAnEdit(watch: watch) { _, skillFile in
+            watch.events.give(changeAt: skillFile)
+        }
         #expect(command.description == Self.editedDescription)
     }
 
     @Test func watchFalseRegistryTicksCommandUpdatesAfterAWriteAndReload() async throws {
-        let command = try await Self.onlyCommandUpdateAfterAnEdit(folderWatcher: nil) { registry in
+        let command = try await Self.firstCommandUpdateAfterAnEdit(watch: nil) { registry, _ in
             registry.reload()
         }
         #expect(command.description == Self.editedDescription)
@@ -196,46 +199,45 @@ struct SlashCommandProvidingTests {
 
     // MARK: - Test helpers
 
-    /// The id of the skill that `onlyCommandUpdateAfterAnEdit(folderWatcher:afterEdit:)`
+    /// The id of the skill that `firstCommandUpdateAfterAnEdit(watch:afterEdit:)`
     /// edits.
     private static let editedCommandID = "editable-command"
 
     /// The `description:` of that skill after the edit.
     private static let editedDescription = "after edit"
 
-    /// Writes one skill, builds a registry over its root, subscribes to
-    /// `commandUpdates`, edits the skill's `description:` to
-    /// ``editedDescription``, and runs `afterEdit`. Asserts that exactly one
-    /// command set arrives.
+    /// Writes one skill, builds a registry over its root, edits the skill's
+    /// `description:` to ``editedDescription``, runs `afterEdit`, and gives
+    /// the first command set of `commandUpdates`.
+    ///
+    /// With a watch, the watch of the root is live before the edit, thus the
+    /// edit gives the next batch. The test reads the stream itself: the
+    /// first value comes when the rebuild of the edit publishes, with no wait
+    /// for a time.
     ///
     /// - Parameters:
-    ///   - folderWatcher: The watcher of the root, or `nil` to watch no
-    ///     folder.
-    ///   - afterEdit: What the test does after the edit, for example
-    ///     `reload()` on a registry that does not watch.
-    /// - Returns: The command of the edited skill in the one command set.
+    ///   - watch: The fake watch of the root, or `nil` to watch no folder.
+    ///   - afterEdit: What the test does after the edit, with the registry
+    ///     and the edited `SKILL.md`: for example `reload()`, or the event of
+    ///     the edit.
+    /// - Returns: The command of the edited skill in the first command set.
     /// - Throws: Whatever a file write throws, or a failure of `#require`.
-    private static func onlyCommandUpdateAfterAnEdit(
-        folderWatcher: FolderWatcher?, afterEdit: (SkillsRegistry) -> Void
+    private static func firstCommandUpdateAfterAnEdit(
+        watch: ReloadTestSupport.GivenWatch?, afterEdit: (SkillsRegistry, URL) -> Void
     ) async throws -> SlashCommand {
         let root = try makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         try writeEditedCommand(description: "before edit", in: root)
-        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: folderWatcher)
-        let stream = try #require(registry.commandUpdates)
-        let recorder = SlashCommandUpdateRecorder()
-        let subscription = Task {
-            for await commands in stream { await recorder.record(commands) }
+        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: watch?.watcher)
+        var updates = try #require(registry.commandUpdates).makeAsyncIterator()
+        if let watch {
+            await watch.makeLive(root)
         }
-        defer { subscription.cancel() }
 
         try writeEditedCommand(description: editedDescription, in: root)
-        afterEdit(registry)
+        afterEdit(registry, root.appendingPathComponent("\(editedCommandID)/SKILL.md"))
 
-        let count = await waitForPublicationCount(
-            recorder, atLeast: 1, timeout: ReloadTestSupport.expectedSignalTimeout)
-        #expect(count == 1)
-        let updated = try #require(await recorder.publications.first)
+        let updated = try #require(await updates.next())
         return try #require(updated.first { $0.name == editedCommandID })
     }
 
@@ -294,43 +296,6 @@ struct SlashCommandProvidingTests {
         }
         return try await render(
             SlashCommand.Invocation(arguments: typed, workingDirectory: Self.fixtureRoots[0]))
-    }
-
-    /// Tallies every `[SlashCommand]` list `SkillsRegistry.commandUpdates`
-    /// publishes during a test.
-    ///
-    /// An actor rather than relying on the `AsyncStream` itself for
-    /// assertions.
-    private actor SlashCommandUpdateRecorder {
-        private(set) var publications: [[SlashCommand]] = []
-
-        /// Appends `commands` as the next observed publication.
-        ///
-        /// - Parameter commands: The published command list to record.
-        func record(_ commands: [SlashCommand]) {
-            publications.append(commands)
-        }
-    }
-
-    /// Polls `recorder`'s publication count until it reaches `target` or
-    /// `timeout` elapses.
-    ///
-    /// - Parameters:
-    ///   - recorder: The recorder to poll.
-    ///   - target: The publication count to wait for.
-    ///   - timeout: How long to keep polling before giving up.
-    /// - Returns: The observed publication count at the moment polling
-    ///   stopped, whether or not it reached `target`.
-    private static func waitForPublicationCount(
-        _ recorder: SlashCommandUpdateRecorder, atLeast target: Int, timeout: Duration
-    ) async -> Int {
-        let deadline = ContinuousClock.now.advanced(by: timeout)
-        var current = await recorder.publications.count
-        while current < target, ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(10))
-            current = await recorder.publications.count
-        }
-        return current
     }
 
     /// Creates a fresh, empty temporary directory for a test root, so one

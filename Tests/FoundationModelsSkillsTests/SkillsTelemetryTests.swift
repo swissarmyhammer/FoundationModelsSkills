@@ -119,17 +119,16 @@ struct SkillsTelemetryTests {
         let capture = TelemetryRecording()
         let registry = SkillsRegistry(
             layers: [DotfolderStack.Layer(source: .project, root: root)], mode: .open, policy: RenderPolicy(),
-            folderWatcher: ReloadTestSupport.folderWatcher,
+            folderWatcher: nil,
             telemetry: capture.telemetry)
         let initialSpans = capture.spans(named: SkillsTracing.SpanName.catalogLoad)
-        let tally = ReloadTestSupport.EventTally()
-        let subscription = ReloadTestSupport.tally(registry.onReload, into: tally)
-        defer { subscription.cancel() }
 
         for id in Self.skillIDsAfterReload where !Self.skillIDsBeforeReload.contains(id) {
             try ReloadTestSupport.writeSkillFile(id: id, in: root)
         }
-        await ReloadTestSupport.expectEvent(tally)
+        // `reload()` rebuilds the catalog before it returns: the same rebuild
+        // as a batch of the folder watch, with no wait for a time.
+        registry.reload()
 
         let spans = capture.spans(named: SkillsTracing.SpanName.catalogLoad)
         let counts = [Self.skillIDsBeforeReload.count, Self.skillIDsAfterReload.count]
