@@ -390,7 +390,7 @@ public struct SkillsRegistry: Sendable {
         templateContext: [String: TemplateValue] = [:]
     ) {
         self.init(
-            layers: Self.untrustedLayers(for: roots), mode: mode, policy: policy, watch: watch,
+            roots: roots, mode: mode, policy: policy, folderWatcher: Self.folderWatcher(watch: watch),
             templateContext: templateContext)
     }
 
@@ -424,7 +424,9 @@ public struct SkillsRegistry: Sendable {
         stack: DotfolderStack, mode: ToolMode, policy: RenderPolicy = RenderPolicy(), watch: Bool = false,
         templateContext: [String: TemplateValue] = [:]
     ) {
-        self.init(layers: stack.layers, mode: mode, policy: policy, watch: watch, templateContext: templateContext)
+        self.init(
+            stack: stack, mode: mode, policy: policy, folderWatcher: Self.folderWatcher(watch: watch),
+            templateContext: templateContext)
     }
 
     /// Creates a `SkillsRegistry` over explicitly trust-labeled layers,
@@ -461,7 +463,7 @@ public struct SkillsRegistry: Sendable {
         templateContext: [String: TemplateValue] = [:]
     ) {
         self.init(
-            layers: layers, mode: mode, policy: policy, watch: watch, telemetry: SkillsTracing.Telemetry(),
+            layers: layers, mode: mode, policy: policy, folderWatcher: Self.folderWatcher(watch: watch),
             templateContext: templateContext)
     }
 
@@ -524,7 +526,12 @@ public struct SkillsRegistry: Sendable {
     /// FoundationModelsExtras, which was a choice and no measurement: a
     /// larger value makes each rebuild later, and a smaller value can divide
     /// one save into more batches. A batch gives one rebuild.
-    public static let defaultGroupingLatency = Duration.milliseconds(200)
+    public static let defaultGroupingLatency = Duration.milliseconds(defaultGroupingLatencyMilliseconds)
+
+    /// The number of milliseconds of ``defaultGroupingLatency``: the quiet
+    /// period of the earlier `DotfolderWatcher` of FoundationModelsExtras, a
+    /// choice and no measurement.
+    private static let defaultGroupingLatencyMilliseconds = 200
 
     /// The watcher of each registry that a caller makes with `watch: true`.
     ///
@@ -583,16 +590,9 @@ public struct SkillsRegistry: Sendable {
         policy: RenderPolicy = RenderPolicy(), watch: Bool = false,
         templateContext: [String: TemplateValue] = [:]
     ) {
-        let localLayers = stack.layers
         self.init(
-            source: LayerSource(
-                plan: {
-                    LayerPlan(
-                        marketplaceLayers: marketplaces.marketplaceLayers(), localLayers: localLayers)
-                },
-                marketplaceUpdates: marketplaces.layerUpdates),
-            mode: mode, policy: policy, folderWatcher: Self.folderWatcher(watch: watch),
-            telemetry: SkillsTracing.Telemetry(), templateContext: templateContext)
+            marketplaces: marketplaces, stack: stack, mode: mode, policy: policy,
+            folderWatcher: Self.folderWatcher(watch: watch), templateContext: templateContext)
     }
 
     // MARK: - A folder watcher of the host
@@ -608,15 +608,15 @@ public struct SkillsRegistry: Sendable {
     ///   - roots: The layer roots, lowest precedence first.
     ///   - mode: The mode of the tools of the host.
     ///   - policy: The render policy.
-    ///   - folderWatcher: The watcher of the host.
+    ///   - folderWatcher: The watcher of the host, or `nil` to watch no folder.
     ///   - templateContext: The session template context of every render.
     public init(
-        roots: [URL], mode: ToolMode, policy: RenderPolicy = RenderPolicy(), folderWatcher: FolderWatcher,
+        roots: [URL], mode: ToolMode, policy: RenderPolicy = RenderPolicy(), folderWatcher: FolderWatcher?,
         templateContext: [String: TemplateValue] = [:]
     ) {
         self.init(
             layers: Self.untrustedLayers(for: roots), mode: mode, policy: policy, folderWatcher: folderWatcher,
-            telemetry: SkillsTracing.Telemetry(), templateContext: templateContext)
+            templateContext: templateContext)
     }
 
     /// Creates a registry over a stack that watches its layers with the
@@ -626,15 +626,13 @@ public struct SkillsRegistry: Sendable {
     ///   - stack: The stack of the layers.
     ///   - mode: The mode of the tools of the host.
     ///   - policy: The render policy.
-    ///   - folderWatcher: The watcher of the host.
+    ///   - folderWatcher: The watcher of the host, or `nil` to watch no folder.
     ///   - templateContext: The session template context of every render.
     public init(
-        stack: DotfolderStack, mode: ToolMode, policy: RenderPolicy = RenderPolicy(), folderWatcher: FolderWatcher,
+        stack: DotfolderStack, mode: ToolMode, policy: RenderPolicy = RenderPolicy(), folderWatcher: FolderWatcher?,
         templateContext: [String: TemplateValue] = [:]
     ) {
-        self.init(
-            layers: stack.layers, mode: mode, policy: policy, folderWatcher: folderWatcher,
-            telemetry: SkillsTracing.Telemetry(), templateContext: templateContext)
+        self.init(layers: stack.layers, mode: mode, policy: policy, folderWatcher: folderWatcher, templateContext: templateContext)
     }
 
     /// Creates a registry over some layers that watches them with the
@@ -644,11 +642,11 @@ public struct SkillsRegistry: Sendable {
     ///   - layers: The layers, lowest precedence first.
     ///   - mode: The mode of the tools of the host.
     ///   - policy: The render policy.
-    ///   - folderWatcher: The watcher of the host.
+    ///   - folderWatcher: The watcher of the host, or `nil` to watch no folder.
     ///   - templateContext: The session template context of every render.
     public init(
         layers: [DotfolderStack.Layer], mode: ToolMode, policy: RenderPolicy = RenderPolicy(),
-        folderWatcher: FolderWatcher, templateContext: [String: TemplateValue] = [:]
+        folderWatcher: FolderWatcher?, templateContext: [String: TemplateValue] = [:]
     ) {
         self.init(
             layers: layers, mode: mode, policy: policy, folderWatcher: folderWatcher,
@@ -663,11 +661,11 @@ public struct SkillsRegistry: Sendable {
     ///   - stack: The stack of the local layers.
     ///   - mode: The mode of the tools of the host.
     ///   - policy: The render policy.
-    ///   - folderWatcher: The watcher of the host.
+    ///   - folderWatcher: The watcher of the host, or `nil` to watch no folder.
     ///   - templateContext: The session template context of every render.
     public init(
         marketplaces: some MarketplaceLayerProviding, stack: DotfolderStack, mode: ToolMode,
-        policy: RenderPolicy = RenderPolicy(), folderWatcher: FolderWatcher,
+        policy: RenderPolicy = RenderPolicy(), folderWatcher: FolderWatcher?,
         templateContext: [String: TemplateValue] = [:]
     ) {
         let localLayers = stack.layers

@@ -15,16 +15,29 @@ import Testing
 /// thus a change in the time between the read and the start of the watch is
 /// in the catalog. Each batch gives exactly one rebuild.
 struct SkillsRegistryWatchTests {
-    /// A root with one skill, a registry that watches it with fake events,
-    /// and the tracer that counts its rebuilds.
+    /// A layer root, a registry that watches it with fake events, and the
+    /// tracer that counts its rebuilds.
     private struct Fixture {
+        /// The temporary folder of the test, which `remove()` deletes.
+        let parent: URL
         let root: URL
         let events = GivenFolderEvents()
         let tracer = InMemoryTracer()
         let registry: SkillsRegistry
 
-        init(skillIDs: [String]) throws {
-            root = try WatcherTestSupport.makeTempDirectory()
+        /// Makes the fixture.
+        ///
+        /// - Parameters:
+        ///   - skillIDs: The skills to write into the root before the
+        ///     registry reads it.
+        ///   - rootComponents: The path of the root below the temporary
+        ///     folder. With components, the root does not exist until
+        ///     `makeRoot(withSkill:)`. The default is the temporary folder.
+        init(skillIDs: [String], rootComponents: [String] = []) throws {
+            parent = try WatcherTestSupport.makeTempDirectory()
+            root = rootComponents.reduce(parent) { url, component in
+                url.appendingPathComponent(component, isDirectory: true)
+            }
             for id in skillIDs {
                 try ReloadTestSupport.writeSkillFile(id: id, in: root)
             }
@@ -42,6 +55,14 @@ struct SkillsRegistryWatchTests {
             events.give(markerOf: root)
         }
 
+        /// Makes the root with one skill in one step, and gives the event of
+        /// its creation.
+        func makeRoot(withSkill id: String) throws {
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            try ReloadTestSupport.writeSkillFile(id: id, in: root)
+            events.give(creationOf: root)
+        }
+
         /// The number of rebuilds: the catalog-load spans less the one of
         /// the read at construction.
         var rebuildCount: Int {
@@ -49,7 +70,7 @@ struct SkillsRegistryWatchTests {
         }
 
         func remove() {
-            try? FileManager.default.removeItem(at: root)
+            try? FileManager.default.removeItem(at: parent)
         }
     }
 
@@ -111,41 +132,14 @@ struct SkillsRegistryWatchTests {
 
     // MARK: - A layer root that does not exist yet
 
-    /// A registry over a layer root that does not exist yet, two levels
-    /// below a temporary folder, with fake events.
-    private struct MissingRootFixture {
-        let parent: URL
-        let root: URL
-        let events = GivenFolderEvents()
-        let registry: SkillsRegistry
-
-        init() throws {
-            parent = try WatcherTestSupport.makeTempDirectory()
-            root = parent.appendingPathComponent("project/.skills", isDirectory: true)
-            let watcher = FolderWatcher(
-                events: events, groupingLatency: SkillsRegistry.defaultGroupingLatency, clock: GivenClock())
-            registry = SkillsRegistry(
-                layers: [DotfolderStack.Layer(source: .project, root: root)], mode: .open, policy: RenderPolicy(),
-                folderWatcher: watcher, telemetry: SkillsTracing.Telemetry())
-        }
-
-        /// Makes the root with one skill in one step, and gives the event of
-        /// its creation.
-        func makeRoot(withSkill id: String) throws {
-            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-            try ReloadTestSupport.writeSkillFile(id: id, in: root)
-            events.give(creationOf: root)
-        }
-
-        func remove() {
-            try? FileManager.default.removeItem(at: parent)
-        }
-    }
+    /// The path of a layer root that does not exist yet, two levels below
+    /// the temporary folder.
+    private static let missingRootComponents = ["project", ".skills"]
 
     /// A layer root that does not exist when the registry starts, and that
     /// is made later with a skill in one step, gives that skill.
     @Test func aMissingRootThatIsMadeLaterGivesItsSkills() async throws {
-        let fixture = try MissingRootFixture()
+        let fixture = try Fixture(skillIDs: [], rootComponents: Self.missingRootComponents)
         defer { fixture.remove() }
         var published = fixture.registry.onReload.makeAsyncIterator()
         #expect(fixture.registry.metadata().isEmpty)
@@ -160,7 +154,7 @@ struct SkillsRegistryWatchTests {
     /// A layer root that is removed gives an empty catalog, and the same
     /// root made again gives its new skill.
     @Test func aRootThatIsRemovedAndMadeAgainIsWatchedAgain() async throws {
-        let fixture = try MissingRootFixture()
+        let fixture = try Fixture(skillIDs: [], rootComponents: Self.missingRootComponents)
         defer { fixture.remove() }
         var published = fixture.registry.onReload.makeAsyncIterator()
 

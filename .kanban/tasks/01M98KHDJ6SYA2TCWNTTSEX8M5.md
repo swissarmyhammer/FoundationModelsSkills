@@ -22,8 +22,18 @@ comments:
     - blocked: FolderWatch must watch a folder that does not exist yet (asked by the coordinator). Until then a missing layer root is not watched, which is a regression against `DotfolderWatcher`.
     - next: when the FolderWatch id comes, a test of a missing root, the review, the merge.
   timestamp: 2026-12-07T17:11:45.900294+00:00
-position_column: todo
-position_ordinal: '8380'
+- actor: claude-code
+  id: 01m98t1bg2ne25gz0pdddw8rzz
+  text: |-
+    ### review — findings corrected; done (1013 tests pass, FolderWatch 19fddd1, Extras 9d67fef)
+    - review: sah review sha af62964..e412a09, 6 findings:
+    - [x] SkillsRegistry.swift:527 magic number: `defaultGroupingLatencyMilliseconds` with its source
+    - [x] SkillsRegistry.swift:617, :653, :673, :675 duplicate init bodies: each `watch: Bool` init forwards to its `folderWatcher: FolderWatcher?` overload; the marketplace layer plan is written once
+    - [x] SkillsRegistryWatchTests.swift:125 duplicate fixture: one `Fixture` with `rootComponents`
+    - done: a missing layer root is watched (`.folderAppeared` reads again); tests: made later with content in one step; removed and made again. No `DotfolderWatcher` use stays in Skills.
+  timestamp: 2026-12-07T17:50:14.530602+00:00
+position_column: done
+position_ordinal: ffd480
 title: The registry starts the watch before it reads the catalog
 ---
 ## Context
