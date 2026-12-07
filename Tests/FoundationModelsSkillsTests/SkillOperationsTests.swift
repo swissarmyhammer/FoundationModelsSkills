@@ -354,17 +354,6 @@ struct SkillOperationsTests {
 
     // MARK: - Hot-reload race: the id vanishes between the lookup and the call
 
-    /// How long the injected race hook waits for the watcher-driven rebuild
-    /// to drop the deleted skill from the live catalog before it gives up.
-    /// Generous relative to the 200 ms grouping latency of
-    /// `ReloadTestSupport.folderWatcher` (mirrors
-    /// `SkillsRegistryReloadTests.expectedSignalTimeout`).
-    private static let reloadRaceTimeout: TimeInterval = 10
-
-    /// How long the injected race hook sleeps between two reads of the live
-    /// catalog while it waits for the rebuild.
-    private static let reloadRacePollInterval: TimeInterval = 0.01
-
     /// Builds the visibility predicate that plays the hot reload's part in
     /// the race `UseSkill.execute(in:)` guards against.
     ///
@@ -372,32 +361,26 @@ struct SkillOperationsTests {
     /// between its `metadata()` snapshot and its `registry.call(id:
     /// arguments:)`, which is the only injection point the operation offers
     /// without a test double for the concrete `SkillsRegistry`. The
-    /// predicate therefore deletes the skill directory and blocks until the
-    /// watcher's rebuild has removed the id from the live catalog -- the
-    /// predicate is synchronous, so blocking is the only way to hold the
-    /// operation until the reload lands; the rebuild runs on the watcher's
-    /// own dispatch queue, never on the cooperative pool this thread
-    /// belongs to. It always answers `true`, so the lookup passes and the
-    /// race reaches the `call`.
+    /// predicate deletes the skill directory and calls `reload()`, which
+    /// rebuilds the catalog on this thread before it returns. Thus the id is
+    /// gone from the live catalog before the `call`, with no watcher and no
+    /// wait for a time. It always answers `true`, so the lookup passes and
+    /// the race reaches the `call`.
     ///
     /// The predicate is idempotent: `UnusableSkillIDText` runs it a second
-    /// time over the pre-race snapshot, and by then the directory is gone
-    /// and the catalog already rebuilt, so that call returns at once.
+    /// time over the pre-race snapshot, and by then the directory is gone,
+    /// so its reload finds the same catalog.
     ///
     /// - Parameters:
-    ///   - registry: The live, `folderWatcher: ReloadTestSupport.folderWatcher` registry whose catalog the
-    ///     hook waits on.
+    ///   - registry: The registry whose catalog the hook rebuilds.
     ///   - skillDirectory: The directory of the skill to delete.
     /// - Returns: The predicate to install as `SkillsToolContext.visibilityPredicate`.
     private static func makeCatalogRemovalPredicate(
         registry: SkillsRegistry, skillDirectory: URL
     ) -> @Sendable (SkillMetadata) -> Bool {
-        { entry in
+        { _ in
             try? FileManager.default.removeItem(at: skillDirectory)
-            let deadline = Date().addingTimeInterval(reloadRaceTimeout)
-            while registry.metadata().contains(where: { $0.id == entry.id }), Date() < deadline {
-                Thread.sleep(forTimeInterval: reloadRacePollInterval)
-            }
+            registry.reload()
             return true
         }
     }
@@ -411,7 +394,7 @@ struct SkillOperationsTests {
         // snapshot, so `widget` still lists as usable there.
         let root = try Self.writeWidgetSkill()
         defer { try? FileManager.default.removeItem(at: root) }
-        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher)
+        let registry = SkillsRegistry(roots: [root], mode: .open)
         #expect(registry.metadata().map(\.id) == [Self.widgetSkillID])
 
         let searcher = MetadataSearcher(items: registry.metadata())

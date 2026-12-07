@@ -1,4 +1,5 @@
 import FolderWatch
+import FolderWatchTestSupport
 import Foundation
 import FoundationModelsExtras
 import FoundationModelsSkills
@@ -29,6 +30,30 @@ enum ReloadTestSupport {
 
     /// The one real folder watcher of the tests, as a host has one.
     static let folderWatcher = FolderWatcher(groupingLatency: groupingLatency)
+
+    /// A folder watcher whose events the test gives (`GivenFolderEvents`),
+    /// with a clock that the test owns: no real FSEvents stream and no wait
+    /// for a time.
+    struct GivenWatch {
+        /// The events of the test.
+        let events = GivenFolderEvents()
+
+        /// The watcher to give a registry.
+        let watcher: FolderWatcher
+
+        init() {
+            watcher = FolderWatcher(events: events, groupingLatency: ReloadTestSupport.groupingLatency, clock: GivenClock())
+        }
+
+        /// Makes the watch of `root` live: waits for the marker of the
+        /// watcher, and gives its event. The registry then reads again.
+        ///
+        /// - Parameter root: The watched root.
+        func makeLive(_ root: URL) async {
+            _ = await events.nextMarker()
+            events.give(markerOf: root)
+        }
+    }
 
     // MARK: - Event tally
 

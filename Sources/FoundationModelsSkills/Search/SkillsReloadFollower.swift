@@ -70,6 +70,17 @@ public final class SkillsReloadFollower: Sendable {
     ///   - action: The work for one publication. It must not capture a
     ///     follower.
     /// - Returns: The task.
+    /// Creates a follower that runs `action` for each reload. Internal: a
+    /// test gives an action that it can observe, thus it knows that the
+    /// follower forwarded a reload with no wait for a time.
+    ///
+    /// - Parameters:
+    ///   - reloads: The reloads to follow.
+    ///   - action: Runs for each reload, in order.
+    init(reloads: AsyncStream<[SkillMetadata]>, action: @escaping @Sendable ([SkillMetadata]) async -> Void) {
+        forwarding = Self.forward(reloads, to: action)
+    }
+
     private static func forward(
         _ reloads: AsyncStream<[SkillMetadata]>, to action: @escaping @Sendable ([SkillMetadata]) async -> Void
     ) -> Task<Void, Never> {

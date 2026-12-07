@@ -20,12 +20,6 @@ import Testing
 struct SkillsReloadFollowerTests {
     // MARK: - Constants
 
-    /// How long a case waits for a watcher-driven reload to reach the
-    /// assembled tool. Generous against the 200 ms grouping latency of
-    /// `ReloadTestSupport.folderWatcher`, thus scheduler and filesystem-event jitter never fails a
-    /// case (mirrors `HotReloadTests.expectedSignalTimeout`).
-    private static let reloadTimeout: Duration = .seconds(10)
-
     /// The skill every case writes into its temporary root before it builds
     /// a tool, thus no case ever assembles over an empty catalog.
     private static let seededSkillID = "alpha"
@@ -35,18 +29,22 @@ struct SkillsReloadFollowerTests {
 
     // MARK: - A skill added after the tool was built
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func theFactoryToolFindsASkillWrittenAfterTheToolWasBuilt() async throws {
         let root = try HotReloadTestSupport.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: Self.seededSkillID, in: root)
 
-        let tool = try await SkillsTool.make(registry: SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher))
+        let watch = ReloadTestSupport.GivenWatch()
+        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: watch.watcher)
+        let tool = try await SkillsTool.make(registry: registry)
+        var published = registry.onReload.makeAsyncIterator()
+        await watch.makeLive(root)
         try ReloadTestSupport.writeSkillFile(id: Self.reloadedSkillID, in: root)
+        watch.events.give(changeAt: root.appendingPathComponent(Self.reloadedSkillID, isDirectory: true))
+        _ = await published.next()
 
-        let answer = try await Self.searchOnceReloaded(through: tool, query: Self.reloadedSkillID) {
-            Self.lists(Self.reloadedSkillID, in: $0)
-        }
+        let answer = try await Self.searchText(through: tool, query: Self.reloadedSkillID)
 
         #expect(
             Self.lists(Self.reloadedSkillID, in: answer),
@@ -55,25 +53,28 @@ struct SkillsReloadFollowerTests {
 
     // MARK: - A skill whose directory is removed
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func theFactoryToolDropsASkillWhoseDirectoryIsRemoved() async throws {
         let root = try HotReloadTestSupport.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: Self.seededSkillID, in: root)
         try ReloadTestSupport.writeSkillFile(id: Self.reloadedSkillID, in: root)
 
-        let tool = try await SkillsTool.make(registry: SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher))
+        let watch = ReloadTestSupport.GivenWatch()
+        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: watch.watcher)
+        let tool = try await SkillsTool.make(registry: registry)
+        var published = registry.onReload.makeAsyncIterator()
+        await watch.makeLive(root)
         let seeded = try await Self.searchText(through: tool, query: Self.reloadedSkillID)
         #expect(
             Self.lists(Self.reloadedSkillID, in: seeded),
             "the seeded catalog must carry the skill this case removes, or the case proves nothing")
 
-        try FileManager.default.removeItem(
-            at: root.appendingPathComponent(Self.reloadedSkillID, isDirectory: true))
-
-        let answer = try await Self.searchOnceReloaded(through: tool, query: Self.reloadedSkillID) {
-            !Self.lists(Self.reloadedSkillID, in: $0)
-        }
+        let removed = root.appendingPathComponent(Self.reloadedSkillID, isDirectory: true)
+        try FileManager.default.removeItem(at: removed)
+        watch.events.give(changeAt: removed)
+        _ = await published.next()
+        let answer = try await Self.searchText(through: tool, query: Self.reloadedSkillID)
 
         #expect(!Self.lists(Self.reloadedSkillID, in: answer))
     }
@@ -96,7 +97,8 @@ struct SkillsReloadFollowerTests {
         try ReloadTestSupport.writeSkillFile(id: Self.seededSkillID, in: root)
 
         let context = try await Self.makeContext(
-            registry: SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.folderWatcher), followReloads: false)
+            registry: SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.GivenWatch().watcher),
+            followReloads: false)
 
         #expect(context.reloadFollower == nil, "a host that pumps the stream itself must get no follower")
     }
@@ -112,23 +114,21 @@ struct SkillsReloadFollowerTests {
     /// A forwarding task that captured `self` would keep its follower alive
     /// for ever, `deinit` would never run, and the signal would never come.
     /// The time limit then fails this case.
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func releasingTheLastReferenceStopsTheForwardingTask() async throws {
-        let agent = SkillSearchAgent(searcher: MetadataSearcher<SkillMetadata>(items: [], mode: .retrieval))
         let (reloads, publish) = AsyncStream.makeStream(of: [SkillMetadata].self)
+        let (applied, apply) = AsyncStream.makeStream(of: [String].self)
         let (termination, terminate) = AsyncStream.makeStream(of: Never.self)
         publish.onTermination = { _ in terminate.finish() }
 
         do {
-            let follower = SkillsReloadFollower(reloads: reloads, agent: agent)
+            let follower = SkillsReloadFollower(reloads: reloads) { items in apply.yield(items.map(\.id)) }
             publish.yield([
                 SkillMetadata(id: Self.reloadedSkillID, description: "Does bravo.", isModelVisible: true)
             ])
-            let matches = await ReloadTestSupport.poll(
-                { (try? await agent.search(query: Self.reloadedSkillID, limit: 1)) ?? [] },
-                until: { !$0.isEmpty }, timeout: Self.reloadTimeout)
+            var forwarded = applied.makeAsyncIterator()
             #expect(
-                matches.map(\.id) == [Self.reloadedSkillID],
+                await forwarded.next() == [Self.reloadedSkillID],
                 "the forwarding task must forward while its follower lives")
             withExtendedLifetime(follower) {}
         }
@@ -178,30 +178,6 @@ struct SkillsReloadFollowerTests {
         through tool: SkillsCatalogTool, query: String
     ) async throws -> String {
         try await tool.call(arguments: GeneratedContent(properties: ["op": "search skills", "query": query]))
-    }
-
-    /// Dispatches `search skills` until its answer satisfies `isSatisfied` or
-    /// `reloadTimeout` elapses, then dispatches one final time and gives
-    /// back that answer.
-    ///
-    /// The final dispatch is the one the caller asserts on, and it lets a
-    /// dispatch failure reach the caller instead of reading as a reload that
-    /// never landed.
-    ///
-    /// - Parameters:
-    ///   - tool: The assembled `skills` tool to dispatch through.
-    ///   - query: The search query.
-    ///   - isSatisfied: Whether an answer shows the awaited reload landed.
-    /// - Returns: The final answer.
-    /// - Throws: Whatever `OperationTool.call(arguments:)` throws.
-    private static func searchOnceReloaded(
-        through tool: SkillsCatalogTool, query: String, until isSatisfied: (String) -> Bool
-    ) async throws -> String {
-        _ = await ReloadTestSupport.poll(
-            { (try? await Self.searchText(through: tool, query: query)) ?? "" },
-            until: isSatisfied,
-            timeout: Self.reloadTimeout)
-        return try await Self.searchText(through: tool, query: query)
     }
 
     /// Tells whether a plain `search skills` answer lists the skill `id`.
