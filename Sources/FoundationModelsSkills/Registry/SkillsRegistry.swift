@@ -2188,10 +2188,7 @@ public struct SkillsRegistry: Sendable {
                 catalogBox.replace(with: generation)
                 state.fingerprint = next
                 guard next != last, let rows else { return next != last }
-                // The count goes up before the value goes out: a subscriber
-                // that reads the count when it gets the value sees it.
-                publicationCount.withLock { $0 += 1 }
-                broadcaster.publish(rows)
+                publish(rows)
                 return false
             }
             lexesInsideLock.add(reader.syntaxLexCount - lexesBefore)
@@ -2212,9 +2209,20 @@ public struct SkillsRegistry: Sendable {
         private func publishLate(_ rows: [SkillMetadata], ticket: Int) {
             published.withLock { state in
                 guard ticket == state.swappedTicket else { return }
-                publicationCount.withLock { $0 += 1 }
-                broadcaster.publish(rows)
+                publish(rows)
             }
+        }
+
+        /// Counts one publication, and then gives `rows` to each `onReload`
+        /// subscriber. The caller holds the lock of the rebuild.
+        ///
+        /// The count goes up before the value goes out: a subscriber that
+        /// reads the count when it gets the value sees it.
+        ///
+        /// - Parameter rows: The rows of the new catalog.
+        private func publish(_ rows: [SkillMetadata]) {
+            publicationCount.withLock { $0 += 1 }
+            broadcaster.publish(rows)
         }
 
         /// Asks for a rebuild, and returns when a rebuild that started after
