@@ -28,8 +28,8 @@ comments:
     | FAILED_RENDER | SkillsRegistry.swift (preloaded body) | `body` does not render. The preload uses its raw text, and a call of the skill fails: <cause> | The body template can’t be rendered. Its raw text is preloaded, and the skill won’t work when it’s used. <cause> |
     Not changed here: IGNORED_FACTS_ENABLED is a shared text of Extras (rule (t), `CatalogItemFacts.ignoredEnabledDiagnostic`), so its style is the work of Extras. The <cause> of a render comes from Extras `TemplateEngineError`. The coded errors go with ^qc8pzcv.
   timestamp: 2026-12-08T20:26:19.605948+00:00
-position_column: doing
-position_ordinal: '80'
+position_column: done
+position_ordinal: ffe680
 title: The texts that a person reads are in Apple's style
 ---
 ## Context
