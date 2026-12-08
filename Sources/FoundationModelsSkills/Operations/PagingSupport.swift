@@ -18,6 +18,18 @@ extension CodedError {
 /// gives `INVALID_CURSOR` in another. The tool and the endpoint of one list
 /// read the same name here, thus their cursors agree.
 internal enum SkillPageList {
+    /// The name of the list of the search of the skills.
+    internal static let searchName = "searchSkills"
+
+    /// The list of one search of the skills: its filter is a part of it, thus
+    /// a cursor of one filter is not a cursor of another.
+    ///
+    /// - Parameter filter: The text of the filter, or `nil`.
+    /// - Returns: The list.
+    internal static func search(filter: String?) -> PageList {
+        PageList(searchName, filter: filter)
+    }
+
 
     /// The list of the files of one skill.
     ///

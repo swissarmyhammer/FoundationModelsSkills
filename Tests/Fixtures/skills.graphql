@@ -487,6 +487,11 @@ type Query {
     """
     query: String!
 
+    """
+    The query. Terms: `word`, `"two words"`, `#<tag>`, `^<id>`, `@<moniker or id>`, `<key>:<value>`, `after:<date>`, `before:<date>`, `created:<date>`, `updated:<date>`, `is:<key>`, `not:<key>`. Operators: `a b`, `a && b`, `a || b`, `!a`, `-a`, `( a b )`. A space is "and". A date is YYYY-MM-DD. In a tag, letter case does not count, and a space, - and _ are the same.
+    """
+    filter: String
+
     """The most items of the page. The default is 10."""
     first: Int = 10
 

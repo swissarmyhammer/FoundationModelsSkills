@@ -85,8 +85,8 @@ gives one with `catalogCharacterLimit`. See
 [`docs/operations.md`](docs/operations.md).
 
 `search skills` and the `searchSkills` query of the endpoint use the one search
-of FoundationModelsMetadataRegistry. The `filter` of a list has the same syntax,
-but it only tests each skill and does not rank. A skill gives its frontmatter to
+of FoundationModelsMetadataRegistry. The `filter` of a list, and of a search, has
+the same syntax, but it only tests each skill and does not rank. A skill gives its frontmatter to
 that package, thus a query can use its tags, its dates and its own keys. See [`docs/operations.md`](docs/operations.md#the-search).
 
 Each list and each search gives pages of 10 with a cursor: `limit` and `cursor`

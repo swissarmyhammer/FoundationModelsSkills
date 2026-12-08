@@ -37,6 +37,9 @@ public struct SearchSkill: OperationDefinition {
     /// The text of the query.
     public var query: String
 
+    /// The text of a query that each match must pass, or `nil` for none.
+    public var filter: String?
+
     /// The most matches to give, or `nil` for ``ListPaging/defaultSize``.
     public var limit: Int?
 
@@ -60,7 +63,19 @@ public struct SearchSkill: OperationDefinition {
     ///   - limit: The most matches to give, or `nil` for ``ListPaging/defaultSize``.
     ///   - cursor: The cursor that the page before gave, or `nil`.
     public init(query: String, limit: Int?, cursor: String?) {
+        self.init(query: query, filter: nil, limit: limit, cursor: cursor)
+    }
+
+    /// Creates a `SearchSkill` operation with a filter.
+    ///
+    /// - Parameters:
+    ///   - query: The text of the query.
+    ///   - filter: The text of a query that each match must pass, or `nil`.
+    ///   - limit: The most matches to give, or `nil` for ``ListPaging/defaultSize``.
+    ///   - cursor: The cursor that the page before gave, or `nil`.
+    public init(query: String, filter: String?, limit: Int?, cursor: String?) {
         self.query = query
+        self.filter = filter
         self.limit = limit
         self.cursor = cursor
     }
@@ -85,9 +100,12 @@ public struct SearchSkill: OperationDefinition {
     public static let isReadOnly = true
 
     /// This operation's parameters, as the resolver and schema fusion need
-    /// them: `query` (required), `limit` and `cursor` (optional).
+    /// them: `query` (required), `filter`, `limit` and `cursor` (optional).
+    /// The tool and the endpoint have the same names: `searchSkills` takes
+    /// `filter` too.
     public static let parameterMetadata: [ParamMeta] = [
         ParamMeta(name: queryKey, type: .string, required: true, description: SearchQuery.syntaxSummary),
+        ParamMeta(name: filterKey, type: .string, required: false, description: SearchQuery.syntaxSummary),
         ParamMeta(
             name: limitKey, type: .integer, required: false, description: SharedParameterText.limit),
         ParamMeta(name: cursorKey, type: .string, required: false, description: SharedParameterText.cursor),
@@ -95,6 +113,9 @@ public struct SearchSkill: OperationDefinition {
 
     /// The `GeneratedContent` property name for `query`.
     private static let queryKey = "query"
+
+    /// The `GeneratedContent` property name for `filter`.
+    private static let filterKey = "filter"
 
     /// The `GeneratedContent` property name for `limit`.
     private static let limitKey = "limit"
@@ -110,6 +131,7 @@ public struct SearchSkill: OperationDefinition {
     ///   missing or mistyped `query`.
     public init(_ content: GeneratedContent) throws {
         query = try content.value(String.self, forProperty: Self.queryKey)
+        filter = try content.value(String?.self, forProperty: Self.filterKey)
         limit = try content.value(Int?.self, forProperty: Self.limitKey)
         cursor = try content.value(String?.self, forProperty: Self.cursorKey)
     }
@@ -118,7 +140,8 @@ public struct SearchSkill: OperationDefinition {
     /// the CLI driver's round trip back to the model-facing payload shape.
     public var generatedContent: GeneratedContent {
         GeneratedContentBuilder.make(
-            required: [(Self.queryKey, query)], optional: [(Self.limitKey, limit), (Self.cursorKey, cursor)])
+            required: [(Self.queryKey, query)],
+            optional: [(Self.filterKey, filter), (Self.limitKey, limit), (Self.cursorKey, cursor)])
     }
 
     /// Searches the skills of `context` that the caller can see.
@@ -168,7 +191,7 @@ public struct SearchSkill: OperationDefinition {
         guard count > 0 else { throw SkillSearchError.invalidLimit }
         let visibleIDs = Set(skills.map(\.id))
         func page(_ count: Int, after cursor: String?) async throws -> SearchPage<SkillMetadata> {
-            try await search.page(query, limit: count, cursor: cursor, visibleIDs: visibleIDs)
+            try await search.page(query, filter: filter, limit: count, cursor: cursor, visibleIDs: visibleIDs)
         }
         let first = try await page(1, after: cursor)
         var hits = first.hits

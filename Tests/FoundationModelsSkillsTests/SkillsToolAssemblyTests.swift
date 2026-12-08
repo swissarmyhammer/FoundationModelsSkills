@@ -323,7 +323,7 @@ struct SkillsToolAssemblyTests {
     /// The parameter names of each operation of the fused tool, keyed by the
     /// operation name.
     private static let expectedParameterNames: [String: [String]] = [
-        "search skills": ["query", "limit", "cursor"],
+        "search skills": ["query", "filter", "limit", "cursor"],
         "list skills": ["filter", "limit", "cursor"],
         "use skill": ["id", "arguments"],
         "show skill": ["id"],

@@ -51,6 +51,9 @@ struct SkillSearch: Sendable {
     ///
     /// - Parameters:
     ///   - text: The text of the query. The metadata registry reads it.
+    ///   - filter: The text of a query that each match must pass, or `nil`.
+    ///     It is a part of the list of the search: a cursor of one filter
+    ///     is not a cursor of another.
     ///   - limit: The most matches of the page.
     ///   - cursor: The text of the cursor of the page before, or `nil`.
     ///   - hasSnippets: Whether each match has a snippet: the sentence of the
@@ -61,12 +64,15 @@ struct SkillSearch: Sendable {
     /// - Throws: ``SkillSearchError``, or the error of a model that the mode
     ///   of the searcher names.
     func page(
-        _ text: String, limit: Int, cursor: String? = nil, hasSnippets: Bool = false, visibleIDs: Set<String>
+        _ text: String, filter: String? = nil, limit: Int, cursor: String? = nil, hasSnippets: Bool = false,
+        visibleIDs: Set<String>
     ) async throws -> SearchPage<SkillMetadata> {
         guard limit > 0 else { throw SkillSearchError.invalidLimit }
         // A text that is not a query throws the shared `SearchQueryError`
         // of the registry, with the code INVALID_QUERY.
         let query = try SearchQuery(parsing: text, timeZone: .current)
+        let filterText = filter.flatMap { $0.isBlank ? nil : $0 }
+        let filterQuery = try filterText.map { try SearchQuery(parsing: $0, timeZone: .current) }
         let place = try cursor.map { text in
             guard let place = SearchCursor(text) else { throw SkillSearchError.invalidCursor }
             return place
@@ -74,8 +80,8 @@ struct SkillSearch: Sendable {
         await agent.update(from: registry)
         do {
             return try await agent.page(
-                of: query, limit: limit, snippet: hasSnippets ? .sentence : nil, cursor: place,
-                visible: visibleIDs.contains)
+                of: query, filter: filterQuery, limit: limit, snippet: hasSnippets ? .sentence : nil, cursor: place,
+                list: SkillPageList.search(filter: filterText), visible: visibleIDs.contains)
         } catch is SearchCursorMismatch {
             throw SkillSearchError.invalidCursor
         }

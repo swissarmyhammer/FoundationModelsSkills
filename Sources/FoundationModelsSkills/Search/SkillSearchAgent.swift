@@ -88,8 +88,8 @@ public struct SkillSearchAgent: Sendable {
     /// - Returns: The page.
     /// - Throws: The error of the search of the registry.
     func page(
-        of query: SearchQuery, limit: Int, snippet: SearchSnippet.Form? = nil, cursor: SearchCursor? = nil,
-        visible: @escaping @Sendable (String) -> Bool
+        of query: SearchQuery, filter: SearchQuery? = nil, limit: Int, snippet: SearchSnippet.Form? = nil,
+        cursor: SearchCursor? = nil, list: PageList? = nil, visible: @escaping @Sendable (String) -> Bool
     ) async throws -> SearchPage<SkillMetadata> {
         let clock = ContinuousClock()
         let start = clock.now
@@ -99,7 +99,8 @@ public struct SkillSearchAgent: Sendable {
             attributes: { $0[SkillsTracing.AttributeKey.searchLimit] = limit }
         ) { span in
             let page = try await searcher.search(
-                query: query, limit: limit, snippet: snippet, cursor: cursor, visible: visible)
+                query: query, filter: filter, limit: limit, snippet: snippet, cursor: cursor, list: list,
+                visible: visible)
             span.attributes[SkillsTracing.AttributeKey.searchResultCount] = page.hits.count
             span.attributes[SkillsTracing.AttributeKey.searchTier] = page.tier.rawValue
             telemetry.recordSearchDuration(start.duration(to: clock.now), tier: page.tier)

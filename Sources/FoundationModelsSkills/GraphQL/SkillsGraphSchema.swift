@@ -181,6 +181,9 @@ struct SkillsGraphSearchArguments: Codable, Sendable {
     /// The text of the query.
     let query: String
 
+    /// The text of a query that each skill must pass, or `nil`.
+    let filter: String?
+
     /// The most items of the page, or `nil` for `ListPaging.defaultSize`.
     let first: Int?
 
@@ -271,7 +274,7 @@ struct SkillsGraphResolver: Sendable {
     ) async throws -> SkillsGraphSearchPage {
         let contents = registry.skillContents()
         let page = try await search.page(
-            arguments.query, limit: arguments.first ?? ListPaging.defaultSize, cursor: arguments.after, hasSnippets: true,
+            arguments.query, filter: arguments.filter, limit: arguments.first ?? ListPaging.defaultSize, cursor: arguments.after, hasSnippets: true,
             visibleIDs: Set(contents.keys))
         return SkillsGraphSearchPage(
             items: page.hits.compactMap { hit in
@@ -484,6 +487,7 @@ struct SkillsGraphAPI: API {
                         + "With a filter, only the skills that pass it, in the same order.")
                 Field("searchSkills", at: SkillsGraphResolver.searchSkills) {
                     Argument("query", at: \.query).description(SearchQuery.syntaxSummary)
+                    Argument("filter", at: \.filter).description(SearchQuery.syntaxSummary)
                     Argument(GraphQLPage.firstArgument, at: \.first).defaultValue(ListPaging.defaultSize)
                         .description(ListPaging.firstText)
                     Argument(GraphQLPage.afterArgument, at: \.after).description(ListPaging.afterText)
