@@ -20,6 +20,10 @@ struct SkillsGraphGroupTests {
             "emptyTrash": "emptyTrash",
         ])
 
+    /// The root fields of the endpoint that run the work of a skill, with no
+    /// field in the group (the user, 2026-12-08: tool only).
+    private static let toolOnlyFields: Set<String> = ["useSkill", "runScript"]
+
     /// The id of the skill of the fixture.
     private static let skillID = "grouped"
 
@@ -104,9 +108,9 @@ struct SkillsGraphGroupTests {
         let mutations = Set(group.standardFields.mutation.values).union(group.extraFields.mutation.values)
 
         #expect(queries == (try await fixture.rootFields(of: "Query")))
-        #expect(mutations == (try await fixture.rootFields(of: "Mutation")).subtracting(SkillsGraph.toolOnlyFields))
+        #expect(mutations == (try await fixture.rootFields(of: "Mutation")).subtracting(Self.toolOnlyFields))
         #expect(Set(group.feeds.values) == (try await fixture.rootFields(of: "Subscription")))
-        #expect(!mutations.contains("useSkill") && !mutations.contains("runScript"))
+        #expect(mutations.isDisjoint(with: Self.toolOnlyFields))
     }
 
     /// The group gives the endpoint of the tool, with a session and with no

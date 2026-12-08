@@ -14,12 +14,6 @@ extension SkillsGraph {
     /// The Swift package that gives the group.
     static let owner = "FoundationModelsSkills"
 
-    /// The root fields of the endpoint that run the work of a skill. They
-    /// have no field in the group: a model does that work with the tool, and
-    /// the app never shows it (the user, 2026-12-08, TestudoApp
-    /// `features/catalog-contract.md`, the tool table).
-    static let toolOnlyFields: Set<String> = ["useSkill", "runScript"]
-
     /// The group of this endpoint.
     ///
     /// The standard fields come from the noun table and the columns: `list`,
@@ -28,7 +22,10 @@ extension SkillsGraph {
     /// skill on and off, and `addTags` and `removeTags` of `update` tag it.
     /// `listResources` and `readResource` are the declared fields that are
     /// not standard: their noun is `resource`, not `skill`, thus they keep
-    /// their names. ``toolOnlyFields`` have no group field. The group is a `.catalog`
+    /// their names. `useSkill` and `runScript` have no group field: a model
+    /// does that work with the tool, and the app never shows it (the user,
+    /// 2026-12-08, TestudoApp `features/catalog-contract.md`, the tool
+    /// table). The group is a `.catalog`
     /// group, so it has `skillsChanged` and `cursor`, and its texts are the
     /// texts that Extras makes from the noun table. The group gives this
     /// endpoint for each session, because one endpoint serves one session
