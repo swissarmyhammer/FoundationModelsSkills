@@ -34,9 +34,8 @@ struct SkillsRebuildCostTests {
         }
     }
 
-    /// Each rebuild checks the templates, and none of the checks runs while
-    /// the lock is held: the lock holds only the compare, the swap and the
-    /// publication.
+    /// No rebuild checks a template, and the lock holds only the compare, the
+    /// swap and the publication.
     @Test func theLockOfARebuildHoldsNoCheckOfATemplate() throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
@@ -46,7 +45,7 @@ struct SkillsRebuildCostTests {
         try ReloadTestSupport.writeSkillFile(id: "tagged-d", in: fixture.root, body: "Bye {{ hostname }}.")
         fixture.registry.reload()
 
-        #expect(fixture.registry.syntaxLexCount > lexesBefore)
+        #expect(fixture.registry.syntaxLexCount == lexesBefore)
         #expect(fixture.registry.lexesInsideRebuildLock == 0)
         #expect(fixture.registry.reloadPublicationCount == 1)
     }
@@ -77,4 +76,26 @@ struct SkillsRebuildCostTests {
 
         #expect(fixture.registry.rebuildCount - rebuildsBefore == 2)
     }
+
+    /// The processor cost of the queued rebuilds is bounded for the process:
+    /// fifty registries ask for a rebuild at the same time, each one gets
+    /// its rebuild, and at most one queued rebuild ran at one time.
+    @Test func fiftyRegistriesShareOneRebuildAtATime() async throws {
+        let root = try HotReloadTestSupport.makeTempDirectory()
+        defer { LayerFixtureSupport.removeDirectories([root]) }
+        try ReloadTestSupport.writeSkillFile(id: "shared", in: root, body: "Hello {{ hostname }}.")
+        let registries = (0..<Self.registryCount).map { _ in SkillsRegistry(roots: [root], mode: .open) }
+
+        await withTaskGroup(of: Void.self) { group in
+            for registry in registries {
+                group.addTask { await registry.requestRebuild() }
+            }
+        }
+
+        #expect(registries.allSatisfy { $0.rebuildCount == 1 })
+        #expect(SkillsRegistry.mostQueuedRebuildsAtOneTime == 1)
+    }
+
+    /// The count of the registries of the test of the bound.
+    private static let registryCount = 50
 }

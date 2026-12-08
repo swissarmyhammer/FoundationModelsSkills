@@ -4,16 +4,19 @@ import Testing
 
 @testable import FoundationModelsSkills
 
-/// The cost of the check of the templates of a load (3dd464c): the lexer of
-/// Stencil runs only for a text with a tag, and one read of the contents and
-/// the diagnostics, as the fingerprint of a rebuild reads them, checks each
-/// body one time.
+/// The cost of the check of the templates (3dd464c): the lexer of Stencil
+/// runs only for a text with a tag, and only when a caller asks for the
+/// diagnostics. A rebuild, its fingerprint, a list of the contents and the
+/// change feed check no template.
 struct SkillTemplateCheckCostTests {
     /// The ids of the skills whose body has no tag.
     private static let plainIDs = ["plain-a", "plain-b", "plain-c"]
 
     /// The ids of the skills whose body has a tag.
     private static let taggedIDs = ["tagged-a", "tagged-b"]
+
+    /// The id of the skill with a wrong tag.
+    private static let brokenID = "broken"
 
     /// A registry over three plain bodies and two bodies with a tag.
     private struct Fixture {
@@ -36,37 +39,34 @@ struct SkillTemplateCheckCostTests {
         }
     }
 
-    /// A body with no tag is never lexed, and each body with a tag is lexed
-    /// one time for one read of the contents and the diagnostics.
-    @Test func oneReadLexesEachBodyWithATagOneTime() throws {
+    /// A read of the contents checks no template; a read of the diagnostics
+    /// lexes each body with a tag one time.
+    @Test func onlyAReadOfTheDiagnosticsChecksTheTemplates() throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
         let before = fixture.registry.syntaxLexCount
 
-        let view = fixture.registry.catalogView()
+        let contents = fixture.registry.skillContents()
+        let afterContents = fixture.registry.syntaxLexCount
+        _ = fixture.registry.catalogDiagnostics
 
-        #expect(view.contents.count == Self.plainIDs.count + Self.taggedIDs.count)
-        #expect(fixture.registry.syntaxLexCount - before == Self.taggedIDs.count)
+        #expect(contents.count == Self.plainIDs.count + Self.taggedIDs.count)
+        #expect(afterContents == before)
+        #expect(fixture.registry.syntaxLexCount - afterContents == Self.taggedIDs.count)
     }
 
-    /// The build of a registry checks no template: the fingerprint of the
-    /// first catalog waits for the first rebuild, and a registry that never
-    /// rebuilds never reads it. The first rebuild then checks each body with
-    /// a tag two times (the catalog before and the catalog after), and each
-    /// later rebuild with no change one time.
-    @Test func eachRebuildLexesEachBodyWithATagOneTime() throws {
+    /// The build of a registry and each rebuild, with its fingerprint, check
+    /// no template.
+    @Test func aRebuildAndItsFingerprintCheckNoTemplate() throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
-        let afterBuild = fixture.registry.syntaxLexCount
 
         fixture.registry.reload()
-        let afterFirst = fixture.registry.syntaxLexCount
+        try ReloadTestSupport.writeSkillFile(id: "tagged-c", in: fixture.root, body: "Bye {{ hostname }}.")
         fixture.registry.reload()
-        let afterSecond = fixture.registry.syntaxLexCount
 
-        #expect(afterBuild == 0)
-        #expect(afterFirst - afterBuild == 2 * Self.taggedIDs.count)
-        #expect(afterSecond - afterFirst == Self.taggedIDs.count)
+        #expect(fixture.registry.syntaxLexCount == 0)
+        #expect(fixture.registry.reloadPublicationCount == 1)
     }
 
     /// The precheck: only the source text of an `.original` span counts, and
@@ -82,15 +82,45 @@ struct SkillTemplateCheckCostTests {
         #expect(StencilPass.holdsTagStart(text) == holdsTag)
     }
 
-    /// A body with a wrong tag still gives its finding after the precheck.
-    @Test func aWrongTagStillGivesItsFinding() throws {
+    /// A body with a wrong tag still gives FAILED_RENDER: in `list
+    /// diagnostics` (`catalogDiagnostics`), in the content of the skill, and
+    /// in `Skill.diagnostics` of the endpoint.
+    @Test func aWrongTagStillGivesItsFindingWhenAsked() async throws {
         let root = try HotReloadTestSupport.makeTempDirectory()
         defer { LayerFixtureSupport.removeDirectories([root]) }
-        try ReloadTestSupport.writeSkillFile(id: "broken", in: root, body: "Hello {% if %}.")
+        try ReloadTestSupport.writeSkillFile(id: Self.brokenID, in: root, body: "Hello {% if %}.")
         let registry = SkillsRegistry(roots: [root], mode: .open)
+        let failedRender = SkillDiagnostic.Code.failedRender.rawValue
 
-        let findings = registry.catalogView().diagnostics
+        let listed = registry.catalogDiagnostics
+        let content = try #require(registry.skillContents()[Self.brokenID])
+        let reply = try await GraphQLTestSupport.reply(
+            to: "{ skill(id: \"\(Self.brokenID)\") { diagnostics { code } } }", of: try SkillsGraph(registry: registry),
+            viewer: nil)
+        let endpointCodes = ((reply.data?["skill"] as? [String: Any])?["diagnostics"] as? [[String: Any]])?
+            .compactMap { $0["code"] as? String }
 
-        #expect(findings.contains { $0.code == SkillDiagnostic.Code.failedRender.rawValue })
+        #expect(listed.contains { $0.code == failedRender })
+        #expect(content.diagnostics.contains { $0.code == failedRender })
+        #expect(endpointCodes == [failedRender])
+    }
+
+    /// A partial is a source of a render: a change of only a `_partials/`
+    /// file gives one `onReload`, with no check of a template.
+    @Test func aChangeOfOnlyAPartialGivesOneReload() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let partials = fixture.root.appendingPathComponent("_partials", isDirectory: true)
+        try FileManager.default.createDirectory(at: partials, withIntermediateDirectories: true)
+        let header = partials.appendingPathComponent("header.md")
+        try Data("One.".utf8).write(to: header)
+        fixture.registry.reload()
+        let before = fixture.registry.reloadPublicationCount
+
+        try Data("Two.".utf8).write(to: header)
+        fixture.registry.reload()
+
+        #expect(fixture.registry.reloadPublicationCount - before == 1)
+        #expect(fixture.registry.syntaxLexCount == 0)
     }
 }

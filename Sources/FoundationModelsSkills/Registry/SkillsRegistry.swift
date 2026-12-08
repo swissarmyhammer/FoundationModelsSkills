@@ -222,7 +222,8 @@ public struct SkillsRegistry: Sendable {
     /// `FACTS_ORPHAN`. `list diagnostics` and the `diagnostics` query of the
     /// endpoint read it.
     var catalogDiagnostics: [CatalogDiagnostic] {
-        catalogView().diagnostics
+        let generation = catalogBox.snapshot
+        return diagnostics(of: generation).map(\.catalogDiagnostic) + generation.factsDiagnostics
     }
 
     /// The count of the syntax checks of this registry that lexed a text:
@@ -292,6 +293,12 @@ public struct SkillsRegistry: Sendable {
     /// - Parameter step: The step, or `nil` for none.
     func setBeforeQueuedRebuild(_ step: (@Sendable () -> Void)?) {
         reloadCoordinator?.rebuilds.beforeQueuedRebuild.withLock { $0 = step }
+    }
+
+    /// The most queued rebuilds of each registry of the process that ran at
+    /// one time: the seam of the test of the bound of the shared queue.
+    static var mostQueuedRebuildsAtOneTime: Int {
+        CatalogRebuilder.queuedInFlight.withLock { $0.most }
     }
 
     /// Asks for a queued rebuild, as the folder watch does, and returns when
@@ -927,6 +934,10 @@ public struct SkillsRegistry: Sendable {
         /// for example `FACTS_ORPHAN` for an entry whose id names no skill.
         let factsDiagnostics: [CatalogDiagnostic]
 
+        /// The text of each `_partials/` file of the layers, by its path:
+        /// a source of a render, thus a source of the fingerprint.
+        let partials: [String: String]
+
         /// Makes one row for each skill, the skills that are off included.
         ///
         /// - Parameter makeRow: Makes the row of a skill. Its second argument
@@ -1030,7 +1041,34 @@ public struct SkillsRegistry: Sendable {
 
         return CatalogGeneration(
             catalog: catalog, disabled: disabled, diagnostics: diagnostics, facts: facts,
-            factsDiagnostics: factsFile?.diagnostics(knownIDs: Set(discoveredSkills.map(\.id))) ?? [])
+            factsDiagnostics: factsFile?.diagnostics(knownIDs: Set(discoveredSkills.map(\.id))) ?? [],
+            partials: partialFiles(of: plan.layers, skills: discoveredSkills))
+    }
+
+    /// The name of the folder of the partials of a layer and of a skill.
+    private static let partialsFolderName = "_partials"
+
+    /// Reads the text of each `_partials/` file that a render can read: in
+    /// the root of the layers, and in the folder of each skill. The stack of
+    /// Extras reads them, with its rule of the winning copy.
+    ///
+    /// - Parameters:
+    ///   - layers: The layers of the build.
+    ///   - skills: The skills that the build discovered.
+    /// - Returns: The text of each winning file, by its path relative to the
+    ///   layer roots.
+    private static func partialFiles(
+        of layers: [DotfolderStack.Layer], skills: [DiscoveredSkill]
+    ) -> [String: String] {
+        let stack = DotfolderStack(layers: layers)
+        let folders = [partialsFolderName] + skills.map { "\($0.id)/\(partialsFolderName)" }
+        var files: [String: String] = [:]
+        for folder in folders {
+            for (path, located) in stack.tree(folder) {
+                files["\(folder)/\(path)"] = located.value
+            }
+        }
+        return files
     }
 
     /// The text of the advisory `IGNORED_FACTS_ENABLED` of a writable skill
@@ -1584,30 +1622,13 @@ public struct SkillsRegistry: Sendable {
     ///
     /// - Returns: One `SkillContent` per skill, keyed by its id.
     internal func skillContents() -> [String: SkillContent] {
-        catalogView().contents
-    }
-
-    /// The content of every skill and the `catalogDiagnostics` of ONE
-    /// catalog generation, with ONE check of the templates.
-    ///
-    /// The check of the templates is the cost of a read: each template with
-    /// a tag goes through the lexer of Stencil. A reader of both values, for
-    /// example the fingerprint of a rebuild, reads them here, thus the check
-    /// runs one time and not two times.
-    ///
-    /// - Returns: The contents, keyed by id, and the diagnostics.
-    internal func catalogView() -> (contents: [String: SkillContent], diagnostics: [CatalogDiagnostic]) {
         let generation = catalogBox.snapshot
-        let findings = diagnostics(of: generation)
-        let byID = Dictionary(grouping: findings, by: \.skillID)
+        let byID = Dictionary(grouping: generation.diagnostics, by: \.skillID)
             .mapValues { found in found.map(\.catalogDiagnostic) }
         let contents = generation.rows { entry, isEnabled in
-            content(of: entry, isEnabled: isEnabled, diagnostics: byID[entry.id] ?? [])
+            content(of: entry, isEnabled: isEnabled, loadDiagnostics: byID[entry.id] ?? [])
         }
-        return (
-            Dictionary(uniqueKeysWithValues: contents.map { content in (content.record.id, content) }),
-            findings.map(\.catalogDiagnostic) + generation.factsDiagnostics
-        )
+        return Dictionary(uniqueKeysWithValues: contents.map { content in (content.record.id, content) })
     }
 
     /// Builds one `skillContents()` value for `entry`.
@@ -1615,16 +1636,21 @@ public struct SkillsRegistry: Sendable {
     /// - Parameters:
     ///   - entry: The catalog entry to build a value for.
     ///   - isEnabled: Whether the skill is on.
-    ///   - diagnostics: The diagnostics of the skill in the generation of
-    ///     `entry`.
-    /// - Returns: The value.
+    ///   - loadDiagnostics: The findings of the load of the skill in the
+    ///     generation of `entry`.
+    /// - Returns: The value. Its findings of the templates are made when a
+    ///   caller reads them, and only for a skill that is on, as
+    ///   `diagnostics(of:)` makes them.
     private func content(
-        of entry: CatalogEntry, isEnabled: Bool, diagnostics: [CatalogDiagnostic]
+        of entry: CatalogEntry, isEnabled: Bool, loadDiagnostics: [CatalogDiagnostic]
     ) -> SkillContent {
         SkillContent(
             record: record(for: entry, isEnabled: isEnabled), frontmatter: entry.frontmatter, body: entry.body,
             path: SkillDiscovery.skillFileURL(in: entry.skillDirectory).path,
-            layerRoot: entry.winningLayer.root.path, diagnostics: diagnostics)
+            layerRoot: entry.winningLayer.root.path, loadDiagnostics: loadDiagnostics,
+            templateDiagnostics: { [self] in
+                isEnabled ? renderDiagnostics(of: entry).map(\.catalogDiagnostic) : []
+            })
     }
 
     /// Builds one `records()` row for `entry`.
@@ -1925,64 +1951,70 @@ public struct SkillsRegistry: Sendable {
         }
     }
 
-    /// What one catalog generation shows a reader: the `onReload` list, the
-    /// content of each skill, and the diagnostics.
+    /// The SOURCES of one catalog generation: what a rebuild compares to know
+    /// whether the catalog changed.
     ///
-    /// `CatalogRebuilder` compares the fingerprint before and after a
-    /// rebuild, and publishes only when the two differ. The content of each
-    /// skill holds the frontmatter and the body, thus an edit that no
-    /// metadata row shows still changes the fingerprint; the diagnostics
-    /// hold a skill that does not load, and the marketplace commit of each
-    /// layer that they name.
+    /// It is made from the values of the generation, with no render and no
+    /// check of a template, thus it costs no lex. It has each source of a
+    /// skill: the id, the layer and the path, the frontmatter, the body,
+    /// `enabled`, the tags and the marketplace; the findings of the load; the
+    /// facts file and its findings; and the text of each `_partials/` file,
+    /// because a render reads a partial. The dates of the files are not in
+    /// it: a new date of a file with the same text is not a change of the
+    /// catalog. A rendered value, for example a description with a template
+    /// value, comes from these sources and the values of the registry, thus
+    /// it changes only when a source changes.
     private struct CatalogFingerprint: Sendable, Equatable {
-        /// The `metadata()` rows, which `onReload` publishes.
-        let metadata: [SkillMetadata]
+        /// The sources of one skill.
+        struct Skill: Sendable, Equatable {
+            /// The id of the skill.
+            let id: String
+            /// Whether the skill is on.
+            let isEnabled: Bool
+            /// The kind of the layer that gives the skill.
+            let layer: DotfolderStack.Source
+            /// The folder of the skill.
+            let path: String
+            /// The parsed frontmatter.
+            let frontmatter: SkillFrontmatter
+            /// The body, not rendered.
+            let body: String
+            /// The effective tags.
+            let tags: [String]
+            /// The id of the marketplace of the skill, or `nil`.
+            let marketplaceID: String?
+        }
 
-        /// The `skillContents()` values, the skills that are off included.
-        let contents: [String: SkillContent]
+        /// The sources of each skill, sorted by id.
+        let skills: [Skill]
 
-        /// The `catalogDiagnostics` of the generation, the findings of the
-        /// facts file included.
+        /// The findings of the load.
         let diagnostics: [CatalogDiagnostic]
 
         /// The entries of the facts file. A change of an entry is a change of
         /// the catalog, also when no effective value of a skill changes.
         let facts: [String: ItemFacts]
 
-        /// Reads the fingerprint of the current catalog generation of
-        /// `registry`.
-        ///
-        /// - Parameter registry: The registry to read.
-        init(of registry: SkillsRegistry) {
-            metadata = registry.metadata()
-            (contents, diagnostics) = registry.catalogView()
-            facts = registry.skillFacts
-        }
+        /// The findings of the facts file.
+        let factsDiagnostics: [CatalogDiagnostic]
 
-        /// Tells if two fingerprints show the same catalog: the same
-        /// metadata, the same skill contents, the same diagnostics, and the
-        /// same facts.
-        ///
-        /// The search metadata has the dates of the files, and a new date of a
-        /// file with the same text is not a change of the catalog. Thus this
-        /// function does not compare it. The rest of it is in `contents`.
-        ///
-        /// - Parameters:
-        ///   - lhs: The first fingerprint.
-        ///   - rhs: The second fingerprint.
-        /// - Returns: `true` when all four parts are equal.
-        static func == (lhs: CatalogFingerprint, rhs: CatalogFingerprint) -> Bool {
-            lhs.rowsWithNoSearchMetadata == rhs.rowsWithNoSearchMetadata && lhs.contents == rhs.contents
-                && lhs.diagnostics == rhs.diagnostics && lhs.facts == rhs.facts
-        }
+        /// The text of each `_partials/` file of the layers, by its path.
+        let partials: [String: String]
 
-        /// The rows of `metadata`, each with no search metadata.
-        private var rowsWithNoSearchMetadata: [SkillMetadata] {
-            metadata.map { row in
-                var row = row
-                row.searchMetadata = SearchMetadata()
-                return row
+        /// Reads the sources of `generation`.
+        ///
+        /// - Parameter generation: The catalog generation.
+        init(of generation: CatalogGeneration) {
+            skills = generation.rows { entry, isEnabled in
+                Skill(
+                    id: entry.id, isEnabled: isEnabled, layer: entry.winningLayer.source,
+                    path: entry.skillDirectory.path, frontmatter: entry.frontmatter, body: entry.body, tags: entry.tags,
+                    marketplaceID: entry.marketplace?.id)
             }
+            diagnostics = generation.diagnostics.map(\.catalogDiagnostic)
+            facts = generation.facts
+            factsDiagnostics = generation.factsDiagnostics
+            partials = generation.partials
         }
     }
 
@@ -1999,11 +2031,14 @@ public struct SkillsRegistry: Sendable {
     /// the first published.
     ///
     /// The folder watch and the marketplace updates ask for a rebuild with
-    /// ``requestRebuild()``. The rebuilds of those requests run one at a
-    /// time on a private serial dispatch queue, not on a thread of the
-    /// cooperative pool of Swift concurrency: the task of a request only
-    /// waits. The requests that come while a rebuild runs give ONE more
-    /// rebuild, not one each.
+    /// ``requestRebuild()``. The rebuilds of those requests, of EACH registry
+    /// of the process, run one at a time on ONE shared serial dispatch queue,
+    /// not on a thread of the cooperative pool of Swift concurrency: the task
+    /// of a request only waits, and the processor cost of the rebuilds is
+    /// bounded for the process, not for each registry. A registry runs one
+    /// rebuild and then goes to the end of the queue again, thus one busy
+    /// registry does not stop the others. The requests that come while a
+    /// rebuild of a registry runs give ONE more rebuild, not one each.
     ///
     /// The watcher closure and the marketplace task capture this object, not
     /// the `ReloadCoordinator`, thus neither keeps the coordinator alive.
@@ -2011,10 +2046,9 @@ public struct SkillsRegistry: Sendable {
         /// The fingerprint of the last publication and the ticket of the last
         /// swap.
         private struct Published {
-            /// The fingerprint of the catalog of the last publication, or
-            /// `nil` before the first rebuild. The first rebuild reads it from
-            /// the catalog before its swap: a registry that never rebuilds
-            /// never reads it.
+            /// The fingerprint of the catalog of the last swap, or `nil` before
+            /// the first rebuild. The first rebuild reads it from the catalog
+            /// before its swap.
             var fingerprint: CatalogFingerprint?
 
             /// The ticket of the rebuild of the last swap.
@@ -2060,8 +2094,13 @@ public struct SkillsRegistry: Sendable {
         /// The requests that wait for a rebuild of the queue.
         private let requests = Mutex(Requests())
 
-        /// The private serial queue of the rebuilds of the requests.
-        private let queue = DispatchQueue(label: "FoundationModelsSkills.CatalogRebuilder", qos: .utility)
+        /// The one serial queue of the queued rebuilds of each registry of
+        /// the process.
+        private static let sharedQueue = DispatchQueue(label: "FoundationModelsSkills.CatalogRebuilder", qos: .utility)
+
+        /// The count of the queued rebuilds that run now, and the most that
+        /// ran at one time: the seam of the test of the bound.
+        static let queuedInFlight = Mutex((now: 0, most: 0))
 
         /// The count of the `onReload` values that the rebuilds published.
         ///
@@ -2122,23 +2161,44 @@ public struct SkillsRegistry: Sendable {
             rebuildCount.add()
             let previous = catalogBox.snapshot
             let generation = SkillsRegistry.loadCatalog(plan: source.plan(), telemetry: telemetry)
-            let next = CatalogFingerprint(of: reader.viewing(generation))
-            let isFirst = published.withLock { $0.fingerprint == nil }
-            let first = isFirst ? CatalogFingerprint(of: reader.viewing(previous)) : nil
+            let next = CatalogFingerprint(of: generation)
+            let current = published.withLock { $0.fingerprint } ?? CatalogFingerprint(of: previous)
+            // The rows of `onReload` render the descriptions: they are made
+            // only for a changed catalog, and outside the lock.
+            let rows = next == current ? nil : reader.viewing(generation).metadata()
             let lexesBefore = reader.syntaxLexCount
-            published.withLock { state in
-                guard ticket > state.swappedTicket else { return }
+            let changed = published.withLock { state -> Bool in
+                guard ticket > state.swappedTicket else { return false }
                 state.swappedTicket = ticket
-                if state.fingerprint == nil {
-                    state.fingerprint = first
-                }
+                let last = state.fingerprint ?? current
                 catalogBox.replace(with: generation)
-                guard next != state.fingerprint else { return }
                 state.fingerprint = next
-                broadcaster.publish(next.metadata)
+                guard next != last, let rows else { return next != last }
+                broadcaster.publish(rows)
                 publicationCount.withLock { $0 += 1 }
+                return false
             }
             lexesInsideLock.add(reader.syntaxLexCount - lexesBefore)
+            if changed {
+                // The catalog of the last publication changed after the
+                // first read of it: a rare race of two rebuilds. Publish the
+                // rows of this rebuild, made now.
+                publishLate(reader.viewing(generation).metadata(), ticket: ticket)
+            }
+        }
+
+        /// Publishes the rows of a rebuild that found a change only inside
+        /// the lock, when no newer rebuild swapped since.
+        ///
+        /// - Parameters:
+        ///   - rows: The rows to publish.
+        ///   - ticket: The ticket of the rebuild.
+        private func publishLate(_ rows: [SkillMetadata], ticket: Int) {
+            published.withLock { state in
+                guard ticket == state.swappedTicket else { return }
+                broadcaster.publish(rows)
+                publicationCount.withLock { $0 += 1 }
+            }
         }
 
         /// Asks for a rebuild, and returns when a rebuild that started after
@@ -2157,20 +2217,26 @@ public struct SkillsRegistry: Sendable {
                     return true
                 }
                 if start {
-                    queue.async { self.runQueuedRebuilds() }
+                    Self.sharedQueue.async { self.runQueuedRebuild() }
                 }
             }
         }
 
-        /// Runs a rebuild for each round of requests, until no request waits.
-        private func runQueuedRebuilds() {
-            while let waiting = nextRound() {
-                beforeQueuedRebuild.withLock { $0 }?()
-                rebuild()
-                for continuation in waiting {
-                    continuation.resume()
-                }
+        /// Runs one rebuild for the requests that wait now, and then goes to
+        /// the end of the shared queue again while more requests came.
+        private func runQueuedRebuild() {
+            guard let waiting = nextRound() else { return }
+            Self.queuedInFlight.withLock { count in
+                count.now += 1
+                count.most = max(count.most, count.now)
             }
+            beforeQueuedRebuild.withLock { $0 }?()
+            rebuild()
+            Self.queuedInFlight.withLock { $0.now -= 1 }
+            for continuation in waiting {
+                continuation.resume()
+            }
+            Self.sharedQueue.async { self.runQueuedRebuild() }
         }
 
         /// Takes the requests of the next rebuild of the queue.
