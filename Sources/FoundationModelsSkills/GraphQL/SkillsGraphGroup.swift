@@ -11,20 +11,14 @@ extension SkillsGraph {
         .layer, .enabled, .diagnostics, .content, .path, .search, .tags, .trash,
     ]
 
-    /// The name of the field of the group that delegates to `useSkill`: the
-    /// noun is the group, thus the field is the verb only.
-    static let useGroupField = "use"
+    /// The Swift package that gives the group.
+    static let owner = "FoundationModelsSkills"
 
-    /// The root field of the endpoint that loads a skill.
-    static let useField = "useSkill"
-
-    /// The root field of the endpoint that runs a script of a skill. The
-    /// schema has it in the open mode only.
-    static let runScriptField = "runScript"
-
-    /// The root fields of the endpoint that read the files of a skill. Their
-    /// noun is `resource`, not `skill`, thus the group keeps their names.
-    static let resourceFields = ["listResources", "readResource"]
+    /// The root fields of the endpoint that run the work of a skill. They
+    /// have no field in the group: a model does that work with the tool, and
+    /// the app never shows it (the user, 2026-12-08, TestudoApp
+    /// `features/catalog-contract.md`, the tool table).
+    static let toolOnlyFields: Set<String> = ["useSkill", "runScript"]
 
     /// The group of this endpoint.
     ///
@@ -32,26 +26,26 @@ extension SkillsGraph {
     /// `show`, `search`, `diagnostics`, `cursor`, `add`, `update`, `trash`,
     /// `restore` and `emptyTrash`. `update(input: { id, enabled })` turns a
     /// skill on and off, and `addTags` and `removeTags` of `update` tag it.
-    /// `use`, `runScript`, `listResources` and `readResource` are the fields
-    /// of the noun that are not standard. `runScript` is in the group only
-    /// when the schema has it: in the open mode. The group is a `.catalog`
+    /// `listResources` and `readResource` are the declared fields that are
+    /// not standard: their noun is `resource`, not `skill`, thus they keep
+    /// their names. ``toolOnlyFields`` have no group field. The group is a `.catalog`
     /// group, so it has `skillsChanged` and `cursor`, and its texts are the
     /// texts that Extras makes from the noun table. The group gives this
     /// endpoint for each session, because one endpoint serves one session
     /// folder.
     public var catalogGroup: GraphQLCatalogGroup {
-        let scriptFields = fieldMarks["Mutation.\(Self.runScriptField)"] == nil
-            ? [:] : [Self.runScriptField: Self.runScriptField]
-        return GraphQLCatalogGroup(
+        GraphQLCatalogGroup(
             name: Self.endpointName,
+            owner: Self.owner,
             noun: .skill,
             scope: scope,
             form: .catalog,
             sdl: schema,
             standardFields: GraphQLCatalogGroup.standardFields(of: .skill, columns: Self.catalogColumns),
-            extraFields: GraphQLCatalogGroup.Fields(
-                query: Dictionary(uniqueKeysWithValues: Self.resourceFields.map { ($0, $0) }),
-                mutation: [Self.useGroupField: Self.useField].merging(scriptFields) { use, _ in use }),
+            declaredExtraFields: [
+                GraphQLCatalogGroup.ExtraField(root: .query, packageField: "listResources", verb: "list", noun: "resource"),
+                GraphQLCatalogGroup.ExtraField(root: .query, packageField: "readResource", verb: "read", noun: "resource"),
+            ],
             feeds: GraphQLCatalogGroup.feeds(ofGroup: Self.endpointName),
             fieldMarks: fieldMarks,
             endpoint: { [self] _ in self })

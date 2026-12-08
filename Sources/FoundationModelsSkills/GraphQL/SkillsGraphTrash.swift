@@ -359,7 +359,7 @@ extension SkillsGraphAPI {
                         .description("The layer whose Trash to read, USER or PROJECT. Omit it for each writable layer.")
                 }
                 .description("The fields of restoreSkill.")
-                Input(EmptyTrashSkillsInput.self) {
+                Input(EmptyTrashSkillsInput.self, as: GraphQLCatalogGroupConformance.emptyTrashInputName(of: .skill)) {
                     InputField("ids", at: \.ids)
                         .description(
                             "The skills to delete: the id of a skill deletes each of its trashed copies, and a trash id "

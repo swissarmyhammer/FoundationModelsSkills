@@ -69,7 +69,7 @@ struct SkillsGraphGroupTests {
             group.extraFields
                 == GraphQLCatalogGroup.Fields(
                     query: ["listResources": "listResources", "readResource": "readResource"],
-                    mutation: ["use": "useSkill", "runScript": "runScript"]))
+                    mutation: [:]))
         #expect(group.feeds == ["skillsChanged": "changes"])
         #expect(group.fieldMarks == fixture.graph.fieldMarks)
     }
@@ -92,8 +92,8 @@ struct SkillsGraphGroupTests {
     }
 
     /// Each field of the group delegates to a root field of the endpoint, of
-    /// the right root type, in each mode. The sandboxed mode has no
-    /// `runScript`, in the schema and in the group.
+    /// the right root type, in each mode. `useSkill` and `runScript` have no
+    /// group field: the work of a skill is tool only (the user, 2026-12-08).
     @Test(arguments: [ToolMode.open, .sandboxed])
     func eachFieldDelegatesToARootField(mode: ToolMode) async throws {
         let fixture = try Fixture(mode: mode)
@@ -104,9 +104,9 @@ struct SkillsGraphGroupTests {
         let mutations = Set(group.standardFields.mutation.values).union(group.extraFields.mutation.values)
 
         #expect(queries == (try await fixture.rootFields(of: "Query")))
-        #expect(mutations == (try await fixture.rootFields(of: "Mutation")))
+        #expect(mutations == (try await fixture.rootFields(of: "Mutation")).subtracting(SkillsGraph.toolOnlyFields))
         #expect(Set(group.feeds.values) == (try await fixture.rootFields(of: "Subscription")))
-        #expect(mutations.contains("runScript") == (mode == .open))
+        #expect(!mutations.contains("useSkill") && !mutations.contains("runScript"))
     }
 
     /// The group gives the endpoint of the tool, with a session and with no

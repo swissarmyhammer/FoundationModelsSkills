@@ -160,6 +160,10 @@ struct SkillsGraphSearchPage: Sendable {
 
     /// The metadata keys of the query that no skill has.
     let unknownKeys: [String]
+
+    /// The count of the skills that match the query and the filter, on each
+    /// page together.
+    let total: Int?
 }
 
 // MARK: - Arguments
@@ -283,7 +287,7 @@ struct SkillsGraphResolver: Sendable {
                         item: SkillsGraphSkill(content), snippets: hit.snippet.map { [$0.text] } ?? [])
                 }
             },
-            nextCursor: page.next?.description, unknownKeys: page.unknownKeys)
+            nextCursor: page.next?.description, unknownKeys: page.unknownKeys, total: page.total)
     }
 
     /// Resolves `Query.skill`.
@@ -416,6 +420,8 @@ struct SkillsGraphAPI: API {
                         .description("The cursor of the next page, or null on the last page.")
                     Field("unknownKeys", at: \.unknownKeys)
                         .description("The metadata keys of the query that no skill has. They say why a page is empty.")
+                    Field(GraphQLPage.totalField, at: \.total)
+                        .description("The count of the skills that match the query and the filter, on each page together.")
                 }
                 .description("One page of a search.")
                 Input(UseSkillInput.self) {

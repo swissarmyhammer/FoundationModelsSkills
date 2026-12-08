@@ -75,10 +75,11 @@ struct SkillsGraphResourceTests {
         let fixture = try Fixture()
         defer { fixture.remove() }
 
-        #expect(
-            await GraphQLPageConformance.problems(
-                ofList: "listResources", on: fixture.graph, id: "path", arguments: #"id: "\#(Self.pagedID)""#,
-                otherValues: ["id": #""\#(Self.offID)""#], otherLists: ["searchSkills": #"query: "paged""#]) == [])
+        let problems = await GraphQLPageConformance.problems(
+            ofList: "listResources", on: fixture.graph, id: "path", arguments: #"id: "\#(Self.pagedID)""#,
+            otherValues: ["id": #""\#(Self.offID)""#], otherLists: ["searchSkills": #"query: "paged""#])
+
+        #expect(problems == [])
     }
 
     /// `listResources` gives the rows and the total of `list resource`.

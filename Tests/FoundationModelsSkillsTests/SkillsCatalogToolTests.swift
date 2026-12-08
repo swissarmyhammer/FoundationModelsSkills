@@ -119,7 +119,11 @@ struct SkillsCatalogToolTests {
         let opProperty = try Self.property(named: OperationKeys.opFieldName, in: tool.parameters)
         let fieldNames = Set(tool.operations.flatMap { $0.parameters.map(\.name) })
 
-        #expect(opProperty["enum"] as? [String] == tool.operations.map(\.opString))
+        // The op choices are the model form (Extras 99f06b8): the verb alone
+        // for the noun of the tool, and the verb and the noun for another noun.
+        #expect(
+            opProperty["enum"] as? [String]
+                == ModelOperationName.of(descriptors: tool.operationDescriptors, inTool: ListSkill.noun).map(\.op))
         #expect(Set(properties.keys) == fieldNames.union([OperationKeys.opFieldName]))
     }
 

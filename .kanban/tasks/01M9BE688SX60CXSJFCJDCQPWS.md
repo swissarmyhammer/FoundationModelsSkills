@@ -10,8 +10,8 @@ comments:
     - `GraphQLCatalogGroupConformance.emptyTrashInputName(of:)` is public: name the input with it, in place of the hand-written "EmptyTrashSkillsInput".
     - `GraphQLCatalogGroup.owner`: state "FoundationModelsSkills".
   timestamp: 2026-12-08T18:49:35.307453+00:00
-position_column: todo
-position_ordinal: '8880'
+position_column: done
+position_ordinal: ffe480
 title: Extras golden window (99f06b8) at the next Extras pin
 ---
 ## Context

@@ -36,8 +36,9 @@ struct SkillsGraphResourcePage: Sendable {
     /// The cursor of the next page, or `nil` on the last page.
     let nextCursor: String?
 
-    /// The count of the files of each page together.
-    let total: Int
+    /// The count of the files of each page together. The shared page form
+    /// of Extras has a nullable `total`; this list always counts its files.
+    let total: Int?
 }
 
 /// The `SkillResourceContent` object: the result of `read resource`.

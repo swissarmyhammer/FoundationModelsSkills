@@ -47,6 +47,11 @@ type DiagnosticPage {
   The cursor of the next page, for the argument after. Null on the last page.
   """
   nextCursor: String
+
+  """
+  The count of the items that match the request, when the list can count them with no extra read. Null when it cannot.
+  """
+  total: Int
 }
 
 """
@@ -169,6 +174,11 @@ type SkillPage {
   The filter keys that no item of the list has, sorted. Empty unless a filtered first page is empty.
   """
   unknownKeys: [String!]!
+
+  """
+  The count of the items that match the request, when the list can count them with no extra read. Null when it cannot.
+  """
+  total: Int
 }
 
 """
@@ -201,7 +211,7 @@ type SkillResourcePage {
   nextCursor: String
 
   """The count of the files of the skill, on each page together."""
-  total: Int!
+  total: Int
 }
 
 """
@@ -252,6 +262,11 @@ type SkillSearchPage {
   The metadata keys of the query that no skill has. They say why a page is empty.
   """
   unknownKeys: [String!]!
+
+  """
+  The count of the skills that match the query and the filter, on each page together.
+  """
+  total: Int
 }
 
 """The skill that useSkill loads, and its arguments."""

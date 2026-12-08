@@ -1,6 +1,16 @@
 ---
 assignees:
 - claude-code
+comments:
+- actor: claude-code
+  id: 01m9bgdn16ft8hc0jbererbcy7
+  text: |-
+    CORRECTION (TestudoApp features/catalog-contract.md main bc63c4cd, rule 5 corrected; the user, 2026-12-08):
+    - `.tool`: `use skill` (and `SandboxedUseSkill`) and `run script`. They have no GraphQL field: "a model does it, and the app never shows it". The group already has no field for them (`SkillsGraph.toolOnlyFields`).
+    - `.both`: `search skills`, `list resources`, `read resource`.
+    - `.graphQL`: the other 12.
+    At step 3b, decide with the coordinator whether the root fields `useSkill` and `runScript` of the package endpoint go, because a `.tool` operation has no field.
+  timestamp: 2026-12-08T18:59:55.046635+00:00
 position_column: todo
 position_ordinal: '8180'
 title: 'Step 3: each skill operation states its exposure'
