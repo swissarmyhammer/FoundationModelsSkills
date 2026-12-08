@@ -110,6 +110,27 @@ struct PageTests {
         #expect(pages.flatMap { $0 } == (1...Self.fileCount).map { String(format: "file-%02d.txt", $0) })
     }
 
+    // MARK: - show skill with no id
+
+    /// `show skill` with no id gives the first page of `list skills`: the
+    /// same 10 skills and the same cursor (decision of the user, 2026-12-07).
+    /// The shared tool of FoundationModelsExtras gives it, thus the call goes
+    /// through the tool. A blank id is not an absent id: it gives `NOT_FOUND`.
+    @Test func showSkillWithNoIDGivesTheFirstPageOfTheList() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let tool = try SkillsTool.make(context: fixture.context)
+
+        let shown = try await tool.call(arguments: ToolArguments.generatedContent(["op": ShowSkill.opString]))
+        let listed = try await tool.call(arguments: ToolArguments.generatedContent(["op": ListSkill.opString]))
+        let blank = try await tool.call(arguments: ToolArguments.generatedContent(["op": ShowSkill.opString, "id": ""]))
+
+        #expect(shown == listed)
+        #expect(SkillLineReader.ids(in: shown) == Array(Self.ids.prefix(ListPaging.defaultSize)))
+        #expect(SkillLineReader.cursor(in: shown) != nil)
+        #expect(blank.hasPrefix("NOT_FOUND: "))
+    }
+
     // MARK: - A wrong limit or cursor
 
     @Test func aWrongLimitOrCursorGivesACode() async throws {
@@ -187,14 +208,15 @@ struct PageTests {
 
     // MARK: - The endpoint
 
-    /// The list `skills` passes the page check of FoundationModelsExtras over
-    /// ``GraphQLPageConformance/itemCount`` skills. The check takes the
-    /// canonical field: an alias, such as `listSkills`, is the same list, thus
-    /// its cursor is valid in `skills`; `SkillNounAliasTests` tests the
-    /// aliases.
+    /// The list `skills` and its alias `listSkills` each pass the page check
+    /// of FoundationModelsExtras over ``GraphQLPageConformance/itemCount``
+    /// skills. The check resolves an alias to its canonical field through the
+    /// `nameRules` of the endpoint, thus it does not count `skills` as another
+    /// list of `listSkills`.
     /// The check reads a flat id of each item, thus it cannot read the pages
     /// of `searchSkills`, whose items hold the skill in `item`.
-    @Test func theListsOfTheEndpointPassThePageCheck() async throws {
+    @Test(arguments: ["skills", "listSkills"])
+    func theListsOfTheEndpointPassThePageCheck(list: String) async throws {
         let root = try HotReloadTestSupport.makeTempDirectory()
         defer { LayerFixtureSupport.removeDirectories([root]) }
         for number in 1...GraphQLPageConformance.itemCount {
@@ -205,7 +227,7 @@ struct PageTests {
         let endpoint = try #require(try SkillsTool.make(context: context).graphQLEndpoints.first)
 
         let problems = await GraphQLPageConformance.problems(
-            ofList: "skills", on: endpoint, otherValues: ["filter": ##""#paged""##],
+            ofList: list, on: endpoint, otherValues: ["filter": ##""#paged""##],
             otherLists: Self.otherLists(resourceID: "skill-01"))
         #expect(problems == [])
     }

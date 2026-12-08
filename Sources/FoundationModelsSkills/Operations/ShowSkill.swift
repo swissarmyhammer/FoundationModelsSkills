@@ -12,8 +12,10 @@ import Operations
 /// It reads `SkillsRegistry.skillContents()`, thus it also shows a skill that
 /// its `enabled` key turns off, and a skill that the model surface hides.
 ///
-/// With no `id` it gives the answer of `list skills`, thus `show skills` is a
-/// valid call.
+/// `id` is required. A call with no `id` does not come here: the shared
+/// `OperationTool` of FoundationModelsExtras runs `list skills` with no
+/// arguments in its place, and gives its first page. A blank `id` gives
+/// `NOT_FOUND`.
 public struct ShowSkill: OperationDefinition {
     /// The shared context this operation dispatches against.
     public typealias Context = SkillsToolContext
@@ -22,14 +24,14 @@ public struct ShowSkill: OperationDefinition {
     /// corrective message.
     public typealias Output = CorrectiveOutcome<String>
 
-    /// The id of the skill: the name of its folder; `nil` gives the list.
-    public var id: String?
+    /// The id of the skill: the name of its folder.
+    public var id: String
 
     /// Creates a `ShowSkill` operation by directly assigning its parameter,
     /// bypassing `GeneratedContent` decoding.
     ///
-    /// - Parameter id: The id of the skill, or `nil` for the list.
-    public init(id: String?) {
+    /// - Parameter id: The id of the skill.
+    public init(id: String) {
         self.id = id
     }
 
@@ -50,10 +52,11 @@ public struct ShowSkill: OperationDefinition {
     public static let isReadOnly = true
 
     /// This operation's parameter, as the resolver and schema fusion need
-    /// it: `id` (optional).
+    /// it: `id` (required; the shared tool gives the list when it is
+    /// absent).
     public static let parameterMetadata: [ParamMeta] = [
         ParamMeta(
-            name: idKey, type: .string, required: false,
+            name: idKey, type: .string, required: true,
             description: SharedParameterText.id)
     ]
 
@@ -67,27 +70,24 @@ public struct ShowSkill: OperationDefinition {
     /// - Throws: Whatever `content.value(_:forProperty:)` throws for a
     ///   mistyped `id`.
     public init(_ content: GeneratedContent) throws {
-        id = try content.value(String?.self, forProperty: Self.idKey)
+        id = try content.value(String.self, forProperty: Self.idKey)
     }
 
     /// This operation's parameter re-encoded as `GeneratedContent`, e.g. for
     /// the CLI driver's round trip back to the model-facing payload shape.
     public var generatedContent: GeneratedContent {
-        GeneratedContentBuilder.make(required: [], optional: [(Self.idKey, id)])
+        GeneratedContentBuilder.make(required: [(Self.idKey, id)], optional: [])
     }
 
     /// Shows the skill, or returns a corrective message.
     ///
     /// - Parameter context: The shared context that gives the registry.
     /// - Returns: `.success(_:)` with one line for each field, an empty line,
-    ///   and the body, or with the list when the call has no id;
+    ///   and the body;
     ///   `.corrective(_:)` with the code `NOT_FOUND` for an id that no skill
     ///   has.
-    /// - Throws: Whatever `ListSkill.execute(in:)` throws.
+    /// - Throws: Nothing. `OperationDefinition` gives the throwing form.
     public func execute(in context: SkillsToolContext) async throws -> CorrectiveOutcome<String> {
-        guard let id else {
-            return .success(try await ListSkill().execute(in: context))
-        }
         guard let content = context.registry.skillContents()[id] else {
             let code = GraphQLToolkitError.notFound(kind: skillOperationNoun, id: id).code
             let message = UnusableSkillIDText.message(

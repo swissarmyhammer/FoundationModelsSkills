@@ -17,8 +17,7 @@ internal enum SharedParameterText {
     /// skill` it is the id of the new skill. Only `show skill` has an optional
     /// `id`, and the text says so for each operation.
     internal static let id =
-        "The id of the skill, which is the name of its folder. "
-        + "Only `show skill` works with no id: it then gives the list of the skills."
+        "The id of the skill, which is the name of its folder."
 
     /// The text of `limit`, in each operation that gives a page.
     internal static let limit = ListPaging.limitText

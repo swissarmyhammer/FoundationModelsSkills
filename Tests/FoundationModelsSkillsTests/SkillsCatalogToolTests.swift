@@ -88,8 +88,7 @@ struct SkillsCatalogToolTests {
         #expect(idProperty["type"] as? String == Self.stringTypeName)
         #expect(
             idProperty["description"] as? String
-                == "The id of the skill, which is the name of its folder. "
-                + "Only `show skill` works with no id: it then gives the list of the skills.")
+                == "The id of the skill, which is the name of its folder.")
     }
 
     // MARK: - A skill that a reload adds
