@@ -1,6 +1,11 @@
 ---
 assignees:
 - claude-code
+comments:
+- actor: claude-code
+  id: 01m9av7bg0b1z8txjhrtwhp66t
+  text: 'Extras (2026-12-08) confirms this row from its check of the golden SDL against the unified namespace. The only other step 3 row is `searchSkills` with `filter` (its own task). `enable`/`disable` stay as `updateSkill(input: { enabled })`, which is the standard form.'
+  timestamp: 2026-12-08T12:49:28.576360+00:00
 position_column: todo
 position_ordinal: '8480'
 title: 'Step 3: EmptyTrashInput becomes EmptyTrashSkillsInput'
