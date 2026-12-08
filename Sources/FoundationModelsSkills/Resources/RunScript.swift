@@ -424,7 +424,7 @@ public struct RunScript: OperationDefinition {
     /// - Parameter path: The path that was rejected.
     /// - Returns: The corrective message.
     private static func notUnderScriptsMessage(path: String) -> String {
-        "The path `\(path)` is not runnable: `run script` only executes files under `\(scriptsDirectoryPrefix)`."
+        "The path `\(path)` is not runnable: `\(modelOp)` only executes files under `\(scriptsDirectoryPrefix)`."
     }
 
     // MARK: - Direct-exec eligibility (executable bit + shebang)

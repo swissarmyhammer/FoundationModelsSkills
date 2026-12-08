@@ -419,7 +419,7 @@ struct ResourceOpsTests {
     /// The text that the model reads for the `read resource` operation.
     private static let readDescriptionText =
         "Read a file of a skill. Give the path relative to the skill directory, "
-        + "as the `use skill` answer lists it. "
+        + "as the `use` answer lists it. "
         + "A binary file gives its absolute path and its size, not its content."
 
     /// The model must know before the call that the path is relative to the

@@ -398,7 +398,7 @@ public struct SkillWriter: Sendable {
         let advice =
             changesContent
             ? "Give the full text of the file with `content`, or change the file by hand."
-            : "Change the file by hand, or give its full text with `\(EditSkill.opString)` and `content`."
+            : "Change the file by hand, or give its full text with `\(EditSkill.modelOp)` and `content`."
         return "The `\(skillFileName)` of `\(name)` did not change. \(reason) \(advice)"
     }
 

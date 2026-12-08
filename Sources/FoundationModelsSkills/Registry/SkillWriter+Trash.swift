@@ -522,5 +522,5 @@ extension SkillWriter {
 
     /// The advice that tells how to see the Trash.
     private static let listTrashAdvice =
-        "Call `\(ListSkill.opString)` with the filter `is:\(Trash.metadataKey)` to see the Trash."
+        "Call `\(ListSkill.modelOp)` with the filter `is:\(Trash.metadataKey)` to see the Trash."
 }

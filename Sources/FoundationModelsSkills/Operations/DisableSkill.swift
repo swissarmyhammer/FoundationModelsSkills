@@ -40,7 +40,7 @@ public struct DisableSkill: OperationDefinition {
     /// A human- and model-facing summary of what this operation does.
     public static let operationDescription =
         "Turn a skill off, thus no session can load it. "
-        + "Its files stay. `enable skill` turns it on again. "
+        + "Its files stay. `\(EnableSkill.modelOp)` turns it on again. "
         + "A skill of the user or the project layer keeps the value in its `SKILL.md`, "
         + "and a read-only skill keeps it in the facts file of the user layer."
 

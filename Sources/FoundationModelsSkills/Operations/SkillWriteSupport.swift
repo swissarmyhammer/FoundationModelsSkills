@@ -34,9 +34,9 @@ internal enum SkillWriteSupport {
     /// The `agents` tool obeys the same rule.
     internal static let layerGuide =
         "Optional. Where to write: user (the user folder, for all projects) or project "
-        + "(the .skills folder of this project). With no layer, add skill writes user, restore skill and empty "
-        + "trash read the Trash of each layer, and each other operation writes the highest of these layers that "
-        + "holds the skill."
+        + "(the .skills folder of this project). With no layer, `\(AddSkill.modelOp)` writes user, "
+        + "`\(RestoreSkill.modelOp)` and `\(EmptyTrash.modelOp)` read the Trash of each layer, and each other "
+        + "operation writes the highest of these layers that holds the skill."
 
     /// The `GeneratedContent` property name for `enabled`.
     internal static let enabledKey = "enabled"
@@ -78,7 +78,7 @@ internal enum SkillWriteSupport {
     /// operations.
     internal static let contentParameter = ParamMeta(
         name: contentKey, type: .string, required: false,
-        description: "The full new text of the file. For `add skill`, the whole `SKILL.md`. "
+        description: "The full new text of the file. For `\(AddSkill.modelOp)`, the whole `SKILL.md`. "
             + "Give it in place of `description` and `body`.")
 
     /// The sentence of a successful write, for example

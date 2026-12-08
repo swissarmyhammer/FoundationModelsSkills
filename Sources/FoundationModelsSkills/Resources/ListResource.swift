@@ -189,7 +189,7 @@ public struct ListResource: OperationDefinition {
         let fitted = try await page.fitted(
             in: ToolContext.current?.modelTextBudget,
             render: { rows in (try? encoder.encode(result(rows))).map { String(decoding: $0, as: UTF8.self) } ?? "" },
-            readingItem: { row in "Call \(ReadResource.opString) with the path `\(row.path)`." })
+            readingItem: { row in "Call \(ReadResource.modelOp) with the path `\(row.path)`." })
         return result(Array(page.items.prefix(fitted.itemCount)))
     }
 

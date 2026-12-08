@@ -221,7 +221,7 @@ public struct SearchSkill: OperationDefinition {
     /// - Parameter cursor: The cursor of the next page.
     /// - Returns: The sentence.
     private static func nextPageInstruction(cursor: String) -> String {
-        SkillCatalogText.nextPageInstruction(op: opString, sameAs: "query", cursor: cursor)
+        SkillCatalogText.nextPageInstruction(op: modelOp, sameAs: "query", cursor: cursor)
     }
 
     /// The answer of a search that matches no skill. It gives no load

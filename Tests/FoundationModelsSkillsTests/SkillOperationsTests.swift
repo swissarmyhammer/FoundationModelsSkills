@@ -417,7 +417,7 @@ struct SkillOperationsTests {
         #expect(
             message
                 == "The skill id `\(id)` is not currently usable. Closest usable ids: \(id). "
-                + #"To find a skill, call the `skills` tool with {"op": "search skills", "query": "<the kind of work>"}."#
+                + #"To find a skill, call the `skills` tool with {"op": "search", "query": "<the kind of work>"}."#
         )
     }
 
@@ -513,6 +513,21 @@ struct SkillOperationsTests {
         let json = try await tool.call(arguments: arguments)
 
         #expect(json == (try await Self.renderedCommitBody()))
+    }
+
+    /// A one-word `start`, `run` or `use` is `use skill`: Extras (1fa4cfb)
+    /// resolves a one-word op to the operations on the noun of the tool
+    /// first, and the verb family makes the three words one verb. Skills
+    /// has no alias for them. `run script` needs its noun.
+    @Test(arguments: ["start", "run", "use"])
+    func aOneWordVerbOfTheUseFamilyLoadsTheSkill(op: String) async throws {
+        let tool = try Self.makeFixtureTool()
+        let arguments = GeneratedContent(properties: ["op": op, "id": "commit", "arguments": ["fix parser"]])
+        let useSkillAnswer = try await Self.renderedCommitBody()
+
+        let answer = try await tool.call(arguments: arguments)
+
+        #expect(answer == useSkillAnswer)
     }
 
     @Test func callSkillAliasesToUseSkill() async throws {

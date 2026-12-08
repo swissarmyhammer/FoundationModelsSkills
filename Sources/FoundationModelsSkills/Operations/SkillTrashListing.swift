@@ -112,7 +112,7 @@ struct SkillTrashListing: Sendable {
     private func nextPageInstruction(cursor: String) -> String {
         Self.moreSkillsSentence + " "
             + SkillCatalogText.nextPageInstruction(
-                op: ListSkill.opString, sameAs: filter.map { _ in "filter" }, cursor: cursor)
+                op: ListSkill.modelOp, sameAs: filter.map { _ in "filter" }, cursor: cursor)
     }
 
     /// The `SKILL.md` of a trashed copy, as the list and the endpoint read it.
@@ -172,10 +172,10 @@ struct SkillTrashListing: Sendable {
 
     /// The sentence after the lines of a page with a trashed copy.
     private static let restoreInstruction =
-        "To put a skill back, call `\(RestoreSkill.opString)` with its id, and with its trash id when the Trash "
-        + "has more than one copy of it. `\(EmptyTrash.opString)` deletes a skill in the Trash for good."
+        "To put a skill back, call `\(RestoreSkill.modelOp)` with its id, and with its trash id when the Trash "
+        + "has more than one copy of it. `\(EmptyTrash.modelOp)` deletes a skill in the Trash for good."
 
     /// The rest sentence of a cut page.
     private static let smallerPageInstruction =
-        "Call \(ListSkill.opString) with the same filter and a smaller limit."
+        "Call \(ListSkill.modelOp) with the same filter and a smaller limit."
 }

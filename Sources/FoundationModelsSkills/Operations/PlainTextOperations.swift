@@ -59,14 +59,22 @@ internal struct PlainTextOperations: Sendable {
     /// Builds the matcher over one marker for each operation of the fused
     /// tool.
     ///
+    /// The matcher has the name of the fused tool. The resolver reads the
+    /// name as the noun of the tool, and a one-word op prefers the
+    /// operations on that noun. Thus `run` and `start` resolve to `use
+    /// skill` in the matcher, as they do in the fused tool.
+    ///
     /// - Parameters:
     ///   - operations: The operations of the fused tool.
+    ///   - toolName: The name of the fused tool.
     ///   - resolver: The resolver of the fused tool.
     /// - Throws: Whatever `OperationTool.init` throws for the markers.
-    internal init<Context>(mirroring operations: [AnyOperation<Context>], resolver: OperationResolver) throws {
+    internal init<Context>(
+        mirroring operations: [AnyOperation<Context>], inTool toolName: String, resolver: OperationResolver
+    ) throws {
         matcher = try OperationTool(
-            name: Self.matcherName,
-            description: Self.matcherName,
+            name: toolName,
+            description: Self.matcherDescription,
             context: PlainTextMarkerContext(),
             operations: operations.map { Self.marker(of: $0.definitionType) },
             resolver: resolver
@@ -183,9 +191,9 @@ internal struct PlainTextOperations: Sendable {
         try? JSONDecoder().decode(String.self, from: Data(json.utf8))
     }
 
-    /// The name and the description of the matcher tool. No model and no
-    /// host sees the matcher.
-    private static let matcherName = "plain-text-operations"
+    /// The description of the matcher tool. No model and no host sees the
+    /// matcher.
+    private static let matcherDescription = "plain-text-operations"
 }
 
 /// The context of a `PlainTextMarker`: nothing, because a marker does no

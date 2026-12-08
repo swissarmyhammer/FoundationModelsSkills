@@ -133,7 +133,7 @@ struct SkillFrontmatterBytesTests {
         let answer = try await fixture.call(["op": op, "id": Self.skillID])
 
         #expect(answer.hasPrefix("UNEDITABLE_FILE: "))
-        #expect(answer.contains("Change the file by hand, or give its full text with `edit skill` and `content`."))
+        #expect(answer.contains("Change the file by hand, or give its full text with `edit` and `content`."))
         #expect(try fixture.fileText() == flow)
     }
 

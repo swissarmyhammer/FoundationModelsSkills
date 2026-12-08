@@ -16,7 +16,7 @@ struct UnusableSkillIDCorrectiveTests {
     /// The sentence that ends each corrective with usable ids: the exact
     /// `search skills` call.
     private static let searchSentence =
-        #"To find a skill, call the `skills` tool with {"op": "search skills", "query": "<the kind of work>"}."#
+        #"To find a skill, call the `skills` tool with {"op": "search", "query": "<the kind of work>"}."#
 
     /// The skills of the near-miss case. `explain` sorts before `explore`,
     /// thus the order of the answer shows the edit distance, not the id.

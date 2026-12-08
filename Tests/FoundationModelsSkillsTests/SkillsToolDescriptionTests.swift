@@ -47,14 +47,14 @@ struct SkillsToolDescriptionTests {
         "A skill can have files, such as references/guide.md. "
         + #"To read one, call the `skills` tool with {"op": "read resource", "id": "<id>", "#
         + #""path": "<path relative to the skill>"}. "#
-        + "The answer of `use skill` lists the files of the skill."
+        + "The answer of `use` lists the files of the skill."
 
     /// The fixed sentences and the blank line after them, word for word from
     /// the card.
     private static let header =
         "Skills are procedures for kinds of work. Each one tells you how to do the work and which tools to use.\n"
         + "Read the skills below before you start. If a skill helps with any part of your task, "
-        + #"load it now: call this tool with {"op": "use skill", "id": "<id>"}. "#
+        + #"load it now: call this tool with {"op": "use", "id": "<id>"}. "#
         + "Load each skill that helps. More than one can apply. "
         + "The answer is the text of the skill. Do the work the way it says. "
         + "Read this list again when the work changes.\n"
@@ -77,7 +77,7 @@ struct SkillsToolDescriptionTests {
     ]
 
     /// The words of the step (d) note, after the count.
-    private static let notListedNote = "more skills are not listed. Find them with `search skills`."
+    private static let notListedNote = "more skills are not listed. Find them with `search`."
 
     // MARK: - (a) The full descriptions fit
 

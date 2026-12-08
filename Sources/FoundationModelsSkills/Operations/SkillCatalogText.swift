@@ -7,7 +7,7 @@ import Operations
 ///
 /// `search skills`, `list skills`, and the description of the fused `skills`
 /// tool give the model the same line for each skill, `- <id>: <description>`,
-/// and name the same load call, `{"op": "use skill", "id": "<id>"}`. This type
+/// and name the same load call, `{"op": "use", "id": "<id>"}`. This type
 /// is the one place that writes them, thus the three texts cannot drift.
 ///
 /// The text holds no tag, marker, or wrapper.
@@ -93,7 +93,7 @@ internal enum SkillCatalogText {
             page.cursor(afterShowing: skills.count)
         }
         func readingItem(_ skill: SkillMetadata) -> String {
-            "Call \(ShowSkill.opString) with the id `\(skill.id)` for the whole skill."
+            "Call \(ShowSkill.modelOp) with the id `\(skill.id)` for the whole skill."
         }
         let fitted = try await page.fitted(
             in: budget,
@@ -183,12 +183,13 @@ internal enum SkillCatalogText {
     /// list or a search.
     ///
     /// - Parameters:
-    ///   - op: The op of the operation.
+    ///   - op: The model op of the operation, for example
+    ///     `SearchSkill.modelOp`.
     ///   - sameAs: The argument that the next call keeps, for example
     ///     `query`, or `nil` for none.
     ///   - cursor: The cursor of the next page.
     /// - Returns: The sentence, for example "For the next page, call search
-    ///   skills with the same query and this cursor: <cursor>".
+    ///   with the same query and this cursor: <cursor>".
     internal static func nextPageInstruction(op: String, sameAs: String?, cursor: String) -> String {
         let same = sameAs.map { " the same \($0) and" } ?? ""
         return "For the next page, call \(op) with\(same) this cursor: \(cursor)"
@@ -253,16 +254,16 @@ internal enum SkillCatalogText {
     /// name an op that the tool does not have.
     internal static let descriptionFilesRule =
         "A skill can have files, such as \(ResourcePathRules.examplePath). To read one, "
-        + callTheTool(with: call(op: ReadResource.opString, id: idPlaceholder, path: relativePathPlaceholder))
-        + ". The answer of `\(UseSkill.opString)` lists the files of the skill."
+        + callTheTool(with: call(op: ReadResource.modelOp, id: idPlaceholder, path: relativePathPlaceholder))
+        + ". The answer of `\(UseSkill.modelOp)` lists the files of the skill."
 
     /// Gives the arguments of the `skills` call that loads `id`, as the model
     /// writes them.
     ///
     /// - Parameter id: The id of the skill, or the id placeholder.
-    /// - Returns: The call, for example `{"op": "use skill", "id": "explore"}`.
+    /// - Returns: The call, for example `{"op": "use", "id": "explore"}`.
     private static func useCall(id: String) -> String {
-        call(op: UseSkill.opString, id: id)
+        call(op: UseSkill.modelOp, id: id)
     }
 
     /// The name of the `id` field of a call.
@@ -281,7 +282,7 @@ internal enum SkillCatalogText {
     /// from here, thus the texts cannot differ on the shape of a call.
     ///
     /// - Parameters:
-    ///   - op: The op of the operation, for example `ReadResource.opString`.
+    ///   - op: The model op of the operation, for example `ReadResource.modelOp`.
     ///   - id: The id of the skill, or the id placeholder.
     ///   - path: The path of a file of the skill, or a placeholder for it.
     ///     `nil` gives a call with no `path` field.
@@ -297,9 +298,9 @@ internal enum SkillCatalogText {
     ///
     /// - Parameter query: The query of the search, or a placeholder for it.
     /// - Returns: The call, for example
-    ///   `{"op": "search skills", "query": "<the kind of work>"}`.
+    ///   `{"op": "search", "query": "<the kind of work>"}`.
     internal static func searchCall(query: String) -> String {
-        call(op: SearchSkill.opString, fields: [(name: queryFieldName, value: query)])
+        call(op: SearchSkill.modelOp, fields: [(name: queryFieldName, value: query)])
     }
 
     /// Gives the arguments of one `skills` call: the `op` field, then each
@@ -311,7 +312,7 @@ internal enum SkillCatalogText {
     /// - Parameters:
     ///   - op: The op of the operation.
     ///   - fields: The other fields of the call, in the order to write them.
-    /// - Returns: The call, for example `{"op": "use skill", "id": "explore"}`.
+    /// - Returns: The call, for example `{"op": "use", "id": "explore"}`.
     private static func call(op: String, fields: [(name: String, value: String)]) -> String {
         let allFields = [(name: OperationKeys.opFieldName, value: op)] + fields
         return "{" + allFields.map { #""\#($0.name)": "\#($0.value)""# }.joined(separator: ", ") + "}"
@@ -323,7 +324,7 @@ internal enum SkillCatalogText {
     /// - Parameter call: The arguments of the call, from
     ///   `call(op:id:path:)` or `searchCall(query:)`.
     /// - Returns: The words. For the load call, the words are: call the
-    ///   `skills` tool with `{"op": "use skill", "id": "<id>"}`.
+    ///   `skills` tool with `{"op": "use", "id": "<id>"}`.
     internal static func callTheTool(with call: String) -> String {
         "call the `\(SkillsTool.toolName)` tool with \(call)"
     }

@@ -53,8 +53,8 @@ public struct TrashSkill: OperationDefinition {
     /// A human- and model-facing summary of what this operation does.
     public static let operationDescription =
         "Move a skill and all its files to the Trash of its layer, thus no session can load it. "
-        + "A copy of the skill in a lower layer then applies. `restore skill` puts it back, "
-        + "and only `empty trash` deletes it."
+        + "A copy of the skill in a lower layer then applies. `\(RestoreSkill.modelOp)` puts it back, "
+        + "and only `\(EmptyTrash.modelOp)` deletes it."
 
     /// This operation's parameters, as the resolver and schema fusion need
     /// them: `id` (required), `layer` (optional).
@@ -107,7 +107,7 @@ public struct TrashSkill: OperationDefinition {
         let trashed = result.trashed
         let moved =
             "Moved the skill `\(trashed.name)` from the \(trashed.layer.rawValue) layer to the Trash: "
-            + "`\(trashed.path)`. Its trash id is `\(trashed.trashID)`; `\(RestoreSkill.opString)` puts it back."
+            + "`\(trashed.path)`. Its trash id is `\(trashed.trashID)`; `\(RestoreSkill.modelOp)` puts it back."
         guard let visible = result.visibleCopyLayer else { return moved }
         return moved + " The copy of the \(visible) layer applies now."
     }

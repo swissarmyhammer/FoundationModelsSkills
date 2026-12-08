@@ -35,9 +35,9 @@ struct SkillWriteOperationsTests {
     /// The exact guide text of the `layer` field.
     private static let layerGuideText =
         "Optional. Where to write: user (the user folder, for all projects) or project "
-        + "(the .skills folder of this project). With no layer, add skill writes user, restore skill and empty "
-        + "trash read the Trash of each layer, and each other operation writes the highest of these layers that "
-        + "holds the skill."
+        + "(the .skills folder of this project). With no layer, `add` writes user, `restore` and `empty trash` "
+        + "read the Trash of each layer, and each other operation writes the highest of these layers that holds "
+        + "the skill."
 
     /// The name of the `layer` field of the schema.
     private static let layerFieldName = "layer"

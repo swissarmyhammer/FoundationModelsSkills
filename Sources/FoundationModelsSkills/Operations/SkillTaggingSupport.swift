@@ -26,13 +26,13 @@ internal enum SkillTaggingSupport {
     /// The optional `addTags` parameter of `edit skill`.
     internal static let addTagsParameter = ParamMeta(
         name: addTagsKey, type: .array(of: .string), required: false,
-        description: "Tags to add, in the same write as the other fields. `tag skill` does the same alone.")
+        description: "Tags to add, in the same write as the other fields. `\(TagSkill.modelOp)` does the same alone.")
 
     /// The optional `removeTags` parameter of `edit skill`.
     internal static let removeTagsParameter = ParamMeta(
         name: removeTagsKey, type: .array(of: .string), required: false,
         description: "Tags to remove, also in another spelling, in the same write as the other fields. "
-            + "`untag skill` does the same alone.")
+            + "`\(UntagSkill.modelOp)` does the same alone.")
 
     /// The corrective of a call with an empty `tags` list. No file changes.
     private static let noTagMessage = "The call changes nothing. Give one tag or more in `tags`."

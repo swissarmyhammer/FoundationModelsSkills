@@ -625,7 +625,7 @@ type Query {
 
 type Mutation {
   """
-  Loads a skill: gives its rendered body and its files, as use skill of the tool. In the open mode the render runs the shell commands of the body. Gives NOT_FOUND for an id that the tool cannot use.
+  Loads a skill: gives its rendered body and its files, as `use` of the `skills` tool. In the open mode the render runs the shell commands of the body. Gives NOT_FOUND for an id that the tool cannot use.
   """
   useSkill(
     """The skill to load and its arguments."""

@@ -378,8 +378,9 @@ struct SkillsToolAssemblyTests {
     /// argument, thus `use skill` renders its body with no argument at all.
     private static let noArgumentSkillID = "lint"
 
-    /// The op of the `use skill` operation, as a model writes it.
-    private static let useSkillOp = "use skill"
+    /// The op of the `use skill` operation, as a model writes it: the `op`
+    /// choice of the schema, which the answers name too.
+    private static let useSkillOp = "use"
 
     /// The last line of the load instruction of an answer with a match.
     private static let loadInstructionLastLine =

@@ -19,8 +19,8 @@ reads one with a path relative to the skill:
 
 ```text
 Skills are procedures for kinds of work. Each one tells you how to do the work and which tools to use.
-Read the skills below before you start. If a skill helps with any part of your task, load it now: call this tool with {"op": "use skill", "id": "<id>"}. Load each skill that helps. More than one can apply. The answer is the text of the skill. Do the work the way it says. Read this list again when the work changes.
-A skill can have files, such as references/guide.md. To read one, call the `skills` tool with {"op": "read resource", "id": "<id>", "path": "<path relative to the skill>"}. The answer of `use skill` lists the files of the skill.
+Read the skills below before you start. If a skill helps with any part of your task, load it now: call this tool with {"op": "use", "id": "<id>"}. Load each skill that helps. More than one can apply. The answer is the text of the skill. Do the work the way it says. Read this list again when the work changes.
+A skill can have files, such as references/guide.md. To read one, call the `skills` tool with {"op": "read resource", "id": "<id>", "path": "<path relative to the skill>"}. The answer of `use` lists the files of the skill.
 
 - explore: Understand how unfamiliar code works before planning or changing it.
 - code-context: Find symbols, callers, and the blast radius of a change.
@@ -37,7 +37,7 @@ the first one that fits:
    list fit. A shortened description ends with `…`.
 3. The ids only, on one comma-separated line.
 4. As many ids as fit, then the line
-   ``<N> more skills are not listed. Find them with `search skills`.``
+   ``<N> more skills are not listed. Find them with `search`.``
 
 When no skill is visible, the description is `Skills are procedures for kinds
 of work.` and the line `No skills are installed now.`
@@ -528,7 +528,7 @@ JSON object, no `body` key, no `id` key, and no escape sequences. The tool
 adds no tag, marker, or wrapper. We cannot be sure that each model knows a
 tag that we make.
 
-For the call `{"op": "use skill", "id": "explore"}`, the answer is the text of
+For the call `{"op": "use", "id": "explore"}`, the answer is the text of
 the skill, with its line breaks, as the render pipeline gives it:
 
 ```text
@@ -539,7 +539,7 @@ When the skill has files other than `SKILL.md`, the list of the files follows
 the body, after one blank line. The list is plain text too. It gives the same
 rows as `list resource`, in path order, with the same kind, and the exact
 calls that read a file or run a script. For the call
-`{"op": "use skill", "id": "release-notes"}`, the answer is:
+`{"op": "use", "id": "release-notes"}`, the answer is:
 
 ```text
 …the rendered body of release-notes, line for line…
@@ -571,7 +571,7 @@ hidden id, it names the closest ids that the model can use, then the exact
 a plain string, thus the sentence points to the right one:
 
 ```text
-The skill id `explor` is not currently usable. Closest usable ids: explore, explain, lint. To find a skill, call the `skills` tool with {"op": "search skills", "query": "<the kind of work>"}.
+The skill id `explor` is not currently usable. Closest usable ids: explore, explain, lint. To find a skill, call the `skills` tool with {"op": "search", "query": "<the kind of work>"}.
 ```
 
 - The closeness is the edit distance: the fewest one-character insertions,
@@ -598,7 +598,7 @@ JSON object, no `use` field, no `next` field, and no body of a skill.
 `use skill` is the one way to get a skill. The tool adds no tag, marker, or
 wrapper.
 
-For the call `{"op": "search skills", "query": "explore codebase and find symbol"}`,
+For the call `{"op": "search", "query": "explore codebase and find symbol"}`,
 the answer is:
 
 ```text
@@ -608,8 +608,8 @@ Skills that match "explore codebase and find symbol":
 - code-context: Find symbols, callers, and the blast radius of a change.
 - lsp: Diagnose the language servers of the workspace.
 
-To load a skill, call the `skills` tool with {"op": "use skill", "id": "<id>"}.
-For example: {"op": "use skill", "id": "explore"}
+To load a skill, call the `skills` tool with {"op": "use", "id": "<id>"}.
+For example: {"op": "use", "id": "explore"}
 The answer is the text of the skill: the steps of the work and the tools to use.
 If a skill in this list helps with any part of your task, load it now, and do the work the way it says. Load each skill that helps. More than one can apply. Search again when the work changes.
 ```
@@ -628,15 +628,15 @@ No skill matches this search.
 ```
 
 `list skills` gives the same lines and the same four instruction lines, in
-catalog order, with no first line. A `filter` does not change the order. For the call `{"op": "list skills"}`, the
+catalog order, with no first line. A `filter` does not change the order. For the call `{"op": "list"}`, the
 answer is:
 
 ```text
 - code-context: Find symbols, callers, and the blast radius of a change.
 - explore: Understand how unfamiliar code works before planning or changing it.
 
-To load a skill, call the `skills` tool with {"op": "use skill", "id": "<id>"}.
-For example: {"op": "use skill", "id": "code-context"}
+To load a skill, call the `skills` tool with {"op": "use", "id": "<id>"}.
+For example: {"op": "use", "id": "code-context"}
 The answer is the text of the skill: the steps of the work and the tools to use.
 If a skill in this list helps with any part of your task, load it now, and do the work the way it says. Load each skill that helps. More than one can apply. Search again when the work changes.
 ```
@@ -662,18 +662,31 @@ sync a marketplace: the `marketplaces` tool does that work. See
 
 ## Verb aliases
 
+The `op` choices of the schema are the model form of each operation
+(`ModelOperationName` of Extras): the verb alone for an operation on the noun
+of the tool, `skills`, and the verb and the noun for another noun. Thus the
+choices are `search`, `list`, `use`, `show`, `list resource`, `read resource`,
+`run script`, `add`, `edit`, `trash`, `restore`, `empty trash`, `enable`,
+`disable`, `tag`, `untag` and `list diagnostics`. Each answer and each
+corrective of the tool names an operation in this form. The long form, such as
+`use skill`, also resolves.
+
 `find` and `discover` resolve to `search`. `call` and `invoke`
-resolve to `use`. `get` resolves to `show`. The `run` verb belongs to `run script`, thus `run skill`
-does not resolve to `use skill`. `create` and `new` resolve to `add`.
+resolve to `use`. `get` resolves to `show`. `start`, `run` and `use` are one
+verb family, thus `run skill` and `start skill` resolve to `use skill`.
+`create` and `new` resolve to `add`.
 `update` resolves to `edit`. `delete`, `rm`, and `del` resolve to `remove`.
 `label` resolves to `tag`, and `unlabel` resolves to `untag`; `tag` is another
 name of the parameter `tags`. These names come from the shared tables of
 Extras.
 
 The noun `file` resolves to `resource`, thus `read file` is `read resource`.
-An `op` of one word that names the verb or the noun of exactly one operation
-runs that operation: `read` is `read resource`, and `script` is `run script`.
-A word that names several operations, such as `list`, resolves to nothing.
+An `op` of one word tries the operations on the noun of the tool first: thus
+`list` is `list skills`, and `use`, `run` and `start` are each `use skill`.
+`run script` needs its noun. When no operation on the noun of the tool has
+the word, the word runs the one operation whose verb or noun it names: `read`
+is `read resource`, and `script` is `run script`. A word that names several
+of these operations resolves to nothing.
 
 ## A payload with no `op`
 
@@ -709,8 +722,8 @@ operations that fit the keys and each valid operation.
   skill with no arguments.
 - `{"id": "kanban", "tags": ["review"]}` fits `tag skill` and `untag skill`.
   No one of them runs: the answer asks for the operation.
-- `{"arguments": {"op": "use skill", "id": "kanban"}}` is the same call as
-  `{"op": "use skill", "id": "kanban"}`.
+- `{"arguments": {"op": "use", "id": "kanban"}}` is the same call as
+  `{"op": "use", "id": "kanban"}`.
 
 The answer of an inferred or unwrapped call is the answer of the operation it
 resolves to: the plain text of a skill operation, or the JSON of a resource

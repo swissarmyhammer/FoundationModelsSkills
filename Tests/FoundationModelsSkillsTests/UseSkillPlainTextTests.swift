@@ -40,7 +40,7 @@ struct UseSkillPlainTextTests {
     private static let unknownSkillIDAnswer =
         "The skill id `totally-made-up` is not currently usable. "
         + "Closest usable ids: commit, git-context, release-notes, spec-clean, env-report. "
-        + #"To find a skill, call the `skills` tool with {"op": "search skills", "query": "<the kind of work>"}."#
+        + #"To find a skill, call the `skills` tool with {"op": "search", "query": "<the kind of work>"}."#
 
     /// The key that the old JSON answer used for the rendered body.
     private static let bodyKey = #""body":"#

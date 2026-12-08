@@ -90,7 +90,7 @@ internal enum SkillFilesText {
     /// - Parameter id: The skill id, which the call names.
     /// - Returns: The line.
     private static func readInstruction(id: String) -> String {
-        let call = SkillCatalogText.call(op: ReadResource.opString, id: id, path: pathPlaceholder)
+        let call = SkillCatalogText.call(op: ReadResource.modelOp, id: id, path: pathPlaceholder)
         return "To read a file, \(SkillCatalogText.callTheTool(with: call)). \(readInstructionLastSentence)"
     }
 
@@ -99,7 +99,7 @@ internal enum SkillFilesText {
     /// - Parameter id: The skill id, which the call names.
     /// - Returns: The line.
     private static func runInstruction(id: String) -> String {
-        let call = SkillCatalogText.call(op: RunScript.opString, id: id, path: scriptPathPlaceholder)
+        let call = SkillCatalogText.call(op: RunScript.modelOp, id: id, path: scriptPathPlaceholder)
         return "To run a script, \(SkillCatalogText.callTheTool(with: call))."
     }
 }

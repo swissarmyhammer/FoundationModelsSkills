@@ -75,13 +75,16 @@ The optional `embedder:` argument takes any `PooledEmbedding`, for example a
 
 The tool shows the catalog to the model before it plans. Its description lists
 each visible skill with its description, and tells the model to load each skill
-that helps with any part of the task with `use skill`. The `id` field of its
+that helps with any part of the task with `{"op": "use", "id": "<id>"}`. The
+`op` choices of the schema are the short model form of each operation: `use`
+for `use skill`, and `read resource` for an operation on another noun. Each
+text that the model reads names an operation in this form. The `id` field of its
 schema is a plain string. The description and the schema are fixed when the
 tool is made. A skill that a hot reload adds is found by `search skills` and
 loads with `use skill` in the same session. The next session gets it in the
 description. An unknown id gets a corrective that names the closest usable ids
-and the `search skills` call. The list has no limit, unless the host
-gives one with `catalogCharacterLimit`. See
+and the call `{"op": "search", "query": "<the kind of work>"}`. The list has no
+limit, unless the host gives one with `catalogCharacterLimit`. See
 [`docs/operations.md`](docs/operations.md).
 
 `search skills` and the `searchSkills` query of the endpoint use the one search

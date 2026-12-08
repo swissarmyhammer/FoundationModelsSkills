@@ -11,7 +11,12 @@ extension NounAliasTable {
     /// and `find` for `search`. This table adds only the verbs that are special
     /// to a skill: `discover` for `search`, and `call` and `invoke` for `use`.
     ///
-    /// `run` is not an alias of `use`: it is the verb of `run script`.
+    /// `start` and `run` are no alias of `use`: the verb family of Extras
+    /// makes `start`, `run` and `use` one verb, thus `run skill` is `use
+    /// skill`. A one-word `start` or `run` is `use skill` too, because a
+    /// one-word op prefers the operations on the noun of the tool. `run
+    /// script` needs its noun.
+    ///
     /// The aliases that ``skill`` gives a parameter of a skill operation,
     /// for example `name`, `skillName`, `skillId` and `skillID` for `id`.
     ///

@@ -45,7 +45,7 @@ public struct ShowSkill: OperationDefinition {
     public static let operationDescription =
         "Show the fields and the source text of one skill, also one that is off. "
         + "To do the work of a skill, "
-        + "use `\(UseSkill.opString)`."
+        + "use `\(UseSkill.modelOp)`."
 
     /// A call changes nothing that the user, another session or a later call
     /// can see.

@@ -46,7 +46,7 @@ struct SearchListPlainTextTests {
     /// The use rule of the tool description, word for word from the card.
     private static let descriptionUseRule =
         "Read the skills below before you start. If a skill helps with any part of your task, "
-        + #"load it now: call this tool with {"op": "use skill", "id": "<id>"}. "#
+        + #"load it now: call this tool with {"op": "use", "id": "<id>"}. "#
         + "Load each skill that helps. More than one can apply. "
         + "The answer is the text of the skill. Do the work the way it says. "
         + "Read this list again when the work changes."
@@ -111,7 +111,7 @@ struct SearchListPlainTextTests {
         #expect(!answer.hasPrefix("\""))
         #expect(!answer.contains(#""matches""#))
         #expect(!answer.contains(#""next""#))
-        #expect(!answer.contains(#""use""#))
+        #expect(!answer.contains(#""use":"#))
         #expect(!answer.contains(#""body""#))
         #expect(!answer.contains("\\n"))
     }
@@ -212,8 +212,8 @@ struct SearchListPlainTextTests {
     /// - Parameter exampleID: The id of the first skill of the answer.
     /// - Returns: The instruction.
     private static func loadInstruction(exampleID: String) -> String {
-        #"To load a skill, call the `skills` tool with {"op": "use skill", "id": "<id>"}."# + "\n"
-            + #"For example: {"op": "use skill", "id": "\#(exampleID)"}"# + "\n"
+        #"To load a skill, call the `skills` tool with {"op": "use", "id": "<id>"}."# + "\n"
+            + #"For example: {"op": "use", "id": "\#(exampleID)"}"# + "\n"
             + "The answer is the text of the skill: the steps of the work and the tools to use.\n"
             + loadInstructionLastLine
     }

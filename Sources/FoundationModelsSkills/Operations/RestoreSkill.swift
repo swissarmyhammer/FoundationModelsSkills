@@ -69,7 +69,7 @@ public struct RestoreSkill: OperationDefinition {
             description: SharedParameterText.id),
         ParamMeta(
             name: trashIDKey, type: .string, required: false,
-            description: "The trash id of one trashed copy of the skill, from `\(ListSkill.opString)` with the "
+            description: "The trash id of one trashed copy of the skill, from `\(ListSkill.modelOp)` with the "
                 + "filter `is:\(Trash.metadataKey)`. Leave it out for the newest copy."),
         SkillWriteSupport.layerParameter,
     ]

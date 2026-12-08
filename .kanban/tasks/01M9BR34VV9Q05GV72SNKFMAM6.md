@@ -12,8 +12,23 @@ comments:
   id: 01m9bspckffky1hdzqa0epne3p
   text: 'SUPERSEDED (coordinator decision, Extras main 1fa4cfb): a one-word op prefers the operations on the noun of the tool. In the skills tool, `use`, `run` and `start` ALL resolve to `use skill`, with NO alias in Skills. `run script` needs its noun. `read` and `script` still find `read resource` and `run script`. Named change: `run` alone moved from `run script` to `use skill`. So point 2 of this card is only TESTS at the pin of 1fa4cfb: `{"op":"start","id":…}` and `{"op":"run","id":…}` load the skill. Check that no Skills test sends `run` alone to mean `run script`.'
   timestamp: 2026-12-08T21:41:58.511255+00:00
-position_column: todo
-position_ordinal: 8a80
+- actor: claude-code
+  id: 01m9bw8cd266my8tnsccsjnnpj
+  text: 'Research (implement): the op enum of the tool is `ModelOperationName.of(descriptors:inTool:)` (Extras), with no collision in this tool, thus `of(verb:noun:toolNoun:)` per operation gives the same op. `ListResource.noun` is `resource`, so its model op is `list resource` (not `list resources`). Model texts that name an op: the `opString` sites in SkillCatalogText, SkillFilesText, ListResource, ReadResource, SkillTrashListing, ShowSkill, ListSkill, ListDiagnostics, SearchSkill, TrashSkill (sentence), RestoreSkill (trashID text), SkillWriter, SkillWriter+Trash; and hand-written long ops in operation/parameter texts: TrashSkill, DisableSkill, SkillTaggingSupport, SkillWriteSupport (layer guide, content), RunScript (not-under-scripts corrective), SkillsToolDescription (not-listed note), SkillsGraphSchema (useSkill description). The only golden is Tests/Fixtures/skills.graphql (GRAPHQL_GOLDEN_RECORD). No test sends a one-word `run` to mean `run script`. Comment on `useVerbAliases` in SkillNounAliases says `run` is the verb of `run script`: stale after Extras 1fa4cfb.'
+  timestamp: 2026-12-08T22:26:45.282253+00:00
+- actor: claude-code
+  id: 01m9c10ngw0c5knbmbezxpep4x
+  text: 'Discovery: one-word `start`/`run` DID load the skill in the dispatch, but the answer came back as a JSON string. `PlainTextOperations` resolves each payload again on a matcher tool named `plain-text-operations`, and the resolver reads the tool name as the tool noun. With that name, no operation is "on the noun of the tool", so `run` matched `run script` and `start` matched nothing. Fix: the matcher now has the name of the fused tool (`PlainTextOperations.init(mirroring:inTool:resolver:)`). Implementation: `OperationDefinition.modelOp` (internal, OperationSupport.swift) = `ModelOperationName.of(verb:noun:toolNoun: SkillsTool.toolName).op`; each model text uses it, including the hand-written op names in the operation and parameter texts and the useSkill description of the GraphQL schema (golden re-recorded: one line). Tests: eachOpThatAnAnswerNamesIsAnOpChoice (RED: `search skills`, `use skill`, `list skills`), aOneWordVerbOfTheUseFamilyLoadsTheSkill(start/run/use) (RED: JSON-quoted answer). No test sent one-word `run` to mean `run script`.'
+  timestamp: 2026-12-08T23:49:55.356808+00:00
+- actor: claude-code
+  id: 01m9c10q2c0n9abdammjx2ebx6
+  text: |-
+    ### implement — changed
+    - evidence: 36 files (24 Sources, 10 Tests, Tests/Fixtures/skills.graphql, docs/operations.md, README.md). The remote queue gave status 73, so the full suite ran through `/tmp/sah-build swift test`: 1159 tests in 97 suites passed, no warning of ours.
+    - next: review. Not committed.
+  timestamp: 2026-12-08T23:49:56.940014+00:00
+position_column: doing
+position_ordinal: '8180'
 title: Model texts name the short op form; start and run resolve to use
 ---
 ## Context

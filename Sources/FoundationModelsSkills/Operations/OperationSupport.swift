@@ -1,5 +1,6 @@
 import Foundation
 import FoundationModels
+import FoundationModelsExtras
 import Operations
 
 /// The shared noun every skill operation (`SearchSkill`, `ListSkill`,
@@ -41,6 +42,20 @@ extension OperationDefinition {
     /// `ListSkill`, and `UseSkill` from repeating the identical boilerplate.
     public static var generationSchema: GenerationSchema {
         GenerationSchema(type: Self.self, description: operationDescription, properties: [])
+    }
+
+    /// The op that a model gives for this operation in the `skills` tool: the
+    /// form of the `op` choices of the tool. It is the verb alone for an
+    /// operation on the noun of the tool, for example `use` for `use skill`,
+    /// and the verb and the noun for another noun, for example `read
+    /// resource`.
+    ///
+    /// Each text that a model reads names an operation with this op, thus
+    /// the model can send it also with constrained output. `opString` stays
+    /// the name of the operation for the command line, the GraphQL marks and
+    /// the descriptors.
+    internal static var modelOp: String {
+        ModelOperationName.of(verb: verb, noun: noun, toolNoun: SkillsTool.toolName).op
     }
 }
 

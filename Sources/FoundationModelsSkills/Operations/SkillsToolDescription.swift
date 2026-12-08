@@ -42,7 +42,7 @@ internal enum SkillsToolDescription {
     private static let noSkillsLine = "No skills are installed now."
 
     /// The words after the count on the last line of step 4.
-    private static let notListedNote = "more skills are not listed. Find them with `search skills`."
+    private static let notListedNote = "more skills are not listed. Find them with `\(SearchSkill.modelOp)`."
 
     /// The text between two ids on the id line of steps 3 and 4.
     private static let idSeparator = ", "

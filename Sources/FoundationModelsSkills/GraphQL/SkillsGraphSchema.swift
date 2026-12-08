@@ -539,9 +539,9 @@ struct SkillsGraphAPI: API {
                     Argument("input", at: \.input).description("The skill to load and its arguments.")
                 }
                 .description(
-                    "Loads a skill: gives its rendered body and its files, as use skill of the tool. In the open mode "
-                        + "the render runs the shell commands of the body. Gives NOT_FOUND for an id that the tool "
-                        + "cannot use.")
+                    "Loads a skill: gives its rendered body and its files, as `\(UseSkill.modelOp)` of the "
+                        + "`\(SkillsTool.toolName)` tool. In the open mode the render runs the shell commands of "
+                        + "the body. Gives NOT_FOUND for an id that the tool cannot use.")
                 Field("addSkill", at: SkillsGraphResolver.addSkill) {
                     Argument("input", at: \.input).description("The new skill.")
                 }

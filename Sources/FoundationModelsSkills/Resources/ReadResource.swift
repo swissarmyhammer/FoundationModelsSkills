@@ -87,7 +87,7 @@ public struct ReadResource: OperationDefinition {
     /// A human- and model-facing summary of what this operation does.
     public static let operationDescription =
         "Read a file of a skill. Give the path relative to the skill directory, "
-        + "as the `\(UseSkill.opString)` answer lists it. "
+        + "as the `\(UseSkill.modelOp)` answer lists it. "
         + "A binary file gives its absolute path and its size, not its content."
 
     /// A call changes nothing that the user, another session or a later call
@@ -229,11 +229,11 @@ public struct ReadResource: OperationDefinition {
     ///   and names the next line when there is one.
     private static func restSentence(of result: ReadResourceResult, firstLine: Int) -> String {
         guard firstLine == result.start else {
-            return "To read the rest, call `\(opString)` again with \(startKey) \(firstLine)."
+            return "To read the rest, call `\(modelOp)` again with \(startKey) \(firstLine)."
         }
-        let tooLong = "Line \(firstLine) does not fit in your context, and `\(opString)` cannot start inside a line."
+        let tooLong = "Line \(firstLine) does not fit in your context, and `\(modelOp)` cannot start inside a line."
         guard firstLine < result.totalLines else { return tooLong }
-        return tooLong + " To read the lines after it, call `\(opString)` again with \(startKey) \(firstLine + 1)."
+        return tooLong + " To read the lines after it, call `\(modelOp)` again with \(startKey) \(firstLine + 1)."
     }
 
     /// Reads the window of the winning copy of `relativePath`, or returns a

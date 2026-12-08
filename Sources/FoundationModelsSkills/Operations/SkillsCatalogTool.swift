@@ -130,7 +130,8 @@ public struct SkillsCatalogTool: Tool {
         catalogNoticeBoard = context.catalogNoticeBoard
         self.skillsGraph = skillsGraph
         parameters = try SkillsToolSchema.make(name: operationTool.name, operations: operationTool.operations)
-        plainTextOperations = try PlainTextOperations(mirroring: operationTool.operations, resolver: resolver)
+        plainTextOperations = try PlainTextOperations(
+            mirroring: operationTool.operations, inTool: operationTool.name, resolver: resolver)
     }
 
     /// The model-facing and command-line name of the tool: `skills`.

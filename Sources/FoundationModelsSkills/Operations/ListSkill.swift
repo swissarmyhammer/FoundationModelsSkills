@@ -183,7 +183,7 @@ public struct ListSkill: OperationDefinition {
     /// - Returns: The sentence.
     private func nextPageInstruction(cursor: String) -> String {
         Self.moreSkillsSentence + " "
-            + SkillCatalogText.nextPageInstruction(op: Self.opString, sameAs: filter.map { _ in "filter" }, cursor: cursor)
+            + SkillCatalogText.nextPageInstruction(op: Self.modelOp, sameAs: filter.map { _ in "filter" }, cursor: cursor)
     }
 
     /// The answer of a cursor after the last skill.

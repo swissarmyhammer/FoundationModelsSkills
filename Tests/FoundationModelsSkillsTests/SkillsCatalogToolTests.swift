@@ -26,14 +26,14 @@ struct SkillsCatalogToolTests {
     private static let fixedSentences =
         "Skills are procedures for kinds of work. Each one tells you how to do the work and which tools to use.\n"
         + "Read the skills below before you start. If a skill helps with any part of your task, "
-        + #"load it now: call this tool with {"op": "use skill", "id": "<id>"}. "#
+        + #"load it now: call this tool with {"op": "use", "id": "<id>"}. "#
         + "Load each skill that helps. More than one can apply. "
         + "The answer is the text of the skill. Do the work the way it says. "
         + "Read this list again when the work changes.\n"
         + "A skill can have files, such as references/guide.md. "
         + #"To read one, call the `skills` tool with {"op": "read resource", "id": "<id>", "#
         + #""path": "<path relative to the skill>"}. "#
-        + "The answer of `use skill` lists the files of the skill."
+        + "The answer of `use` lists the files of the skill."
 
     /// The line the description gives when no skill is visible.
     private static let noSkillsLine = "No skills are installed now."
@@ -127,6 +127,26 @@ struct SkillsCatalogToolTests {
         #expect(Set(properties.keys) == fieldNames.union([OperationKeys.opFieldName]))
     }
 
+    /// Each op that an answer of the tool names is an `op` choice of the
+    /// schema. A model with constrained output can send only a choice, thus
+    /// an answer that names another form asks for a call the model cannot
+    /// make.
+    @Test func eachOpThatAnAnswerNamesIsAnOpChoice() async throws {
+        let registry = Self.makeFixtureRegistry()
+        let tool = try await SkillsTool.make(registry: registry, model: ScriptedLanguageModel(Self.selectedIDsAnswer))
+        let opProperty = try Self.property(named: OperationKeys.opFieldName, in: tool.parameters)
+        let choices = Set(try #require(opProperty["enum"] as? [String]))
+
+        var answers: [String] = []
+        for arguments in Self.callsThatNameAnOp {
+            answers.append(try await tool.call(arguments: arguments))
+        }
+        let namedOps = Set(try answers.flatMap(Self.namedOps(in:)))
+
+        try #require(!namedOps.isEmpty)
+        #expect(namedOps.subtracting(choices) == [])
+    }
+
     // MARK: - No visible skill
 
     @Test func withNoVisibleSkillTheToolStandsWithThePlainIDAndTheNoSkillsLine() async throws {
@@ -170,6 +190,65 @@ struct SkillsCatalogToolTests {
     }
 
     // MARK: - Fixtures
+
+    /// The answer of the selection double: the ids it chooses for each
+    /// search.
+    private static let selectedIDsAnswer = #"{"ids":["lint","commit"]}"#
+
+    /// The query of the search call. The selection double gives the same ids
+    /// for each query.
+    private static let anyQuery = "check my code before I commit"
+
+    /// The fixture skill that has files and scripts, thus its `use` answer
+    /// names the call that reads a file and the call that runs a script.
+    private static let skillWithFilesID = "release-notes"
+
+    /// A skill id that no fixture skill has, thus the call gives the
+    /// NOT_FOUND corrective with the search call.
+    private static let unknownSkillID = "no-such-skill"
+
+    /// The page size of the list call: one skill, thus the list has more
+    /// than one page and the answer names the call of the next page.
+    private static let onePage = 1
+
+    /// The calls whose answers name an op: a search, a list with more than
+    /// one page, a show, a use, a list of resources, and a use of an
+    /// unknown id.
+    private static var callsThatNameAnOp: [GeneratedContent] {
+        [
+            GeneratedContent(properties: ["op": "search", "query": anyQuery]),
+            GeneratedContent(properties: ["op": "list", "limit": onePage]),
+            GeneratedContent(properties: ["op": "show", "id": skillWithFilesID]),
+            GeneratedContent(properties: ["op": "use", "id": skillWithFilesID]),
+            GeneratedContent(properties: ["op": "list resource", "id": skillWithFilesID]),
+            GeneratedContent(properties: ["op": "use", "id": unknownSkillID]),
+        ]
+    }
+
+    /// The patterns that find the op that a text names: the `op` field of a
+    /// call that the text shows, such as `{"op": "use", "id": "lint"}`, and
+    /// the op of a sentence that tells the model to call one, such as `call
+    /// list with this cursor` or ``call `read resource` again``.
+    private static let namedOpPatterns = [
+        #""op": "([^"]+)""#,
+        #"[Cc]all `?([a-z]+(?: [a-z]+)?)`? (?:with|again)"#,
+    ]
+
+    /// Gives each op that `answer` names. A JSON answer escapes the quotes
+    /// of a call in a string, thus the quotes are unescaped first.
+    ///
+    /// - Parameter answer: The answer of one call of the tool.
+    /// - Returns: The ops, pattern by pattern, in the order of the answer.
+    /// - Throws: The error of a pattern that does not compile.
+    private static func namedOps(in answer: String) throws -> [String] {
+        let text = answer.replacingOccurrences(of: #"\""#, with: #"""#)
+        let range = NSRange(text.startIndex..., in: text)
+        return try namedOpPatterns.flatMap { pattern in
+            try NSRegularExpression(pattern: pattern).matches(in: text, range: range).compactMap { match in
+                Range(match.range(at: 1), in: text).map { String(text[$0]) }
+            }
+        }
+    }
 
     /// Builds a registry over the `Examples/skill-library` fixture stack.
     ///
