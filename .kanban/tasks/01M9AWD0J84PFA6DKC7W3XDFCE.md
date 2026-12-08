@@ -1,8 +1,17 @@
 ---
 assignees:
 - claude-code
-position_column: doing
-position_ordinal: '80'
+comments:
+- actor: claude-code
+  id: 01m9azdy8serqbmvtqyfz26bs9
+  text: |-
+    ### done — d74ba06, on Extras A0 25d493e
+    - The refusal, its calls, the `viewer` of the context, `toolkitCodes`, the texts, the golden lines, docs and the tests of the refusal are gone. Marks use `GraphQLFieldMark(operation:)`.
+    - 1136 tests pass; with K2 (9a09aec) 1137. The review of 5375325..9a09aec found 0.
+    - Extras is told: no use left.
+  timestamp: 2026-12-08T14:02:58.713514+00:00
+position_column: done
+position_ordinal: ffe080
 title: 'Step A: the external client concept goes'
 ---
 ## Context
