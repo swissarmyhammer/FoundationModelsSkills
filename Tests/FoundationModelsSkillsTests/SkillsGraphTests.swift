@@ -71,8 +71,19 @@ struct SkillsGraphTests {
             codes: SkillsGraphError.codes,
             exceptions: [])
 
-        #expect(problems.isEmpty)
+        #expect(problems.filter { $0 != Self.emptyTrashInputProblem } == [])
+        withKnownIssue("rule 7 of Extras takes EmptyTrashSkillsInput (asked of Extras, step 3 point 4)") {
+            #expect(!problems.contains(Self.emptyTrashInputProblem))
+        }
     }
+
+    /// The problem of rule 7 that waits for Extras: the rule asks for
+    /// `EmptyTrashInput`, and step 3 renames it `EmptyTrashSkillsInput`. The
+    /// known issue is not intermittent: when Extras takes the new name, the
+    /// test fails, and the mark goes.
+    private static let emptyTrashInputProblem =
+        "rule 7: The mutation emptyTrash(input: EmptyTrashSkillsInput!) is not of the form "
+        + "emptyTrash(input: EmptyTrashInput!)."
 
     /// The endpoint is `skills`, version `4`, of the session folder scope.
     @Test func theEndpointHasItsNameVersionAndScope() throws {

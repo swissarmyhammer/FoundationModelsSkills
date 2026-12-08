@@ -36,8 +36,13 @@ struct RestoreSkillInput: Codable, Sendable {
     let layer: String?
 }
 
-/// The `input` object of `emptyTrash`.
-struct EmptyTrashInput: Codable, Sendable {
+/// The `input` object of `emptyTrash`: `EmptyTrashSkillsInput`.
+///
+/// Its fields depend on the noun (a noun with layers has `layer`), thus its
+/// name has the noun (Extras `docs/SHARED-SURFACES.md`, "The unified
+/// namespace", part 6). The payload `EmptyTrashPayload` is the same for each
+/// noun, thus it keeps its name.
+struct EmptyTrashSkillsInput: Codable, Sendable {
     /// The trashed skills to delete, or `nil` for each trashed skill. The id
     /// of a skill selects each trashed copy of it, and a trash id selects one
     /// copy.
@@ -234,14 +239,14 @@ extension SkillsGraphResolver {
     ///
     /// - Parameter arguments: The ids and the layer, each one optional. The
     ///   input `{}` deletes each trashed skill of each writable layer. Rule 7
-    ///   of EXTRAS-9 asks for the form `emptyTrash(input: EmptyTrashInput!)`,
+    ///   of EXTRAS-9 asks for the form `emptyTrash(input: EmptyTrashSkillsInput!)`,
     ///   thus the input itself is required.
     /// - Returns: The count and the ids of the deleted copies.
     /// - Throws: `INVALID_SKILL` for an unknown layer name or an empty list of ids,
     ///   `SKILL_READ_ONLY` for a read-only layer, `NOT_FOUND` when the ids
     ///   select no trashed copy, or a `TrashError` of the file system.
     func emptyTrash(
-        context: SkillsGraphContext, arguments: SkillsGraphInputArguments<EmptyTrashInput>
+        context: SkillsGraphContext, arguments: SkillsGraphInputArguments<EmptyTrashSkillsInput>
     ) async throws -> EmptyTrashPayload {
         let input = arguments.input
         let layer = try input.layer.map { try Self.writeLayer(of: try Self.layerName(of: $0)) }
@@ -354,7 +359,7 @@ extension SkillsGraphAPI {
                         .description("The layer whose Trash to read, USER or PROJECT. Omit it for each writable layer.")
                 }
                 .description("The fields of restoreSkill.")
-                Input(EmptyTrashInput.self) {
+                Input(EmptyTrashSkillsInput.self) {
                     InputField("ids", at: \.ids)
                         .description(
                             "The skills to delete: the id of a skill deletes each of its trashed copies, and a trash id "

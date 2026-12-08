@@ -394,7 +394,7 @@ input RestoreSkillInput {
 }
 
 """The fields of emptyTrash."""
-input EmptyTrashInput {
+input EmptyTrashSkillsInput {
   """
   The skills to delete: the id of a skill deletes each of its trashed copies, and a trash id deletes one copy. Omit them to delete each trashed skill.
   """
@@ -580,7 +580,7 @@ type Mutation {
   """
   emptyTrash(
     """The trashed skills to delete. The input {} deletes each trashed skill."""
-    input: EmptyTrashInput!
+    input: EmptyTrashSkillsInput!
   ): EmptyTrashPayload!
 
   """
