@@ -1,0 +1,127 @@
+import Foundation
+import FoundationModelsExtras
+import Testing
+
+@testable import FoundationModelsSkills
+
+/// Tests of the group `skills` of the unified GraphQL namespace (Extras
+/// `docs/SHARED-SURFACES.md`, "The unified namespace", parts 3 to 5), against
+/// the Extras type `GraphQLCatalogGroup`.
+struct SkillsGraphGroupTests {
+    /// The standard fields of the group, with the root field of the endpoint
+    /// of each one.
+    private static let standardFields = GraphQLCatalogGroup.Fields(
+        query: [
+            "list": "skills", "show": "skill", "search": "searchSkills", "diagnostics": "diagnostics",
+            "cursor": "cursor",
+        ],
+        mutation: [
+            "add": "addSkill", "update": "updateSkill", "trash": "trashSkill", "restore": "restoreSkill",
+            "emptyTrash": "emptyTrash",
+        ])
+
+    /// The id of the skill of the fixture.
+    private static let skillID = "grouped"
+
+    /// A registry with one skill, and the tool over it in one mode.
+    private struct Fixture {
+        let root: URL
+        let tool: SkillsCatalogTool
+        let graph: SkillsGraph
+
+        init(mode: ToolMode = .open) throws {
+            root = try HotReloadTestSupport.makeTempDirectory()
+            try ResourceTestSupport.writeMinimalSkillFile(id: SkillsGraphGroupTests.skillID, in: root)
+            tool = try SkillsTool.make(context: ResourceTestSupport.makeContext(roots: [root], mode: mode))
+            graph = try #require(tool.graphQLEndpoints.first as? SkillsGraph)
+        }
+
+        /// The names of the fields of one root type of the endpoint.
+        func rootFields(of type: String) async throws -> Set<String> {
+            let reply = try await GraphQLTestSupport.reply(
+                to: "{ __type(name: \"\(type)\") { fields { name } } }", of: graph, viewer: nil)
+            let fields = (reply.data?["__type"] as? [String: Any])?["fields"] as? [[String: Any]] ?? []
+            return Set(fields.compactMap { $0["name"] as? String })
+        }
+
+        func remove() {
+            LayerFixtureSupport.removeDirectories([root])
+        }
+    }
+
+    /// The tool gives one group, with the standard fields, the other fields
+    /// and the feed.
+    @Test func theToolGivesOneGroup() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+
+        let groups = fixture.tool.graphQLGroups
+        let group = try #require(groups.first)
+
+        #expect(groups.count == 1)
+        #expect(group.name == "skills")
+        #expect(group.queryTypeName == "SkillsQuery")
+        #expect(group.mutationTypeName == "SkillsMutation")
+        #expect(group.scope == fixture.graph.scope)
+        #expect(group.sdl == fixture.graph.schema)
+        #expect(group.standardFields == Self.standardFields)
+        #expect(
+            group.extraFields
+                == GraphQLCatalogGroup.Fields(
+                    query: ["listResources": "listResources", "readResource": "readResource"],
+                    mutation: ["use": "useSkill", "runScript": "runScript"]))
+        #expect(group.feeds == ["skillsChanged": "changes"])
+        #expect(group.fieldMarks == fixture.graph.fieldMarks)
+    }
+
+    /// A skill has no standard field `enable`, `disable` or `remove`:
+    /// `update(input: { id, enabled })` turns it on and off, and the Trash
+    /// takes the place of `remove`. Each group has the standard `cursor`.
+    @Test func aSkillHasNoStandardFieldEnableDisableOrRemove() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let group = fixture.graph.catalogGroup
+        let names = Set(group.standardFields.query.keys).union(group.standardFields.mutation.keys)
+
+        #expect(names.isDisjoint(with: ["enable", "disable", "remove"]))
+        #expect(
+            names.union(["remove"])
+                == Set(
+                    GraphQLCatalogGroup.Standard.queries + GraphQLCatalogGroup.Standard.mutations
+                        + [GraphQLCatalogGroup.Standard.cursor]))
+    }
+
+    /// Each field of the group delegates to a root field of the endpoint, of
+    /// the right root type, in each mode. The sandboxed mode has no
+    /// `runScript`, in the schema and in the group.
+    @Test(arguments: [ToolMode.open, .sandboxed])
+    func eachFieldDelegatesToARootField(mode: ToolMode) async throws {
+        let fixture = try Fixture(mode: mode)
+        defer { fixture.remove() }
+        let group = fixture.graph.catalogGroup
+
+        let queries = Set(group.standardFields.query.values).union(group.extraFields.query.values)
+        let mutations = Set(group.standardFields.mutation.values).union(group.extraFields.mutation.values)
+
+        #expect(queries == (try await fixture.rootFields(of: "Query")))
+        #expect(mutations == (try await fixture.rootFields(of: "Mutation")))
+        #expect(Set(group.feeds.values) == (try await fixture.rootFields(of: "Subscription")))
+        #expect(mutations.contains("runScript") == (mode == .open))
+    }
+
+    /// The group gives the endpoint of the tool, with a session and with no
+    /// session, and the endpoint answers.
+    @Test func theGroupGivesTheEndpointOfTheTool() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let group = fixture.graph.catalogGroup
+
+        for session in [nil, "session-1"] as [String?] {
+            let endpoint = try #require(group.endpoint(session) as? SkillsGraph)
+            #expect(endpoint === fixture.graph)
+        }
+        let text = try await group.endpoint(nil).execute(
+            query: "{ skills { items { id } } }", variables: [:], operationName: nil, viewer: nil)
+        #expect(text.contains("\"\(Self.skillID)\""))
+    }
+}

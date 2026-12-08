@@ -38,9 +38,32 @@ struct SkillCatalogConformanceTests {
 
         let problems = await GraphQLCatalogConformance.problems(
             tool: fixture.tool, endpoint: fixture.graph, rules: SkillsGraph.rules, noun: .skill,
-            columns: [.layer, .enabled, .diagnostics, .content, .path, .search, .tags, .trash])
+            columns: SkillsGraph.catalogColumns)
 
         #expect(problems == [])
+    }
+
+    /// The problem of the group check that waits for the `searchPage` of the
+    /// metadata registry: `searchSkills` takes `filter` then (task ^zyfj6ay).
+    private static let searchFilterProblem =
+        "The field search of the group skills (Query.searchSkills) has no argument filter."
+
+    /// The group check of Extras finds no problem in the group `skills` and
+    /// the tool, but the one known problem of ``searchFilterProblem``. It runs
+    /// beside the old check until step 4 of the move. The known issue is not
+    /// intermittent: when `searchSkills` takes `filter`, this test fails, and
+    /// the mark goes.
+    @Test func theGroupAndTheToolConform() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+
+        let problems = await GraphQLCatalogGroupConformance.problems(
+            group: fixture.graph.catalogGroup, tool: fixture.tool, noun: .skill, columns: SkillsGraph.catalogColumns)
+
+        #expect(problems.filter { $0 != Self.searchFilterProblem } == [])
+        withKnownIssue("searchSkills takes filter with the searchPage of the registry (task ^zyfj6ay)") {
+            #expect(!problems.contains(Self.searchFilterProblem))
+        }
     }
 
     /// The codes of the mutations are the codes of the contract.

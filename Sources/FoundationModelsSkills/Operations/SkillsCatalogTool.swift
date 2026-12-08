@@ -239,6 +239,16 @@ extension SkillsCatalogTool: GraphQLEndpointTool {
     }
 }
 
+/// A host that composes the one GraphQL namespace finds the group `skills`
+/// with `tool as? any GraphQLCatalogGroupProviding`
+/// (`SkillsGraph.catalogGroup`).
+extension SkillsCatalogTool: GraphQLCatalogGroupProviding {
+    /// The groups of the tool: a list of one, the group `skills`.
+    public var graphQLGroups: [GraphQLCatalogGroup] {
+        [skillsGraph.catalogGroup]
+    }
+}
+
 /// A host that holds only `any Tool` gets the operations of this tool as
 /// descriptors, and dispatches one operation with `perform(_:)`, through
 /// `operationTool`.

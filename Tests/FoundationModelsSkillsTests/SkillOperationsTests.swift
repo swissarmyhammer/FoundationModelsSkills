@@ -502,23 +502,17 @@ struct SkillOperationsTests {
         #expect(SkillLineReader.ids(in: json).first == "commit")
     }
 
-    @Test func resolverDoesNotAcceptRunSkillNowThatRunIsClaimedByRunScript() async throws {
-        // `RunScript` claims the `"run"` verb outright (`run script`),
-        // so the `"run"` -> `use` alias was dropped from
-        // the alias table (see `NounAliasTable.skill`):
-        // keeping it would have rewritten a literal `"run script"` query to
-        // `"use script"`, which doesn't exist, before it ever reached
-        // `RunScript`. `"run skill"` therefore no longer resolves to `use
-        // skill` -- this is the RESOLVED contract (`run` is deliberately
-        // not a `use` alias, reserved for `run script`), not a workaround -- pinned here so a future
-        // resolver/alias change that reintroduces the collision is caught
-        // by a test.
+    /// `run skill` is `use skill`: the verb families of Extras make `start`,
+    /// `run` and `use` one verb (decision of the user, 2026-12-08). `run
+    /// script` still reaches `RunScript`, because `script` is its own noun
+    /// (`SandboxedModeTests`, `SkillsCLITests`).
+    @Test func runSkillIsUseSkillByTheVerbFamily() async throws {
         let tool = try Self.makeFixtureTool()
         let arguments = GeneratedContent(properties: ["op": "run skill", "id": "commit", "arguments": ["fix parser"]])
 
         let json = try await tool.call(arguments: arguments)
 
-        #expect(json.contains("Unknown operation"))
+        #expect(json == (try await Self.renderedCommitBody()))
     }
 
     @Test func callSkillAliasesToUseSkill() async throws {
