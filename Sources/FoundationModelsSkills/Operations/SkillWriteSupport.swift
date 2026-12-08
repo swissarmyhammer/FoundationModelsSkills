@@ -162,10 +162,9 @@ internal enum SkillWriteSupport {
     }
 
     /// Runs a write of the tool, and gives each coded error of a write as a
-    /// corrective that starts with its code, as the other coded correctives
-    /// of the tool do: `UNEDITABLE_FILE` (a frontmatter that the line edit
-    /// cannot change), `INVALID_TAGS` (`TagEditError`) and `FILE_FAILED`
-    /// (`TagWriteError`).
+    /// corrective, with the one text of a coded error (`correctiveText`):
+    /// `UNEDITABLE_FILE` (a frontmatter that the line edit cannot change),
+    /// `INVALID_TAGS` (`TagEditError`) and `FILE_FAILED` (`TagWriteError`).
     ///
     /// - Parameter write: The write, which gives the answer of the tool.
     /// - Returns: The answer of `write`, or the corrective of its coded error.
@@ -174,22 +173,14 @@ internal enum SkillWriteSupport {
         do {
             return try write()
         } catch let error as SkillWriter.UneditableSkillFile {
-            return codedCorrective(error)
+            return .corrective(error.correctiveText)
         } catch let error as FrontmatterEditError {
-            return codedCorrective(error)
+            return .corrective(error.correctiveText)
         } catch let error as TagEditError {
-            return codedCorrective(error)
+            return .corrective(error.correctiveText)
         } catch let error as TagWriteError {
-            return codedCorrective(error)
+            return .corrective(error.correctiveText)
         }
-    }
-
-    /// The corrective of a coded error: the code, a colon, and the message.
-    ///
-    /// - Parameter error: The coded error.
-    /// - Returns: The corrective.
-    internal static func codedCorrective(_ error: some CodedError) -> SkillWriteAnswer {
-        .corrective("\(error.code): \(error.message)")
     }
 
     /// The answer of the tool for the outcome of a write.

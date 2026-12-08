@@ -322,6 +322,23 @@ public struct SkillWriter: Sendable {
         }
     }
 
+    /// The decoded frontmatter of the text of a `SKILL.md` that a write
+    /// changes: the writer reads its tags before the write. No stack reads a
+    /// file of one layer of a write, thus this file splits the text itself
+    /// (the exemption of `LoadingBoundaryTests`).
+    ///
+    /// - Parameter fileText: The full text of the file.
+    /// - Returns: The frontmatter, or `nil` when the file has none or it does
+    ///   not decode.
+    static func frontmatter(inSkillFile fileText: String) -> SkillFrontmatter? {
+        guard let text = FrontmatterDocument.split(text: fileText).frontmatter,
+            case .decoded(let decoded, _) = FrontmatterDecoder.decode(frontmatter: text)
+        else {
+            return nil
+        }
+        return decoded
+    }
+
     /// A frontmatter that the line edit cannot change: the `FrontmatterEditError`
     /// of Extras, with its code `UNEDITABLE_FILE`, and a message that names
     /// the skill and says what to do.

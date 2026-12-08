@@ -251,7 +251,7 @@ struct SkillTagWriteTests {
 
         let answer = try await fixture.call("untag skill", id: Self.localID, tags: [Self.writtenTag])
 
-        #expect(answer.contains("to the top-level key `tags`"))
+        #expect(answer.hasSuffix("to the top-level key tags."))
     }
 
     /// Tags in the `metadata` map are read, with an advisory `INVALID_TAGS`.
@@ -550,8 +550,10 @@ struct SkillTagWriteTests {
 
         let reply = try await fixture.update(
             Self.localID, "description: \"\(longDescription)\", addTags: [\"\(Self.writtenTag)\"]")
+        let after = try fixture.localText()
 
-        #expect(reply.codes == ["INVALID_SKILL"] && (try fixture.localText()) == before)
+        #expect(reply.codes == ["INVALID_SKILL"])
+        #expect(after == before)
     }
 
     /// Full new content and a tag change in one `updateSkill` are refused

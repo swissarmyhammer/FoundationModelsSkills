@@ -20,8 +20,8 @@ import Testing
 /// a skill in a writable layer, and Extras gives no such write, thus that one
 /// file is exempt from the `FileManager` rule. It checks the text of a new
 /// `SKILL.md` before the file exists, thus no stack can read it, and it
-/// splits the current `SKILL.md` of an `update` to write a new description or
-/// body, thus it is exempt from the `FrontmatterDocument.split` rule too.
+/// splits the current `SKILL.md` of a write to read its tags before the write,
+/// thus it is exempt from the `FrontmatterDocument.split` rule too.
 ///
 /// The output of a process is not a load either. `CapturedProcess` reads and
 /// deletes the temporary file that a script or a shell command wrote, and no

@@ -66,13 +66,13 @@ enum SkillFileText {
     }
 
     /// The tags of a `SKILL.md`: the top-level `tags` and the `tags` of the
-    /// `metadata` map (`SkillFrontmatter.fileTagList`).
+    /// `metadata` map (`SkillFrontmatter.fileTags(file:)`).
     ///
     /// - Parameter fileText: The full text of the file.
     /// - Returns: The tags, or no tag when the file has no frontmatter or a
     ///   frontmatter that does not decode.
     static func fileTags(in fileText: String) -> [String] {
-        frontmatter(in: fileText)?.fileTagList ?? []
+        frontmatter(in: fileText)?.fileTags(file: "").tags ?? []
     }
 
     /// The first tag of `tags` that only the `metadata` map of a `SKILL.md`
@@ -85,24 +85,21 @@ enum SkillFileText {
     /// - Returns: The tag as the call writes it, or `nil`.
     static func nestedOnlyTag(in tags: [String], of fileText: String) -> String? {
         guard let frontmatter = frontmatter(in: fileText) else { return nil }
+        let topLevelTags = frontmatter.topLevelTags
+        let nestedTags = frontmatter.fileTags(file: "").nestedTags
         return tags.first { tag in
-            !frontmatter.topLevelTags.contains { TagKey.isSame($0, as: tag) }
-                && frontmatter.nestedTags.contains { TagKey.isSame($0, as: tag) }
+            !topLevelTags.contains { TagKey.isSame($0, as: tag) } && nestedTags.contains { TagKey.isSame($0, as: tag) }
         }
     }
 
-    /// The decoded frontmatter of a `SKILL.md`.
+    /// The decoded frontmatter of a `SKILL.md`, as the writer reads it
+    /// (`SkillWriter.frontmatter(inSkillFile:)`).
     ///
     /// - Parameter fileText: The full text of the file.
     /// - Returns: The frontmatter, or `nil` when the file has none or it does
     ///   not decode.
     private static func frontmatter(in fileText: String) -> SkillFrontmatter? {
-        guard let text = FrontmatterDocument.split(text: fileText).frontmatter,
-            case .decoded(let decoded, _) = FrontmatterDecoder.decode(frontmatter: text)
-        else {
-            return nil
-        }
-        return decoded
+        SkillWriter.frontmatter(inSkillFile: fileText)
     }
 
     /// Gives a body that ends with a line break, as a new file has it.

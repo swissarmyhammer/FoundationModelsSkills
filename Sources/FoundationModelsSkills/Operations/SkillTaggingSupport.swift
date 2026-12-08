@@ -16,6 +16,24 @@ internal enum SkillTaggingSupport {
         description: "The tags, for example `bug fix`. Letter case does not count, and a space, a hyphen and an "
             + "underscore are the same separator, thus `Bug-Fix` is the same tag as `bug fix`.")
 
+    /// The `GeneratedContent` property name for `addTags` of `edit skill`:
+    /// the name of the field of the `input` of `updateSkill`.
+    internal static let addTagsKey = "addTags"
+
+    /// The `GeneratedContent` property name for `removeTags` of `edit skill`.
+    internal static let removeTagsKey = "removeTags"
+
+    /// The optional `addTags` parameter of `edit skill`.
+    internal static let addTagsParameter = ParamMeta(
+        name: addTagsKey, type: .array(of: .string), required: false,
+        description: "Tags to add, in the same write as the other fields. `tag skill` does the same alone.")
+
+    /// The optional `removeTags` parameter of `edit skill`.
+    internal static let removeTagsParameter = ParamMeta(
+        name: removeTagsKey, type: .array(of: .string), required: false,
+        description: "Tags to remove, also in another spelling, in the same write as the other fields. "
+            + "`untag skill` does the same alone.")
+
     /// The corrective of a call with an empty `tags` list. No file changes.
     private static let noTagMessage = "The call changes nothing. Give one tag or more in `tags`."
 

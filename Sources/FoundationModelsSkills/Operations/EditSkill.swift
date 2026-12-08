@@ -6,7 +6,9 @@ import Operations
 ///
 /// A call gives `description`, `body`, `enabled` or more than one of them,
 /// which change only these parts of the `SKILL.md`, or `content`: the full new
-/// text of one file. `enabled` does what `enable skill` and `disable skill` do. The
+/// text of one file. `enabled` does what `enable skill` and `disable skill` do, and
+/// `addTags` and `removeTags` do what `tag skill` and `untag skill` do, in the
+/// same write. The fields mirror the `input` of `updateSkill`. The
 /// write goes to `SkillWriter.edit(name:fields:layer:)`. The skill
 /// folder must be in the layer, and the path uses the rules of
 /// `ReadResource`. A write of `SKILL.md` must be a valid skill file. The
@@ -41,6 +43,12 @@ public struct EditSkill: OperationDefinition {
 
     /// Whether the skill is on, or `nil` for no change.
     public var enabled: Bool?
+
+    /// The tags to add, or `nil` for no change.
+    public var addTags: [String]?
+
+    /// The tags to remove, or `nil` for no change.
+    public var removeTags: [String]?
 
     /// The layer to write, `user` or `project`; `nil` is the writable
     /// layer of the highest precedence that holds the skill.
@@ -92,12 +100,37 @@ public struct EditSkill: OperationDefinition {
         id: String, path: String?, description: String?, body: String?, content: String?, enabled: Bool?,
         layer: String?
     ) {
+        self.init(
+            id: id, path: path, description: description, body: body, content: content, enabled: enabled,
+            addTags: nil, removeTags: nil, layer: layer)
+    }
+
+    /// Creates an `EditSkill` operation with each field, the tags too.
+    ///
+    /// - Parameters:
+    ///   - id: The id of the skill.
+    ///   - path: The path of the file that `content` goes to, or `nil` for
+    ///     `SKILL.md`.
+    ///   - description: The description of the skill, or `nil`.
+    ///   - body: The Markdown body of the skill, or `nil`.
+    ///   - content: The full text of the file, in place of the two, or `nil`.
+    ///   - enabled: Whether the skill is on, or `nil` for no change.
+    ///   - addTags: The tags to add, or `nil` for no change.
+    ///   - removeTags: The tags to remove, or `nil` for no change.
+    ///   - layer: The layer to write; `nil` is the writable layer of the
+    ///     highest precedence that holds the skill.
+    public init(
+        id: String, path: String?, description: String?, body: String?, content: String?, enabled: Bool?,
+        addTags: [String]?, removeTags: [String]?, layer: String?
+    ) {
         self.id = id
         self.path = path
         self.description = description
         self.body = body
         self.content = content
         self.enabled = enabled
+        self.addTags = addTags
+        self.removeTags = removeTags
         self.layer = layer
     }
 
@@ -130,6 +163,8 @@ public struct EditSkill: OperationDefinition {
         SkillWriteSupport.bodyParameter,
         SkillWriteSupport.contentParameter,
         SkillWriteSupport.enabledParameter,
+        SkillTaggingSupport.addTagsParameter,
+        SkillTaggingSupport.removeTagsParameter,
         SkillWriteSupport.layerParameter,
     ]
 
@@ -152,6 +187,8 @@ public struct EditSkill: OperationDefinition {
         body = try content.value(String?.self, forProperty: SkillWriteSupport.bodyKey)
         self.content = try content.value(String?.self, forProperty: SkillWriteSupport.contentKey)
         enabled = try content.value(Bool?.self, forProperty: SkillWriteSupport.enabledKey)
+        addTags = try content.value([String]?.self, forProperty: SkillTaggingSupport.addTagsKey)
+        removeTags = try content.value([String]?.self, forProperty: SkillTaggingSupport.removeTagsKey)
         layer = try content.value(String?.self, forProperty: SkillWriteSupport.layerKey)
     }
 
@@ -163,7 +200,8 @@ public struct EditSkill: OperationDefinition {
             optional: [
                 (Self.pathKey, path), (SkillWriteSupport.descriptionKey, description),
                 (SkillWriteSupport.bodyKey, body), (SkillWriteSupport.contentKey, content),
-                (SkillWriteSupport.enabledKey, enabled), (SkillWriteSupport.layerKey, layer),
+                (SkillWriteSupport.enabledKey, enabled), (SkillTaggingSupport.addTagsKey, addTags),
+                (SkillTaggingSupport.removeTagsKey, removeTags), (SkillWriteSupport.layerKey, layer),
             ])
     }
 
@@ -179,7 +217,8 @@ public struct EditSkill: OperationDefinition {
     /// - Throws: Whatever the file system throws when it writes the file.
     public func execute(in context: SkillsToolContext) async throws -> SkillWriteAnswer {
         let fields = SkillWriteFields(
-            description: description, body: body, enabled: enabled, content: content, path: path)
+            description: description, body: body, enabled: enabled, content: content, path: path, addTags: addTags,
+            removeTags: removeTags)
         let namesLayer = layer != nil
         return try SkillWriteSupport.answer(
             layerName: layer, absentLayer: .holder(id: id), context: context, sentence: Self.sentence
