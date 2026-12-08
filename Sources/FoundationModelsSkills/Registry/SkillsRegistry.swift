@@ -1968,37 +1968,50 @@ public struct SkillsRegistry: Sendable {
         /// The sources of one skill.
         struct Skill: Sendable, Equatable {
             /// The id of the skill.
+            // periphery:ignore
             let id: String
             /// Whether the skill is on.
+            // periphery:ignore
             let isEnabled: Bool
             /// The kind of the layer that gives the skill.
+            // periphery:ignore
             let layer: DotfolderStack.Source
             /// The folder of the skill.
+            // periphery:ignore
             let path: String
             /// The parsed frontmatter.
+            // periphery:ignore
             let frontmatter: SkillFrontmatter
             /// The body, not rendered.
+            // periphery:ignore
             let body: String
             /// The effective tags.
+            // periphery:ignore
             let tags: [String]
             /// The id of the marketplace of the skill, or `nil`.
+            // periphery:ignore
             let marketplaceID: String?
         }
 
         /// The sources of each skill, sorted by id.
+        // periphery:ignore
         let skills: [Skill]
 
         /// The findings of the load.
+        // periphery:ignore
         let diagnostics: [CatalogDiagnostic]
 
         /// The entries of the facts file. A change of an entry is a change of
         /// the catalog, also when no effective value of a skill changes.
+        // periphery:ignore
         let facts: [String: ItemFacts]
 
         /// The findings of the facts file.
+        // periphery:ignore
         let factsDiagnostics: [CatalogDiagnostic]
 
         /// The text of each `_partials/` file of the layers, by its path.
+        // periphery:ignore
         let partials: [String: String]
 
         /// Reads the sources of `generation`.

@@ -34,8 +34,9 @@ struct SkillsRebuildCostTests {
         }
     }
 
-    /// No rebuild checks a template, and the lock holds only the compare, the
-    /// swap and the publication.
+    /// No rebuild and no fingerprint check a template (the build of the
+    /// registry neither), and the lock holds only the compare, the swap and
+    /// the publication.
     @Test func theLockOfARebuildHoldsNoCheckOfATemplate() throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
@@ -45,6 +46,7 @@ struct SkillsRebuildCostTests {
         try ReloadTestSupport.writeSkillFile(id: "tagged-d", in: fixture.root, body: "Bye {{ hostname }}.")
         fixture.registry.reload()
 
+        #expect(lexesBefore == 0)
         #expect(fixture.registry.syntaxLexCount == lexesBefore)
         #expect(fixture.registry.lexesInsideRebuildLock == 0)
         #expect(fixture.registry.reloadPublicationCount == 1)

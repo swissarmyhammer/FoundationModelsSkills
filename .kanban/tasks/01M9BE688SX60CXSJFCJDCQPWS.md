@@ -1,6 +1,15 @@
 ---
 assignees:
 - claude-code
+comments:
+- actor: claude-code
+  id: 01m9bftqtb1ycstd8kkdmakg56
+  text: |-
+    Also at this pin (Extras main 376065e or newer):
+    - Rule 7 takes `EmptyTrashSkillsInput` (28e95d8): remove the known issue in `SkillsGraphTests.theEndpointConforms` (`emptyTrashInputProblem`).
+    - `GraphQLCatalogGroupConformance.emptyTrashInputName(of:)` is public: name the input with it, in place of the hand-written "EmptyTrashSkillsInput".
+    - `GraphQLCatalogGroup.owner`: state "FoundationModelsSkills".
+  timestamp: 2026-12-08T18:49:35.307453+00:00
 position_column: todo
 position_ordinal: '8880'
 title: Extras golden window (99f06b8) at the next Extras pin

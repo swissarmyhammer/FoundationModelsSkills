@@ -55,20 +55,6 @@ struct SkillTemplateCheckCostTests {
         #expect(fixture.registry.syntaxLexCount - afterContents == Self.taggedIDs.count)
     }
 
-    /// The build of a registry and each rebuild, with its fingerprint, check
-    /// no template.
-    @Test func aRebuildAndItsFingerprintCheckNoTemplate() throws {
-        let fixture = try Fixture()
-        defer { fixture.remove() }
-
-        fixture.registry.reload()
-        try ReloadTestSupport.writeSkillFile(id: "tagged-c", in: fixture.root, body: "Bye {{ hostname }}.")
-        fixture.registry.reload()
-
-        #expect(fixture.registry.syntaxLexCount == 0)
-        #expect(fixture.registry.reloadPublicationCount == 1)
-    }
-
     /// The precheck: only the source text of an `.original` span counts, and
     /// each of the three tag starts counts.
     @Test(arguments: [
