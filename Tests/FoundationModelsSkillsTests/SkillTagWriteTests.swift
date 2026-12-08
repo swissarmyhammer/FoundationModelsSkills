@@ -273,9 +273,14 @@ struct SkillTagWriteTests {
         #expect(reply.codes == ["INVALID_SKILL"])
     }
 
-    /// A read-only skill in a registry with no user layer gives a corrective
-    /// that names the facts file, and no file changes.
-    @Test func aReadOnlySkillWithNoUserLayerGivesACorrective() async throws {
+    /// A read-only skill in a registry with no user layer has no facts file:
+    /// a tag write or an enable gives `SKILLS_UNAVAILABLE`, the shared text of
+    /// rule (s2) unchanged, and then the one next step of this package.
+    @Test(arguments: [
+        (op: "tag skill", change: ItemFactsChange.tags),
+        (op: "enable skill", change: ItemFactsChange.enabled),
+    ])
+    func aReadOnlySkillWithNoUserLayerGivesACorrective(op: String, change: ItemFactsChange) async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
         let projectRoot = try HotReloadTestSupport.makeTempDirectory()
@@ -283,11 +288,19 @@ struct SkillTagWriteTests {
         let registry = fixture.provider.makeRegistry(projectRoot: projectRoot)
         let tool = try SkillsTool.make(context: ResourceTestSupport.makeContext(registry: registry))
 
-        let answer = try await tool.call(
-            arguments: GeneratedContent(
-                properties: ["op": "tag skill", "id": Self.marketplaceSkillID, "tags": [Self.writtenTag]]))
+        let arguments =
+            if case .tags = change {
+                GeneratedContent(properties: ["op": op, "id": Self.marketplaceSkillID, "tags": [Self.writtenTag]])
+            } else {
+                GeneratedContent(properties: ["op": op, "id": Self.marketplaceSkillID])
+            }
+        let answer = try await tool.call(arguments: arguments)
 
-        #expect(answer.contains("has no user layer for its facts file"))
+        #expect(
+            answer
+                == "SKILLS_UNAVAILABLE: " + CatalogItemFacts.noFactsFileText(noun: "skill", change: change)
+                + " To change the skill, use `add` with the name `\(Self.marketplaceSkillID)` in a writable layer: "
+                + "that copy overrides it.")
     }
 
     // MARK: - The search

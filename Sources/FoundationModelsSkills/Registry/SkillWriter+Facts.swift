@@ -140,7 +140,7 @@ extension SkillWriter {
         guard let fileURL = SkillFactsFile.url(in: registry.layers),
             let facts = SkillFactsFile.facts(in: registry.layers)
         else {
-            return .corrective(Self.missingFactsFileMessage(name))
+            return .corrective(Self.missingFactsFileMessage(name, change: tagEdit == nil ? .enabled : .tags))
         }
         if let tagEdit, let fileTag = readOnlyFileTag(in: tagEdit.remove, of: name) {
             return .corrective(Self.readOnlyTagMessage(fileTag, name: name))
@@ -184,14 +184,23 @@ extension SkillWriter {
             + "Copy the skill to a writable layer with `add` to change its file."
     }
 
-    /// The corrective of a facts write in a registry with no user layer. No
-    /// file changes.
+    /// The corrective of a facts write in a registry with no user layer, thus
+    /// with no facts file. No file changes.
     ///
-    /// - Parameter name: The name of the skill.
-    /// - Returns: The message: what is wrong, and what the person can do.
-    private static func missingFactsFileMessage(_ name: String) -> String {
-        "The skill `\(name)` is only in a read-only layer, and this registry has no \(SkillWriteLayer.user.rawValue) "
-            + "layer for its facts file. To change the skill, use `add` with the name "
-            + "`\(name)` in a writable layer: that copy overrides it."
+    /// Rule (s2) of the shared surfaces of FoundationModelsExtras: the code
+    /// `SKILLS_UNAVAILABLE`, then the shared text
+    /// `CatalogItemFacts.noFactsFileText(noun:change:)` unchanged, then one
+    /// next step that only this package knows.
+    ///
+    /// - Parameters:
+    ///   - name: The name of the skill.
+    ///   - change: The refused change. A call that changes the tags gives
+    ///     `.tags`, also when it changes `enabled` too.
+    /// - Returns: The message: the code, what is wrong, and what the person
+    ///   can do.
+    internal static func missingFactsFileMessage(_ name: String, change: ItemFactsChange) -> String {
+        Trash.unavailableCode(nouns: ListSkill.noun) + ": "
+            + CatalogItemFacts.noFactsFileText(noun: skillOperationNoun, change: change)
+            + " To change the skill, use `add` with the name `\(name)` in a writable layer: that copy overrides it."
     }
 }
