@@ -2117,9 +2117,10 @@ public struct SkillsRegistry: Sendable {
 
         /// The count of the `onReload` values that the rebuilds published.
         ///
-        /// A rebuild publishes before it returns, thus the count is final
-        /// when a `reload()` returns or when the watch signals that a batch
-        /// was read.
+        /// A rebuild counts before it publishes, and both come before it
+        /// returns: the count is final when a `reload()` returns, when the
+        /// watch signals that a batch was read, and when a subscriber gets
+        /// the value.
         let publicationCount = Mutex(0)
 
         /// The count of the rebuilds: the seam of the test of the coalesced
@@ -2187,8 +2188,10 @@ public struct SkillsRegistry: Sendable {
                 catalogBox.replace(with: generation)
                 state.fingerprint = next
                 guard next != last, let rows else { return next != last }
-                broadcaster.publish(rows)
+                // The count goes up before the value goes out: a subscriber
+                // that reads the count when it gets the value sees it.
                 publicationCount.withLock { $0 += 1 }
+                broadcaster.publish(rows)
                 return false
             }
             lexesInsideLock.add(reader.syntaxLexCount - lexesBefore)
@@ -2209,8 +2212,8 @@ public struct SkillsRegistry: Sendable {
         private func publishLate(_ rows: [SkillMetadata], ticket: Int) {
             published.withLock { state in
                 guard ticket == state.swappedTicket else { return }
-                broadcaster.publish(rows)
                 publicationCount.withLock { $0 += 1 }
+                broadcaster.publish(rows)
             }
         }
 
