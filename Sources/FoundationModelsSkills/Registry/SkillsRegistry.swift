@@ -295,6 +295,22 @@ public struct SkillsRegistry: Sendable {
         reloadCoordinator?.rebuilds.beforeQueuedRebuild.withLock { $0 = step }
     }
 
+    /// Sets the step that the task of each watch of each registry runs after
+    /// `watch(_:)` returns and before the registry keeps the watch, with the
+    /// root of the watch: the seam of the test of a watch that comes back
+    /// after a stop began. A test gives a step that acts only on its own root.
+    ///
+    /// - Parameter step: The step, or `nil` for none.
+    static func setBeforeKeepOfAWatch(_ step: (@Sendable (URL) async -> Void)?) {
+        ReloadCoordinator.beforeKeep.withLock { $0 = step }
+    }
+
+    /// The count of the watches that came back after a stop and that their
+    /// task stopped: the seam of the test that no watch stays alive.
+    static var lateWatchesStopped: Int {
+        ReloadCoordinator.lateWatchesStopped.value
+    }
+
     /// The measure of the one shared queue of the queued rebuilds of each
     /// registry of the process: its depth, its deepest, the longest wait of a
     /// rebuild and the longest rebuild. A host or a test reads it to know
@@ -2096,6 +2112,16 @@ public struct SkillsRegistry: Sendable {
             /// The time of the first request that waits for the next
             /// rebuild, or `nil` when no request waits.
             var firstRequest: ContinuousClock.Instant?
+
+            /// `true` after `close()`: a request runs no rebuild.
+            var isClosed = false
+
+            /// `true` while a queued rebuild of this registry runs.
+            var isRebuilding = false
+
+            /// The callers of `close()` that wait for the end of the rebuild
+            /// that runs now.
+            var closeWaiters: [CheckedContinuation<Void, Never>] = []
         }
 
         /// How to compute the layers of each rebuild.
@@ -2253,7 +2279,8 @@ public struct SkillsRegistry: Sendable {
         /// requests of that time share it.
         func requestRebuild() async {
             await withCheckedContinuation { continuation in
-                let start = requests.withLock { state in
+                let start = requests.withLock { state -> Bool? in
+                    guard !state.isClosed else { return nil }
                     state.isDirty = true
                     state.firstRequest = state.firstRequest ?? Self.clock.now
                     state.waiting.append(continuation)
@@ -2261,8 +2288,10 @@ public struct SkillsRegistry: Sendable {
                     state.isRunning = true
                     return true
                 }
-                if start {
-                    enqueue()
+                switch start {
+                case nil: continuation.resume()
+                case true?: enqueue()
+                case false?: break
                 }
             }
         }
@@ -2295,6 +2324,14 @@ public struct SkillsRegistry: Sendable {
             }
             beforeQueuedRebuild.withLock { $0 }?()
             rebuild()
+            let closeWaiters = requests.withLock { state in
+                state.isRebuilding = false
+                defer { state.closeWaiters = [] }
+                return state.closeWaiters
+            }
+            for continuation in closeWaiters {
+                continuation.resume()
+            }
             Self.queuedInFlight.withLock { $0.now -= 1 }
             let wait = firstRequest.map { $0.duration(to: start) } ?? .zero
             let duration = start.duration(to: Self.clock.now)
@@ -2312,22 +2349,32 @@ public struct SkillsRegistry: Sendable {
             enqueue()
         }
 
-        /// Drops the queued rebuild of this registry that did not start: its
-        /// callers go on at once, and the queue then runs no rebuild for them.
-        /// A rebuild that runs now goes on to its end.
+        /// Closes the rebuild queue of this registry, and returns when a
+        /// queued rebuild that runs now is complete.
         ///
+        /// The queued requests that did not start go on at once, and the
+        /// queue runs no rebuild for them; a later request runs none either.
         /// `stopWatching()` calls it: no one reads a rebuild after the stop,
         /// thus the stop must not wait for the rebuilds of other registries
-        /// on the shared queue.
-        func dropQueuedRebuild() {
-            let dropped = requests.withLock { state in
+        /// on the shared queue. `rebuild()` (a `reload()`) still runs.
+        func close() async {
+            let (dropped, isRebuilding) = requests.withLock { state in
+                state.isClosed = true
                 state.isDirty = false
                 state.firstRequest = nil
                 defer { state.waiting = [] }
-                return state.waiting
+                return (state.waiting, state.isRebuilding)
             }
             for continuation in dropped {
                 continuation.resume()
+            }
+            guard isRebuilding else { return }
+            await withCheckedContinuation { continuation in
+                let mustWait = requests.withLock { state in
+                    if state.isRebuilding { state.closeWaiters.append(continuation) }
+                    return state.isRebuilding
+                }
+                if !mustWait { continuation.resume() }
             }
         }
 
@@ -2343,6 +2390,7 @@ public struct SkillsRegistry: Sendable {
                     return nil
                 }
                 state.isDirty = false
+                state.isRebuilding = true
                 defer {
                     state.waiting = []
                     state.firstRequest = nil
@@ -2472,7 +2520,15 @@ public struct SkillsRegistry: Sendable {
                         for root in watchedRoots {
                             group.addTask {
                                 guard let watched = try? await folderWatcher.watch(root) else { return }
-                                self?.keep(watched)
+                                await Self.beforeKeep.withLock { $0 }?(root)
+                                guard self?.keep(watched) == true else {
+                                    // A late watch: the follow stopped while
+                                    // the watch started. No one stops it
+                                    // later, thus this task stops it now.
+                                    await watched.stop()
+                                    Self.lateWatchesStopped.add()
+                                    return
+                                }
                                 for await _ in watched.changes {
                                     guard self?.isFollowingChanges == true else { break }
                                     await rebuilder.requestRebuild()
@@ -2486,25 +2542,43 @@ public struct SkillsRegistry: Sendable {
             }
         }
 
-        /// Keeps one watch, or stops it when the follow already stopped.
+        /// Keeps one watch while the follow runs.
         ///
         /// - Parameter watched: The watch of one root.
-        private func keep(_ watched: WatchedFolder) {
+        /// - Returns: `true` when the watch is kept. `false` when the follow
+        ///   already stopped: the caller then stops the watch, because
+        ///   `stopWatching()` did not see it.
+        private func keep(_ watched: WatchedFolder) -> Bool {
             following.withLock { isFollowing in
                 if isFollowing { watches.withLock { $0.append(watched) } }
+                return isFollowing
             }
         }
 
-        /// Stops the watch and the marketplace task, and waits until a
-        /// rebuild that either one started is complete.
+        /// A step that the task of a watch runs after `watch(_:)` returns and
+        /// before `keep(_:)`, with the root of the watch, or `nil`: the seam
+        /// of the test of a watch that comes back after the stop began.
+        static let beforeKeep = Mutex<(@Sendable (URL) async -> Void)?>(nil)
+
+        /// The count of the late watches that their task stopped: the seam of
+        /// the test that no watch stays alive after a stop.
+        static let lateWatchesStopped = LockedCounter()
+
+        /// Stops the follow of the changes, and waits only until a rebuild
+        /// that runs now is complete.
         ///
-        /// The stop of each watch ends its stream of batches, thus the task
-        /// of the watch ends after its current rebuild. The wait on the value
-        /// of each task covers that rebuild. Each step is safe to do again,
-        /// thus a second call does nothing new.
+        /// It closes the rebuild queue of the registry: a queued request goes
+        /// on with no rebuild, and a later request runs none. It stops each
+        /// kept watch, and it cancels the task of the watch and the task of
+        /// the marketplace updates with no wait for them. A watch that comes
+        /// back after this step is not kept: its task stops it. Thus no
+        /// `onReload` value of a change comes after the call returns, and the
+        /// call never waits for a folder event, for a watch that starts, or
+        /// for the rebuilds of other registries. Each step is safe to do
+        /// again, thus a second call does nothing new.
         func stopWatching() async {
             following.withLock { $0 = false }
-            rebuilder.dropQueuedRebuild()
+            await rebuilder.close()
             let stopped = watches.withLock { watches in
                 defer { watches = [] }
                 return watches
@@ -2512,11 +2586,8 @@ public struct SkillsRegistry: Sendable {
             for watched in stopped {
                 await watched.stop()
             }
-            let task = watchTask.withLock { $0 }
-            task?.cancel()
-            await task?.value
+            watchTask.withLock { $0 }?.cancel()
             marketplaceUpdates?.cancel()
-            await marketplaceUpdates?.value
         }
 
         /// Runs one rebuild now, on the caller's thread.

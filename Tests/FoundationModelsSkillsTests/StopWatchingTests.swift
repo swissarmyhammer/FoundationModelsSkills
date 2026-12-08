@@ -86,4 +86,52 @@ struct StopWatchingTests {
         #expect(!registry.isFollowingChanges)
         #expect(Self.ids(registry.metadata()) == ["alpha"])
     }
+
+    /// A watch that comes back after a stop began is stopped by its task, and
+    /// the stop does not wait for it: the stop returns while the watch is
+    /// held before the registry keeps it, and then the late watch is stopped.
+    @Test
+    func aStopDoesNotWaitForALateWatchAndTheLateWatchIsStopped() async throws {
+        let root = try HotReloadTestSupport.makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try ReloadTestSupport.writeSkillFile(id: "alpha", in: root)
+        let (opened, open) = AsyncStream<Void>.makeStream()
+        let held = LockedCounter()
+        let rootPath = root.resolvingSymlinksInPath().path
+        SkillsRegistry.setBeforeKeepOfAWatch { watched in
+            guard watched.resolvingSymlinksInPath().path == rootPath else { return }
+            held.add()
+            for await _ in opened { break }
+        }
+        defer { SkillsRegistry.setBeforeKeepOfAWatch(nil) }
+        let watch = ReloadTestSupport.GivenWatch()
+        let lateBefore = SkillsRegistry.lateWatchesStopped
+
+        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: watch.watcher)
+        while held.value == 0 { await Task.yield() }
+        await registry.stopWatching()
+        open.yield()
+        open.finish()
+        while SkillsRegistry.lateWatchesStopped == lateBefore { await Task.yield() }
+
+        #expect(!registry.isFollowingChanges)
+        #expect(registry.reloadPublicationCount == 0)
+    }
+
+    /// A request for a rebuild after a stop runs no rebuild: the stop closed
+    /// the rebuild queue of the registry. `reload()` still reads the layers.
+    @Test
+    func aRequestAfterAStopRunsNoRebuild() async throws {
+        let root = try HotReloadTestSupport.makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try ReloadTestSupport.writeSkillFile(id: "alpha", in: root)
+        let registry = SkillsRegistry(roots: [root], mode: .open)
+
+        await registry.stopWatching()
+        await registry.requestRebuild()
+
+        #expect(registry.rebuildCount == 0)
+        registry.reload()
+        #expect(registry.rebuildCount == 1)
+    }
 }
