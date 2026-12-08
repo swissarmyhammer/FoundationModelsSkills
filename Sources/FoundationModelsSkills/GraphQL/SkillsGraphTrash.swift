@@ -265,7 +265,9 @@ extension SkillsGraphResolver {
 
     /// One page of `Query.skills`: the live skills and the trashed copies that
     /// pass the one list with a filter of the registry (`SearchQuery.listPage`),
-    /// in the order of `SkillTrashListing.items(live:registry:)`.
+    /// in the order of `SkillTrashListing.items(live:registry:)`. It is the
+    /// shared `Page` of Extras, thus it has `unknownKeys` too: the filter keys
+    /// that no skill has, on an empty first page.
     ///
     /// - Parameters:
     ///   - filter: The text of the filter, or `nil`.
@@ -273,15 +275,23 @@ extension SkillsGraphResolver {
     /// - Returns: The page.
     /// - Throws: `SearchQueryError` for a filter that is not a query,
     ///   `PageError` for a wrong cursor, or a `TrashError` of the file system.
-    func listPage(filter: String?, request: PageRequest) throws -> SkillsGraphSkillPage {
+    ///   `NOT_FOUND` cannot come: the list holds only the live skills of the
+    ///   same snapshot of the contents.
+    func listPage(filter: String?, request: PageRequest) throws -> Page<SkillsGraphSkill> {
         let contents = registry.skillContents()
         let items = try SkillTrashListing.items(live: registry.searchItems(), registry: registry)
+            .filter { $0.trashed != nil || contents[$0.metadata.id] != nil }
         let page = try SearchQuery.listPage(
             of: items, filter: filter, order: nil, request: request, list: SkillPageList.skillsName)
-        let skills = page.items.compactMap { item in
-            item.trashed.map(trashedItem) ?? contents[item.metadata.id].map(SkillsGraphSkill.init)
+        return try page.map { item in
+            if let trashed = item.trashed {
+                return trashedItem(trashed)
+            }
+            guard let content = contents[item.metadata.id] else {
+                throw GraphQLToolkitError.notFound(kind: skillOperationNoun, id: item.metadata.id)
+            }
+            return SkillsGraphSkill(content)
         }
-        return SkillsGraphSkillPage(items: skills, nextCursor: page.nextCursor)
     }
 
     /// The object of a trashed copy, with the live skill of the same id that

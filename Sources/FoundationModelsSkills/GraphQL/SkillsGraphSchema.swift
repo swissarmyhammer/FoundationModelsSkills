@@ -162,15 +162,6 @@ struct SkillsGraphSearchPage: Sendable {
     let unknownKeys: [String]
 }
 
-/// One page of `Query.skills`.
-struct SkillsGraphSkillPage: Sendable {
-    /// The skills of the page, in the order of the list.
-    let items: [SkillsGraphSkill]
-
-    /// The cursor of the next page, or `nil` on the last page.
-    let nextCursor: String?
-}
-
 // MARK: - Arguments
 
 /// The arguments of `Query.skills`.
@@ -265,7 +256,7 @@ struct SkillsGraphResolver: Sendable {
     ///   of the file system.
     func skills(
         context _: SkillsGraphContext, arguments: SkillsGraphSkillsArguments
-    ) async throws -> SkillsGraphSkillPage {
+    ) async throws -> Page<SkillsGraphSkill> {
         try listPage(
             filter: arguments.filter, request: try PageRequest(size: arguments.first, cursor: arguments.after))
     }
@@ -386,12 +377,7 @@ struct SkillsGraphAPI: API {
                         .description("The parts of the searched text with the words of the query.")
                 }
                 .description("One skill that a search found.")
-                Type(SkillsGraphSkillPage.self, as: GraphQLPage.typeName(itemType: "Skill")) {
-                    Field(GraphQLPage.itemsField, at: \.items).description("The items of the page, in the order of the list.")
-                    Field(GraphQLPage.nextCursorField, at: \.nextCursor)
-                        .description("The cursor of the next page, for the argument after. Null on the last page.")
-                }
-                .description("One page of a list of Skill items.")
+                GraphQLPage.objectType(of: SkillsGraphSkill.self, itemType: "Skill")
                 Type(SkillsGraphResource.self, as: "SkillResource") {
                     Field("path", at: \.path).description("The path of the file, relative to the skill directory.")
                     Field("kind", at: \.kind)

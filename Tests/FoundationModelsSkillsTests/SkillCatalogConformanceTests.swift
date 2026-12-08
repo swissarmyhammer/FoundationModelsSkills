@@ -81,6 +81,23 @@ struct SkillCatalogConformanceTests {
         #expect(SkillLineReader.ids(in: answer) == [Self.otherSkillID])
     }
 
+    /// The page of the query `skills` has `unknownKeys` (Extras K2): an empty
+    /// first page of a filter names the keys that no skill has, and a page with
+    /// items gives none.
+    @Test func theSkillsPageGivesTheUnknownKeysOfTheFilter() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+
+        let empty = try await fixture.run(#"{ skills(filter: "nokey:x") { items { id } unknownKeys } }"#)
+        let full = try await fixture.run(#"{ skills(filter: "\#(Self.filterText)") { items { id } unknownKeys } }"#)
+
+        let emptyPage = try #require(empty.data?["skills"] as? [String: Any])
+        let fullPage = try #require(full.data?["skills"] as? [String: Any])
+        #expect((emptyPage["items"] as? [Any])?.isEmpty == true)
+        #expect(emptyPage["unknownKeys"] as? [String] == ["nokey"])
+        #expect(fullPage["unknownKeys"] as? [String] == [])
+    }
+
     /// `show skills` with no `id` gives the list.
     @Test(arguments: ["show skills", "get skills", "show skill"])
     func showWithNoIDGivesTheList(op: String) async throws {
