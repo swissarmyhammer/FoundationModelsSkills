@@ -13,29 +13,17 @@ struct SkillFindAliasTests {
     private static let query = "commit"
 
     /// A registry with three skills, the tool over it, and its endpoint.
-    private struct Fixture {
-        let root: URL
-        let tool: SkillsCatalogTool
-        let graph: SkillsGraph
-
-        init() throws {
-            root = try HotReloadTestSupport.makeTempDirectory()
-            for (id, body) in [("commit", "Make the commit."), ("review", "Review a commit."), ("lint", "Lint.")] {
-                try ReloadTestSupport.writeSkillFile(id: id, in: root, body: body)
-            }
-            let context = try FixtureLibrary.makeSkillsToolContext(registry: SkillsRegistry(roots: [root], mode: .open))
-            tool = try SkillsTool.make(context: context)
-            graph = try #require(tool.graphQLEndpoints.first as? SkillsGraph)
-        }
-
-        func remove() {
-            LayerFixtureSupport.removeDirectories([root])
-        }
+    private static func makeFixture() throws -> SkillToolFixture {
+        try SkillToolFixture(skills: [
+            SkillToolFixture.Skill(id: "commit", body: "Make the commit."),
+            SkillToolFixture.Skill(id: "review", body: "Review a commit."),
+            SkillToolFixture.Skill(id: "lint", body: "Lint."),
+        ])
     }
 
     /// `find skills` gives the text of `search skills`.
     @Test func findSkillsGivesTheTextOfSearchSkills() async throws {
-        let fixture = try Fixture()
+        let fixture = try Self.makeFixture()
         defer { fixture.remove() }
 
         let search = try await fixture.tool.call(
@@ -49,7 +37,7 @@ struct SkillFindAliasTests {
 
     /// `findSkills` gives the page of `searchSkills`.
     @Test func findSkillsGivesThePageOfSearchSkills() async throws {
-        let fixture = try Fixture()
+        let fixture = try Self.makeFixture()
         defer { fixture.remove() }
         let selection = #"(query: "\#(Self.query)") { items { item { id } snippets } nextCursor unknownKeys }"#
 

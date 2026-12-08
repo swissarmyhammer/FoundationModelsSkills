@@ -16,48 +16,29 @@ struct SkillSearchFilterTests {
 
     /// A registry with three skills that the query finds, the tool, and the
     /// endpoint.
-    private struct Fixture {
-        let root: URL
-        let tool: SkillsCatalogTool
-        let graph: SkillsGraph
+    private static func makeFixture() throws -> SkillToolFixture {
+        try SkillToolFixture(
+            skills: ids.enumerated().map { index, id in
+                SkillToolFixture.Skill(
+                    id: id, descriptionSuffix: " Make the commit.",
+                    extraFrontmatter: index == 0 ? "tags: [\(tag)]\n" : "")
+            })
+    }
 
-        init() throws {
-            root = try HotReloadTestSupport.makeTempDirectory()
-            for (index, id) in SkillSearchFilterTests.ids.enumerated() {
-                try ReloadTestSupport.writeSkillFile(
-                    id: id, in: root, descriptionSuffix: " Make the commit.",
-                    extraFrontmatter: index == 0 ? "tags: [\(SkillSearchFilterTests.tag)]\n" : "")
-            }
-            let context = try FixtureLibrary.makeSkillsToolContext(registry: SkillsRegistry(roots: [root], mode: .open))
-            tool = try SkillsTool.make(context: context)
-            graph = try #require(tool.graphQLEndpoints.first as? SkillsGraph)
-        }
-
-        /// The ids of one search of the tool.
-        func toolIDs(_ fields: [String: String]) async throws -> [String] {
-            SkillLineReader.ids(in: try await tool.call(arguments: ToolArguments.generatedContent(fields)))
-        }
-
-        /// The reply of one search of the endpoint.
-        func search(_ arguments: String) async throws -> GraphQLTestSupport.Reply {
-            try await GraphQLTestSupport.reply(
-                to: "{ searchSkills(\(arguments)) { items { item { id } } nextCursor } }", of: graph, viewer: nil)
-        }
-
-        func remove() {
-            LayerFixtureSupport.removeDirectories([root])
-        }
+    /// The reply of one search of the endpoint.
+    private static func search(_ arguments: String, on fixture: SkillToolFixture) async throws -> GraphQLTestSupport.Reply {
+        try await fixture.reply("{ searchSkills(\(arguments)) { items { item { id } } nextCursor } }")
     }
 
     /// With a filter, the search gives only the skills that pass it, in the
     /// tool and in the endpoint.
     @Test func theFilterKeepsOnlyTheSkillsThatPassIt() async throws {
-        let fixture = try Fixture()
+        let fixture = try Self.makeFixture()
         defer { fixture.remove() }
 
         let all = try await fixture.toolIDs(["op": "search skills", "query": "commit"])
         let tagged = try await fixture.toolIDs(["op": "search skills", "query": "commit", "filter": "#\(Self.tag)"])
-        let reply = try await fixture.search(##"query: "commit", filter: "#\##(Self.tag)""##)
+        let reply = try await Self.search(##"query: "commit", filter: "#\##(Self.tag)""##, on: fixture)
 
         #expect(Set(all) == Set(Self.ids))
         #expect(tagged == [Self.ids[0]])
@@ -68,10 +49,10 @@ struct SkillSearchFilterTests {
 
     /// A filter that is not a query gives INVALID_QUERY.
     @Test func aBadFilterGivesInvalidQuery() async throws {
-        let fixture = try Fixture()
+        let fixture = try Self.makeFixture()
         defer { fixture.remove() }
 
-        let reply = try await fixture.search(#"query: "commit", filter: "(""#)
+        let reply = try await Self.search(#"query: "commit", filter: "(""#, on: fixture)
 
         #expect(reply.codes == ["INVALID_QUERY"])
     }
@@ -79,12 +60,12 @@ struct SkillSearchFilterTests {
     /// A cursor of a search with no filter is not a cursor of a search with a
     /// filter: the filter is a part of the list.
     @Test func aCursorOfOneFilterIsRefusedInAnother() async throws {
-        let fixture = try Fixture()
+        let fixture = try Self.makeFixture()
         defer { fixture.remove() }
-        let first = try await fixture.search(#"query: "commit", first: 1"#)
+        let first = try await Self.search(#"query: "commit", first: 1"#, on: fixture)
         let cursor = try #require((first.data?["searchSkills"] as? [String: Any])?["nextCursor"] as? String)
 
-        let reply = try await fixture.search(##"query: "commit", filter: "#\##(Self.tag)", after: "\##(cursor)""##)
+        let reply = try await Self.search(##"query: "commit", filter: "#\##(Self.tag)", after: "\##(cursor)""##, on: fixture)
 
         #expect(reply.codes == ["INVALID_CURSOR"])
     }

@@ -1,8 +1,8 @@
 ---
 assignees:
 - claude-code
-position_column: todo
-position_ordinal: '8980'
+position_column: done
+position_ordinal: ffe580
 title: One shared test fixture for a registry with a tool and an endpoint (review of 93fe8d3)
 ---
 ## Context
