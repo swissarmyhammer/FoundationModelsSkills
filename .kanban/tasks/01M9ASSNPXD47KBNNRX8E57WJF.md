@@ -1,8 +1,17 @@
 ---
 assignees:
 - claude-code
-position_column: doing
-position_ordinal: '80'
+comments:
+- actor: claude-code
+  id: 01m9bbv2ahscw1bpyw5mgj8mtm
+  text: |-
+    ### done — 1ee0f11 (review 0), on Extras cd1567f
+    - `SkillsGraph.catalogGroup`, the `.catalog` group `skills` of the noun `skill`, through `GraphQLCatalogGroupProviding`. Its fields are the standard fields, `use`, `runScript` (open mode only), `listResources`, `readResource` and `skillsChanged`, with the generated texts.
+    - The group check runs beside the old check. One known issue (`searchSkills` has no `filter`) waits for ^zyfj6ay.
+    - NEXT, at the pin after Extras ^z9vrm1n: each extra field is declared as (packageField, verb, noun); `useSkill` and `runScript` are tool only, with no group field; the resource fields keep their names.
+  timestamp: 2026-12-08T17:39:51.761684+00:00
+position_column: done
+position_ordinal: ffe180
 title: 'Step 3: the skills group of the one namespace'
 ---
 ## Depends on
