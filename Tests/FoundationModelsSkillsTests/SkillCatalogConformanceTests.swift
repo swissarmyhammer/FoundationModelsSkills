@@ -51,7 +51,6 @@ struct SkillCatalogConformanceTests {
                     "SKILL_EXISTS", "SKILL_READ_ONLY", "INVALID_SKILL", "SCRIPT_REFUSED", CatalogTags.Code.invalidTags,
                     CatalogTags.Code.fileFailed, CatalogTags.Code.uneditableFile,
                 ])
-        #expect(SkillsGraphError.toolkitCodes == ["EXTERNAL_CLIENT_READ_ONLY"])
     }
 
     // MARK: - The reads

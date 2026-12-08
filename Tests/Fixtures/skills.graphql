@@ -531,7 +531,7 @@ type Query {
 
 type Mutation {
   """
-  Loads a skill: gives its rendered body and its files, as use skill of the tool. In the open mode the render runs the shell commands of the body. Gives NOT_FOUND for an id that the tool cannot use. An external client gets EXTERNAL_CLIENT_READ_ONLY.
+  Loads a skill: gives its rendered body and its files, as use skill of the tool. In the open mode the render runs the shell commands of the body. Gives NOT_FOUND for an id that the tool cannot use.
   """
   useSkill(
     """The skill to load and its arguments."""
@@ -539,7 +539,7 @@ type Mutation {
   ): String!
 
   """
-  Makes a new skill: its folder and its SKILL.md. Gives the skill that wins for the id, or SKILL_EXISTS, SKILL_READ_ONLY, INVALID_SKILL or UNEDITABLE_FILE. An external client gets EXTERNAL_CLIENT_READ_ONLY.
+  Makes a new skill: its folder and its SKILL.md. Gives the skill that wins for the id, or SKILL_EXISTS, SKILL_READ_ONLY, INVALID_SKILL or UNEDITABLE_FILE.
   """
   addSkill(
     """The new skill."""
@@ -547,7 +547,7 @@ type Mutation {
   ): Skill
 
   """
-  Writes a new description, body, enabled key or tags into the SKILL.md of a skill, or the full text of one file. The enabled key and the tags of a read-only skill go to the facts file of the user layer. Gives the skill that wins for the id, or NOT_FOUND, SKILL_READ_ONLY, INVALID_SKILL, INVALID_TAGS, UNEDITABLE_FILE or FILE_FAILED. An external client gets EXTERNAL_CLIENT_READ_ONLY.
+  Writes a new description, body, enabled key or tags into the SKILL.md of a skill, or the full text of one file. The enabled key and the tags of a read-only skill go to the facts file of the user layer. Gives the skill that wins for the id, or NOT_FOUND, SKILL_READ_ONLY, INVALID_SKILL, INVALID_TAGS, UNEDITABLE_FILE or FILE_FAILED.
   """
   updateSkill(
     """The skill and its changes."""
@@ -555,7 +555,7 @@ type Mutation {
   ): Skill
 
   """
-  Moves a skill and all its files to the Trash of its layer, and gives the trashed copy, with the copy of a lower layer that applies now in uncovered. Gives NOT_FOUND or SKILL_READ_ONLY for a skill that cannot go to the Trash. An external client gets EXTERNAL_CLIENT_READ_ONLY.
+  Moves a skill and all its files to the Trash of its layer, and gives the trashed copy, with the copy of a lower layer that applies now in uncovered. Gives NOT_FOUND or SKILL_READ_ONLY for a skill that cannot go to the Trash.
   """
   trashSkill(
     """The skill to move to the Trash."""
@@ -563,7 +563,7 @@ type Mutation {
   ): Skill!
 
   """
-  Puts a skill from the Trash back in its layer, and gives the skill that wins for the id. Gives NOT_FOUND for a copy that the Trash does not hold, and SKILL_EXISTS when the layer of the copy holds the id. An external client gets EXTERNAL_CLIENT_READ_ONLY.
+  Puts a skill from the Trash back in its layer, and gives the skill that wins for the id. Gives NOT_FOUND for a copy that the Trash does not hold, and SKILL_EXISTS when the layer of the copy holds the id.
   """
   restoreSkill(
     """The skill to put back."""
@@ -571,7 +571,7 @@ type Mutation {
   ): Skill!
 
   """
-  Deletes skills in the Trash for good, with no way to restore them. Gives NOT_FOUND when the ids select no trashed copy. An external client gets EXTERNAL_CLIENT_READ_ONLY.
+  Deletes skills in the Trash for good, with no way to restore them. Gives NOT_FOUND when the ids select no trashed copy.
   """
   emptyTrash(
     """The trashed skills to delete. The input {} deletes each trashed skill."""
@@ -579,7 +579,7 @@ type Mutation {
   ): EmptyTrashPayload!
 
   """
-  Runs a script of a skill, with the gates of the tool: the tool mode, the grant of the skill and the trust of the host. Gives NOT_FOUND, INVALID_SKILL or SCRIPT_REFUSED. An external client gets EXTERNAL_CLIENT_READ_ONLY.
+  Runs a script of a skill, with the gates of the tool: the tool mode, the grant of the skill and the trust of the host. Gives NOT_FOUND, INVALID_SKILL or SCRIPT_REFUSED.
   """
   runScript(
     """The script to run."""

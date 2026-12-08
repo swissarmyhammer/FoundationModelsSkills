@@ -47,8 +47,8 @@ import GraphQL
 ///   their own: `enabled`, `addTags` and `removeTags` of `updateSkill` do
 ///   their work. A read-only skill keeps its tags and its `enabled` value in
 ///   the facts file of the user layer.
-/// - Each mutation refuses a viewer with the trust `external` with
-///   `EXTERNAL_CLIENT_READ_ONLY` of the toolkit (D251). A device of the user and the agent can make a change.
+/// - Each client with a valid token has full access: there is one kind of
+///   connection (decision of the user, 2026-12-08).
 ///
 /// The endpoint has no marketplace field: the `marketplaces` endpoint of
 /// `FoundationModelsMarketplaces` has them (D249). `Skill.marketplaceId` is the
@@ -77,9 +77,8 @@ public final class SkillsGraph: GraphQLEndpoint {
     /// `Skill.tags`, and `addTags` and `removeTags` of `updateSkill`, are new.
     public let version = "4"
 
-    /// The marks of the root fields: an external viewer can select each
-    /// query and subscription field and no mutation, and each field that
-    /// runs an operation of the `skills` tool names it, with its facts.
+    /// The marks of the root fields: each field that runs an operation of
+    /// the `skills` tool names it, with its facts.
     public let fieldMarks: GraphQLFieldMarks
 
     /// The name rules of the endpoint (``rules``), so that the gate of a
@@ -177,8 +176,7 @@ public final class SkillsGraph: GraphQLEndpoint {
     /// `first` and `after` in the endpoint.
     private static let pageRenames = PageParameter.renames
 
-    /// The root fields that run no operation of the tool. An external viewer
-    /// can select them: they only read.
+    /// The root fields that run no operation of the tool. They only read.
     private static let readFieldsWithNoOperation = ["Query.cursor", "Subscription.changes"]
 
     /// Makes the marks of the root fields.
@@ -194,12 +192,11 @@ public final class SkillsGraph: GraphQLEndpoint {
         for field in operationFields {
             guard let descriptor = descriptors.first(where: { $0.opString == field.op }) else { continue }
             marks[field.coordinate] = GraphQLFieldMark(
-                externalViewer: field.coordinate.hasPrefix("Query."),
                 operation: GraphQLFieldOperation(
                     tool: SkillsTool.toolName, descriptor: descriptor, renamedParameters: field.renamed))
         }
         for coordinate in readFieldsWithNoOperation {
-            marks[coordinate] = GraphQLFieldMark(externalViewer: true)
+            marks[coordinate] = GraphQLFieldMark()
         }
         return GraphQLFieldMarks(marks)
     }
@@ -217,8 +214,7 @@ public final class SkillsGraph: GraphQLEndpoint {
     ///   - operationName: The operation of the document to run, or `nil`.
     ///   - viewer: The client that makes the call, or `nil` for the agent.
     ///     Each client sees the same skills: the host checks the folder of
-    ///     the call before it reaches the endpoint of that folder. Each
-    ///     mutation refuses a client with the trust `external`.
+    ///     the call before it reaches the endpoint of that folder.
     /// - Returns: The GraphQL response as JSON text.
     /// - Throws: A fault that is not a GraphQL error.
     public func execute(
@@ -226,7 +222,7 @@ public final class SkillsGraph: GraphQLEndpoint {
     ) async throws -> String {
         try await api.respond(
             to: query, variables: variables, operationName: operationName, rules: Self.rules,
-            formattedWith: .sortedKeys, context: SkillsGraphContext(viewer: viewer))
+            formattedWith: .sortedKeys, context: SkillsGraphContext())
     }
 
     /// Starts one GraphQL subscription.
@@ -247,6 +243,6 @@ public final class SkillsGraph: GraphQLEndpoint {
     ) async throws -> AsyncThrowingStream<String, Error> {
         try await api.subscribe(
             to: query, variables: variables, operationName: operationName, rules: Self.rules,
-            formattedWith: .sortedKeys, context: SkillsGraphContext(viewer: viewer))
+            formattedWith: .sortedKeys, context: SkillsGraphContext())
     }
 }

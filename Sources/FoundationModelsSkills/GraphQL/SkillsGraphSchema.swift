@@ -215,22 +215,6 @@ struct SkillsGraphChangesArguments: Codable, Sendable {
 struct SkillsGraphContext: GraphQLRunContext {
     /// The warnings of the call.
     let warnings = ResponseWarnings()
-
-    /// The client that makes the call, or `nil` for the agent.
-    let viewer: GraphQLViewer?
-
-    /// Refuses a mutation of an external client.
-    ///
-    /// Each mutation calls this first, before it reads its input. A device
-    /// of the user and the agent, which has no viewer, can make a change.
-    ///
-    /// - Throws: `EXTERNAL_CLIENT_READ_ONLY` of the toolkit when the viewer
-    ///   has the trust `external`.
-    func refuseExternalClient() throws {
-        if viewer?.trust == .external {
-            throw GraphQLToolkitError.externalClientReadOnly
-        }
-    }
 }
 
 /// The root resolver of the `skills` endpoint over one registry and the
@@ -551,14 +535,13 @@ struct SkillsGraphAPI: API {
                 .description(
                     "Loads a skill: gives its rendered body and its files, as use skill of the tool. In the open mode "
                         + "the render runs the shell commands of the body. Gives NOT_FOUND for an id that the tool "
-                        + "cannot use. An external client gets EXTERNAL_CLIENT_READ_ONLY.")
+                        + "cannot use.")
                 Field("addSkill", at: SkillsGraphResolver.addSkill) {
                     Argument("input", at: \.input).description("The new skill.")
                 }
                 .description(
                     "Makes a new skill: its folder and its SKILL.md. Gives the skill that wins for the id, "
-                        + "or SKILL_EXISTS, SKILL_READ_ONLY, INVALID_SKILL or UNEDITABLE_FILE. "
-                        + "An external client gets EXTERNAL_CLIENT_READ_ONLY.")
+                        + "or SKILL_EXISTS, SKILL_READ_ONLY, INVALID_SKILL or UNEDITABLE_FILE.")
                 Field("updateSkill", at: SkillsGraphResolver.updateSkill) {
                     Argument("input", at: \.input).description("The skill and its changes.")
                 }
@@ -566,8 +549,7 @@ struct SkillsGraphAPI: API {
                     "Writes a new description, body, enabled key or tags into the SKILL.md of a skill, or the full text of one file. "
                         + "The enabled key and the tags of a read-only skill go to the facts file of the user layer. "
                         + "Gives the skill that wins for the id, or NOT_FOUND, SKILL_READ_ONLY, INVALID_SKILL, "
-                        + "INVALID_TAGS, UNEDITABLE_FILE or FILE_FAILED. "
-                        + "An external client gets EXTERNAL_CLIENT_READ_ONLY.")
+                        + "INVALID_TAGS, UNEDITABLE_FILE or FILE_FAILED.")
             }
             .addSubscription {
                 SubscriptionField(
@@ -630,8 +612,7 @@ struct SkillsGraphAPI: API {
                 }
                 .description(
                     "Runs a script of a skill, with the gates of the tool: the tool mode, the grant of the skill "
-                        + "and the trust of the host. Gives NOT_FOUND, INVALID_SKILL or SCRIPT_REFUSED. "
-                        + "An external client gets EXTERNAL_CLIENT_READ_ONLY.")
+                        + "and the trust of the host. Gives NOT_FOUND, INVALID_SKILL or SCRIPT_REFUSED.")
             }
     }
 }

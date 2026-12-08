@@ -245,7 +245,7 @@ struct SkillQueryTests {
 
     /// A query with very many nested levels gives a result or `INVALID_QUERY`,
     /// in the tool and in the endpoint, and does not stop the process. A model
-    /// or an external client can write such a text.
+    /// or a client can write such a text.
     @Test(arguments: [String(repeating: "(", count: 10_000), String(repeating: "(", count: 10_000) + "api"
         + String(repeating: ")", count: 10_000)])
     func aDeeplyNestedQueryDoesNotStopTheProcess(query: String) async throws {

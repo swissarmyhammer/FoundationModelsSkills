@@ -81,12 +81,10 @@ extension SkillsGraphResolver {
     ///   - arguments: The id and the arguments of the skill.
     /// - Returns: The text of `use skill`: the rendered body and the files of
     ///   the skill.
-    /// - Throws: `EXTERNAL_CLIENT_READ_ONLY` for an external client, and
-    ///   `NOT_FOUND` for an id that the tool cannot use.
+    /// - Throws: `NOT_FOUND` for an id that the tool cannot use.
     func useSkill(
         context: SkillsGraphContext, arguments: SkillsGraphInputArguments<UseSkillInput>
     ) async throws -> String {
-        try context.refuseExternalClient()
         let input = arguments.input
         let id = input.id.text
         switch try await UseSkill(id: id, arguments: input.arguments).execute(in: toolContext) {
@@ -105,15 +103,13 @@ extension SkillsGraphResolver {
     ///   - context: The context of the call.
     ///   - arguments: The id, the path, the arguments and the time limit.
     /// - Returns: The result of the run.
-    /// - Throws: `EXTERNAL_CLIENT_READ_ONLY` for an external client;
-    ///   `NOT_FOUND` for an id that the tool cannot use or a script that no
+    /// - Throws: `NOT_FOUND` for an id that the tool cannot use or a script that no
     ///   layer holds; `INVALID_SKILL` for a path outside `scripts/` of the
     ///   skill or a file with no execute bit or shebang; `SCRIPT_REFUSED`
     ///   when a gate refuses the run.
     func runScript(
         context: SkillsGraphContext, arguments: SkillsGraphInputArguments<RunScriptInput>
     ) async throws -> SkillsGraphScriptRun {
-        try context.refuseExternalClient()
         let input = arguments.input
         let id = input.id.text
         let run = RunScript(id: id, path: input.path, arguments: input.arguments, timeout: input.timeout)

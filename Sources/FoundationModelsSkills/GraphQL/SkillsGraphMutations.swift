@@ -125,10 +125,6 @@ enum SkillsGraphError: CodedError, Equatable {
     /// `SKILL_EXISTS`, `SKILL_READ_ONLY` and `INVALID_SKILL`.
     private static let catalogCodes = NounAliasTable.skill.errorCodes
 
-    /// The code of the toolkit that each mutation of the endpoint gives to
-    /// an external client: `EXTERNAL_CLIENT_READ_ONLY`.
-    static let toolkitCodes = [GraphQLToolkitError.externalClientReadOnly.code]
-
     /// The code of the error.
     var code: String {
         switch self {
@@ -170,8 +166,7 @@ extension SkillsGraphResolver {
     /// - Parameter arguments: The new skill.
     /// - Returns: The skill that the registry gives for the id after the
     ///   write. A copy of a layer with a higher precedence wins.
-    /// - Throws: `EXTERNAL_CLIENT_READ_ONLY` for an external client,
-    ///   ``SkillsGraphError/skillExists(id:layer:)`` when the layer
+    /// - Throws: ``SkillsGraphError/skillExists(id:layer:)`` when the layer
     ///   holds the id, ``SkillsGraphError/readOnlyLayer(_:)`` for a read-only
     ///   layer, ``SkillsGraphError/invalidSkill(message:)`` when the writer
     ///   refuses the skill, ``SkillsGraphError/coded(code:message:)`` with
@@ -180,7 +175,6 @@ extension SkillsGraphResolver {
     func addSkill(
         context: SkillsGraphContext, arguments: SkillsGraphInputArguments<AddSkillInput>
     ) async throws -> SkillsGraphSkill? {
-        try context.refuseExternalClient()
         let input = arguments.input
         let id = input.id.text
         let layer = try input.layer.map(Self.writeLayer(of:)) ?? .default
@@ -211,8 +205,7 @@ extension SkillsGraphResolver {
     /// - Parameter arguments: The skill and the changes.
     /// - Returns: The skill that the registry gives for the id after the
     ///   write.
-    /// - Throws: `EXTERNAL_CLIENT_READ_ONLY` for an external client,
-    ///   `NOT_FOUND` when no layer, or not the given layer, holds
+    /// - Throws: `NOT_FOUND` when no layer, or not the given layer, holds
     ///   the id, ``SkillsGraphError/skillReadOnly(id:)`` when only read-only
     ///   layers hold it and the input changes more than the facts,
     ///   ``SkillsGraphError/invalidSkill(message:)`` when the writer refuses
@@ -223,7 +216,6 @@ extension SkillsGraphResolver {
     func updateSkill(
         context: SkillsGraphContext, arguments: SkillsGraphInputArguments<UpdateSkillInput>
     ) async throws -> SkillsGraphSkill? {
-        try context.refuseExternalClient()
         let input = arguments.input
         let id = input.id.text
         let writer = SkillWriter(registry: registry)

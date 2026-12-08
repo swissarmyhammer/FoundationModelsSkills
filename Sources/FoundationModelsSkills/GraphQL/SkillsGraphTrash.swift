@@ -165,15 +165,13 @@ extension SkillsGraphResolver {
     /// - Parameter arguments: The skill and the layer.
     /// - Returns: The trashed copy, with its trash id, the time of the trash,
     ///   and the copy of a lower layer that applies now.
-    /// - Throws: `EXTERNAL_CLIENT_READ_ONLY` for an external client,
-    ///   `INVALID_SKILL` for an unknown layer name or a refused move,
+    /// - Throws: `INVALID_SKILL` for an unknown layer name or a refused move,
     ///   `NOT_FOUND` when no layer, or not the given layer, holds the id,
     ///   `SKILL_READ_ONLY` when only read-only layers hold it, or a
     ///   `TrashError` of the file system.
     func trashSkill(
         context: SkillsGraphContext, arguments: SkillsGraphInputArguments<TrashSkillInput>
     ) async throws -> SkillsGraphSkill {
-        try context.refuseExternalClient()
         let input = arguments.input
         let id = input.id.text
         let layer: SkillWriteLayer
@@ -196,8 +194,7 @@ extension SkillsGraphResolver {
     /// - Parameter arguments: The skill, the trash id and the layer.
     /// - Returns: The skill that the registry gives for the id after the
     ///   restore.
-    /// - Throws: `EXTERNAL_CLIENT_READ_ONLY` for an external client,
-    ///   `INVALID_SKILL` for an unknown layer name or a restored skill that
+    /// - Throws: `INVALID_SKILL` for an unknown layer name or a restored skill that
     ///   does not load, `SKILL_READ_ONLY` for a read-only layer, `NOT_FOUND`
     ///   when the Trash holds no copy of the id, or no copy with the trash id,
     ///   `SKILL_EXISTS` when the layer of the copy holds the id live, or a
@@ -205,7 +202,6 @@ extension SkillsGraphResolver {
     func restoreSkill(
         context: SkillsGraphContext, arguments: SkillsGraphInputArguments<RestoreSkillInput>
     ) async throws -> SkillsGraphSkill {
-        try context.refuseExternalClient()
         let input = arguments.input
         let id = input.id.text
         let layer = try input.layer.map { try Self.writeLayer(of: try Self.layerName(of: $0)) }
@@ -241,14 +237,12 @@ extension SkillsGraphResolver {
     ///   of EXTRAS-9 asks for the form `emptyTrash(input: EmptyTrashInput!)`,
     ///   thus the input itself is required.
     /// - Returns: The count and the ids of the deleted copies.
-    /// - Throws: `EXTERNAL_CLIENT_READ_ONLY` for an external client,
-    ///   `INVALID_SKILL` for an unknown layer name or an empty list of ids,
+    /// - Throws: `INVALID_SKILL` for an unknown layer name or an empty list of ids,
     ///   `SKILL_READ_ONLY` for a read-only layer, `NOT_FOUND` when the ids
     ///   select no trashed copy, or a `TrashError` of the file system.
     func emptyTrash(
         context: SkillsGraphContext, arguments: SkillsGraphInputArguments<EmptyTrashInput>
     ) async throws -> EmptyTrashPayload {
-        try context.refuseExternalClient()
         let input = arguments.input
         let layer = try input.layer.map { try Self.writeLayer(of: try Self.layerName(of: $0)) }
         let ids = input.ids?.map(\.text)
@@ -367,22 +361,21 @@ extension SkillsGraphAPI {
                 .description(
                     "Moves a skill and all its files to the Trash of its layer, and gives the trashed copy, with the "
                         + "copy of a lower layer that applies now in uncovered. Gives NOT_FOUND or SKILL_READ_ONLY for "
-                        + "a skill that cannot go to the Trash. An external client gets EXTERNAL_CLIENT_READ_ONLY.")
+                        + "a skill that cannot go to the Trash.")
                 Field(RestoreSkill.mutation, at: SkillsGraphResolver.restoreSkill) {
                     Argument("input", at: \.input).description("The skill to put back.")
                 }
                 .description(
                     "Puts a skill from the Trash back in its layer, and gives the skill that wins for the id. "
                         + "Gives NOT_FOUND for a copy that the Trash does not hold, and SKILL_EXISTS when the layer "
-                        + "of the copy holds the id. An external client gets EXTERNAL_CLIENT_READ_ONLY.")
+                        + "of the copy holds the id.")
                 Field(EmptyTrash.mutation, at: SkillsGraphResolver.emptyTrash) {
                     Argument("input", at: \.input)
                         .description("The trashed skills to delete. The input {} deletes each trashed skill.")
                 }
                 .description(
                     "Deletes skills in the Trash for good, with no way to restore them. "
-                        + "Gives NOT_FOUND when the ids select no trashed copy. "
-                        + "An external client gets EXTERNAL_CLIENT_READ_ONLY.")
+                        + "Gives NOT_FOUND when the ids select no trashed copy.")
             }
     }
 }

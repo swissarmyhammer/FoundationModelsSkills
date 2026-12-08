@@ -139,8 +139,7 @@ The endpoint does not cut a page or a file for the context of a model.
 skills that the model can use, and the three gates of a script. They are
 mutations: in the open mode the render of a body runs its shell commands, and a
 script can do anything. Thus each one declares each fact of
-`OperationFact` for the deny rules, and an external client gets
-`EXTERNAL_CLIENT_READ_ONLY`. The schema has `runScript` only in the open mode.
+`OperationFact` for the deny rules. The schema has `runScript` only in the open mode.
 The field marks of the endpoint name the operation of each root field, with its
 facts; a host calls `GraphQLGate.check` before it runs a call. The schema is
 version 4. Version 3: the lists are pages, and the four fields of the files
@@ -228,7 +227,6 @@ the same way.
 | `INVALID_PAGE_SIZE` | `skills`, `searchSkills` or `listResources` with a `first` below 1. |
 | `INVALID_QUERY` | The text of a `query` or a `filter` is not a query. The message names the place. |
 | `INVALID_CURSOR` | `skills`, `searchSkills` or `listResources` with an `after` that is not a cursor of the same list or query. |
-| `EXTERNAL_CLIENT_READ_ONLY` | A mutation of an external client. |
 | `RESYNC_REQUIRED` | `changes(after:)` with a cursor that cannot resume. |
 
 ## The combined view of a skill
@@ -379,8 +377,8 @@ Optional. Where to write: user (the user folder, for all projects) or project (t
   `DEFAULTS`, `USER` and `PROJECT`. `Skill.layer { name root }` gives the layer
   of a skill. A mutation that names `MARKETPLACE` or `DEFAULTS` gives
   `SKILL_READ_ONLY`.
-- Each mutation of the endpoint refuses a client with the trust `external`
-  with `EXTERNAL_CLIENT_READ_ONLY`. A device of the user and the agent can make a change.
+- A client with a valid token has full access: there is one kind of
+  connection (decision of the user, 2026-12-08).
 - No gate stands in front of a write. The host shows each write on the tool
   call card of the session.
 

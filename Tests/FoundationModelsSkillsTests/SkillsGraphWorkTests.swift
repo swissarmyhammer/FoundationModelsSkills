@@ -18,7 +18,6 @@ struct SkillsGraphWorkTests {
     private static let scriptPath = "scripts/hello.sh"
 
     /// A client that is not a device of the user.
-    private static let externalClient = GraphQLViewer(clientId: "external-client", trust: .external)
 
     /// Two skills with a script each, the context of the tool in a mode, and
     /// the endpoint of that tool.
@@ -127,30 +126,6 @@ struct SkillsGraphWorkTests {
         #expect(sandboxed.graph.fieldMarks["Mutation.runScript"] == nil)
     }
 
-    // MARK: - The external viewer and the gate
-
-    /// The endpoint and the gate refuse the two mutations for an external
-    /// viewer, and the gate gives no denial for the agent.
-    @Test(arguments: [
-        #"mutation { useSkill(input: { id: "granted" }) }"#,
-        #"mutation { runScript(input: { id: "granted", path: "scripts/hello.sh" }) { status } }"#,
-    ])
-    func anExternalViewerCannotRunWork(document: String) async throws {
-        let fixture = try Fixture()
-        defer { fixture.remove() }
-
-        let reply = try await fixture.reply(document, viewer: Self.externalClient)
-        let denial = await GraphQLGate.check(
-            query: document, variables: [:], operationName: nil, endpoint: fixture.graph,
-            viewer: Self.externalClient, checks: [])
-        let agent = await GraphQLGate.check(
-            query: document, variables: [:], operationName: nil, endpoint: fixture.graph, viewer: nil, checks: [])
-
-        #expect(reply.codes == ["EXTERNAL_CLIENT_READ_ONLY"])
-        #expect(denial?.code == "EXTERNAL_CLIENT_READ_ONLY")
-        #expect(agent == nil)
-    }
-
     // MARK: - The marks
 
     /// The marks name the facts of each operation: each fact for the work of
@@ -170,8 +145,6 @@ struct SkillsGraphWorkTests {
         #expect(marks["Mutation.restoreSkill"]?.operation?.facts == [.change])
         #expect(marks["Mutation.emptyTrash"]?.operation?.facts == [.delete])
         #expect(marks["Mutation.addSkill"]?.operation?.facts == [.change])
-        #expect(marks["Query.skills"]?.externalViewer == true)
-        #expect(marks["Mutation.useSkill"]?.externalViewer == false)
         #expect(sandboxed.graph.fieldMarks["Mutation.useSkill"]?.operation?.facts == [.read])
     }
 
