@@ -29,13 +29,16 @@ import FoundationModelsSkills
 // The `layout` is a `MarketplaceLayout`, the shape of a marketplace tree.
 // `SkillMarketplaceLayout.skills` is the value of that type for a skill tree:
 // it tells the store that `SKILL.md` marks a skill folder, which is the same
-// shape as a local layer.
+// shape as a local layer. The `stream` is the socket stream of the git
+// transport, for the whole process: `.cancellableStream` lets a cancel, a
+// `stop()` and the fetch time limit end a call at once.
 let store = MarketplaceStore(
     sources: [
         MarketplaceSource("https://github.com/swissarmyhammer/skills.git"),
         MarketplaceSource("github:acme/team-skills", autoUpdate: false),
     ],
-    layout: SkillMarketplaceLayout.skills)
+    layout: SkillMarketplaceLayout.skills,
+    stream: .cancellableStream)
 
 let stack = DotfolderStack(
     name: "skills",
