@@ -65,6 +65,28 @@ struct SkillToolFixture {
         try await GraphQLTestSupport.reply(to: document, of: graph, viewer: nil)
     }
 
+    /// The ids of the page of `skills(filter:)` of the endpoint.
+    ///
+    /// - Parameter filter: The text of the filter.
+    /// - Returns: The ids of the page, in order.
+    func endpointIDs(filter: String) async throws -> [String] {
+        try await Self.endpointIDs(filter: filter, of: graph)
+    }
+
+    /// The ids of the page of `skills(filter:)` of an endpoint: the one read
+    /// of that page for each fixture of the tests.
+    ///
+    /// - Parameters:
+    ///   - filter: The text of the filter.
+    ///   - graph: The endpoint.
+    /// - Returns: The ids of the page, in order.
+    static func endpointIDs(filter: String, of graph: SkillsGraph) async throws -> [String] {
+        let text = filter.replacingOccurrences(of: "\"", with: "\\\"")
+        let reply = try await GraphQLTestSupport.reply(
+            to: "{ skills(filter: \"\(text)\") { items { id } } }", of: graph, viewer: nil)
+        return try reply.items(at: "skills").compactMap { $0["id"] as? String }
+    }
+
     /// Removes the root.
     func remove() {
         LayerFixtureSupport.removeDirectories([root])

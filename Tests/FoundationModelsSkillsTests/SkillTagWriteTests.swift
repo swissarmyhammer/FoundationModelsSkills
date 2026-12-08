@@ -757,9 +757,7 @@ struct SkillTagWriteTests {
         /// - Returns: The ids.
         /// - Throws: An error of the endpoint.
         func endpointIDs(filter: String) async throws -> [String] {
-            let text = filter.replacingOccurrences(of: "\"", with: "\\\"")
-            let reply = try await run("{ skills(filter: \"\(text)\") { items { id } } }")
-            return try reply.items(at: "skills").compactMap { $0["id"] as? String }
+            try await SkillToolFixture.endpointIDs(filter: filter, of: graph)
         }
 
         /// Writes the facts file by hand, and reloads the registry.
