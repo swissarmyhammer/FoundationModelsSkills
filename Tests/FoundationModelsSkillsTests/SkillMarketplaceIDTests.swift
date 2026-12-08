@@ -48,6 +48,22 @@ struct SkillMarketplaceIDTests {
         #expect(answer.contains("\nmarketplaceId: \(Self.marketplaceID)\n") == hasLine)
     }
 
+    /// The filter of a list finds a skill by its marketplace, in the shared
+    /// reference form of the registry: `marketplace:<id>` and
+    /// `marketplace.id:<id>` give the marketplace skill only. The shared
+    /// skill is also in the project layer, which wins, thus it has no
+    /// marketplace.
+    @Test(arguments: ["marketplace:\(marketplaceID)", "marketplace.id:\(marketplaceID)"])
+    func theFilterFindsTheSkillsOfAMarketplace(filter: String) async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let context = try FixtureLibrary.makeSkillsToolContext(registry: fixture.registry)
+
+        let answer = try await ListSkill(filter: filter, limit: nil, cursor: nil).execute(in: context)
+
+        #expect(SkillLineReader.ids(in: answer) == [Self.marketplaceSkillID])
+    }
+
     /// A registry over one marketplace layer and one project layer.
     private struct Fixture {
         /// The root of the marketplace layer.

@@ -29,7 +29,10 @@ extension SearchMetadata {
     ///   - isEnabled: Whether the skill is on. The key `enabled` always has this
     ///     value, also when the frontmatter does not have the key.
     ///   - marketplaceID: The id of the marketplace, or `nil` for a local
-    ///     skill.
+    ///     skill. It gives the keys of the shared reference form of the
+    ///     registry (`SearchMetadata.noun(_:id:name:)`): `marketplace` and
+    ///     `marketplace.id`. A marketplace has no display name here, thus
+    ///     there is no `marketplace.name`.
     ///   - trashedAt: The time of the trash of a skill in the Trash, or `nil`
     ///     for a live skill. The key `trashed` (`Trash.metadataKey`) is `true`
     ///     for a trashed skill and `false` for a live one, thus the terms
@@ -53,6 +56,9 @@ extension SearchMetadata {
         }
         for (key, date) in [(Key.created, dates.created), (Key.updated, dates.updated)] where values[key] == nil {
             values[key] = date.map(MetadataValue.date)
+        }
+        if let marketplaceID {
+            values.merge(SearchMetadata.noun(Self.marketplaceNoun, id: marketplaceID, name: nil)) { _, shared in shared }
         }
         self.init(
             values, references: marketplaceID.map { [MetadataReference(noun: Self.marketplaceNoun, id: $0)] } ?? [])
