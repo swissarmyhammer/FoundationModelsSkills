@@ -569,8 +569,8 @@ type Mutation {
   Deletes skills in the Trash for good, with no way to restore them. Gives NOT_FOUND when the ids select no trashed copy. An external client gets EXTERNAL_CLIENT_READ_ONLY.
   """
   emptyTrash(
-    """The trashed skills to delete. Omit it to delete each trashed skill."""
-    input: EmptyTrashInput
+    """The trashed skills to delete. The input {} deletes each trashed skill."""
+    input: EmptyTrashInput!
   ): EmptyTrashPayload!
 
   """

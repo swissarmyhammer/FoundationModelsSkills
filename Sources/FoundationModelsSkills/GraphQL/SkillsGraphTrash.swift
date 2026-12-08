@@ -48,13 +48,6 @@ struct EmptyTrashInput: Codable, Sendable {
     let layer: String?
 }
 
-/// The arguments of `emptyTrash`: one `input` that a call can leave out, for
-/// each trashed skill of each writable layer.
-struct EmptyTrashArguments: Decodable, Sendable {
-    /// The `input` object, or `nil`.
-    let input: EmptyTrashInput?
-}
-
 /// The `EmptyTrashPayload` object: what `emptyTrash` deleted for good.
 struct EmptyTrashPayload: Sendable {
     /// The count of the deleted folders of the Trash: the trashed copies and
@@ -238,18 +231,22 @@ extension SkillsGraphResolver {
     /// Resolves `Mutation.emptyTrash`: deletes trashed skills for good. It is
     /// the only mutation that deletes a skill.
     ///
-    /// - Parameter arguments: The ids and the layer, each one optional, or no
-    ///   input for each trashed skill of each writable layer.
+    /// - Parameter arguments: The ids and the layer, each one optional. The
+    ///   input `{}` deletes each trashed skill of each writable layer. Rule 7
+    ///   of EXTRAS-9 asks for the form `emptyTrash(input: EmptyTrashInput!)`,
+    ///   thus the input itself is required.
     /// - Returns: The count and the ids of the deleted copies.
     /// - Throws: `EXTERNAL_CLIENT_READ_ONLY` for an external client,
     ///   `INVALID_SKILL` for an unknown layer name or an empty list of ids,
     ///   `SKILL_READ_ONLY` for a read-only layer, `NOT_FOUND` when the ids
     ///   select no trashed copy, or a `TrashError` of the file system.
-    func emptyTrash(context: SkillsGraphContext, arguments: EmptyTrashArguments) async throws -> EmptyTrashPayload {
+    func emptyTrash(
+        context: SkillsGraphContext, arguments: SkillsGraphInputArguments<EmptyTrashInput>
+    ) async throws -> EmptyTrashPayload {
         try context.refuseExternalClient()
         let input = arguments.input
-        let layer = try input?.layer.map { try Self.writeLayer(of: try Self.layerName(of: $0)) }
-        let ids = input?.ids?.map(\.text)
+        let layer = try input.layer.map { try Self.writeLayer(of: try Self.layerName(of: $0)) }
+        let ids = input.ids?.map(\.text)
         let writer = SkillWriter(registry: registry)
         if let ids, let first = ids.first {
             let trashed = try writer.trashedSkills(in: layer)
@@ -371,7 +368,7 @@ extension SkillsGraphAPI {
                         + "of the copy holds the id. An external client gets EXTERNAL_CLIENT_READ_ONLY.")
                 Field(EmptyTrash.mutation, at: SkillsGraphResolver.emptyTrash) {
                     Argument("input", at: \.input)
-                        .description("The trashed skills to delete. Omit it to delete each trashed skill.")
+                        .description("The trashed skills to delete. The input {} deletes each trashed skill.")
                 }
                 .description(
                     "Deletes skills in the Trash for good, with no way to restore them. "

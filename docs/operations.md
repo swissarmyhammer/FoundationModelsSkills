@@ -311,7 +311,7 @@ a skill: which layer holds the id, a trash entry to a skill, and the reload.
   another layer does not refuse it.
 - At the endpoint, `layer` of the three mutations is a `String`: `USER` or
   `PROJECT`, in any case. Another name gives `INVALID_SKILL`. `emptyTrash` with
-  no `input` empties the Trash of each writable layer.
+  the input `{}` empties the Trash of each writable layer.
 - `empty trash` is the only operation that deletes a skill. The Trash has no
   size limit and no age limit.
 

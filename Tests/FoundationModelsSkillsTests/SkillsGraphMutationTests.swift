@@ -452,13 +452,13 @@ struct SkillsGraphMutationTests {
         #expect(reply.codes == ["NOT_FOUND"])
     }
 
-    /// `emptyTrash` with no input deletes each trashed copy.
-    @Test func emptyTrashWithNoInputDeletesEachTrashedCopy() async throws {
+    /// `emptyTrash` with the empty input deletes each trashed copy.
+    @Test func emptyTrashWithTheEmptyInputDeletesEachTrashedCopy() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
         _ = try await fixture.run(Self.trashDocument)
 
-        let reply = try await fixture.run("mutation { emptyTrash { count } }")
+        let reply = try await fixture.run("mutation { emptyTrash(input: {}) { count } }")
 
         #expect((reply.data?["emptyTrash"] as? [String: Any])?["count"] as? Int == 1)
     }

@@ -71,7 +71,9 @@ public struct EmptyTrash: OperationDefinition {
     /// gives its parameters no alias of the table of the noun `skill`. The
     /// endpoint takes the aliases of that table for `emptyTrash` (`id` for
     /// `ids`, `source` and `target` for `layer`), thus each parameter declares
-    /// them, from the same table.
+    /// them, from the same table. When the shared table of the noun `trash` of
+    /// Extras (`NounAliasTable.trash`, lane O) is on Extras main, these
+    /// aliases go.
     public static let parameterMetadata: [ParamMeta] = [
         ParamMeta(
             name: idsKey, type: .array(of: .string), required: false,
