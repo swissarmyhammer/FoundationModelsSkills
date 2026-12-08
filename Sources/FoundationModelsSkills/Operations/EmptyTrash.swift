@@ -65,25 +65,14 @@ public struct EmptyTrash: OperationDefinition {
     private static let idsKey = "ids"
 
     /// This operation's parameters, as the resolver and schema fusion need
-    /// them: `ids` and `layer`, both optional.
-    ///
-    /// The noun of this operation is `trash`, not `skill`, thus the resolver
-    /// gives its parameters no alias of the table of the noun `skill`. The
-    /// endpoint takes the aliases of that table for `emptyTrash` (`id` for
-    /// `ids`, `source` and `target` for `layer`), thus each parameter declares
-    /// them, from the same table. When the shared table of the noun `trash` of
-    /// Extras (`NounAliasTable.trash`, lane O) is on Extras main, these
-    /// aliases go.
+    /// them: `ids` and `layer`, both optional. The shared table of the noun
+    /// `trash` of Extras (`NounAliasTable.trash`) gives their aliases.
     public static let parameterMetadata: [ParamMeta] = [
         ParamMeta(
             name: idsKey, type: .array(of: .string), required: false,
             description: "The skills in the Trash to delete. The id of a skill deletes each of its trashed "
-                + "copies, and a trash id deletes one copy. Leave it out to delete each skill in the Trash.",
-            aliases: NounAliasTable.skill.operationParameters[verb]?[idsKey] ?? []),
-        ParamMeta(
-            name: SkillWriteSupport.layerKey, type: .string, required: false,
-            description: SkillWriteSupport.layerGuide,
-            aliases: NounAliasTable.skillAliases(ofParameter: SkillWriteSupport.layerKey)),
+                + "copies, and a trash id deletes one copy. Leave it out to delete each skill in the Trash."),
+        SkillWriteSupport.layerParameter,
     ]
 
     /// Decodes an `EmptyTrash` from a resolved `GeneratedContent` payload.
