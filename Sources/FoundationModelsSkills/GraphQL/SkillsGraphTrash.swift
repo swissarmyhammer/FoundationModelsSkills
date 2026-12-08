@@ -98,6 +98,7 @@ extension SkillsGraphSkill {
         marketplace = nil
         marketplaceId = nil
         enabled = file.isEnabled
+        tags = file.tags
         rawDescription = metadata.description
         body = metadata.body ?? ""
         path = file.fileURL.path
@@ -262,7 +263,7 @@ extension SkillsGraphResolver {
         case .success(let result):
             return EmptyTrashPayload(
                 count: result.count, ids: result.deleted.map { ToolkitID($0.name) },
-                missingIDs: result.missingIDs.map(ToolkitID.init))
+                missingIDs: result.missingIDs.map { ToolkitID($0) })
         case .corrective(let message):
             throw SkillsGraphError.invalidSkill(message: message)
         }

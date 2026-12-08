@@ -124,6 +124,10 @@ struct SkillTrashListing: Sendable {
         /// Whether the `enabled` key of the file leaves the skill on.
         let isEnabled: Bool
 
+        /// The tags of the file: the top-level `tags` and the tags of the
+        /// `metadata` map.
+        let tags: [String]
+
         /// The `SKILL.md` in the Trash.
         let fileURL: URL
     }
@@ -153,13 +157,14 @@ struct SkillTrashListing: Sendable {
         }
         let description = frontmatter.description ?? ""
         let isEnabled = document?.isEnabled ?? true
+        let tags = frontmatter.fileTags(file: fileURL.path).tags
         var row = SkillMetadata(id: skill.name, description: description, isModelVisible: false)
         row.searchMetadata = SearchMetadata(
             ofSkill: skill.name, description: description, frontmatter: frontmatter.values,
-            tags: frontmatter.fileTags(file: fileURL.path).tags, dates: FileDates(of: fileURL), layer: skill.layer.source, isEnabled: isEnabled, marketplaceID: nil,
+            tags: tags, dates: FileDates(of: fileURL), layer: skill.layer.source, isEnabled: isEnabled, marketplaceID: nil,
             trashedAt: skill.trashedAt)
         row.body = document?.content
-        return TrashedFile(metadata: row, isEnabled: isEnabled, fileURL: fileURL)
+        return TrashedFile(metadata: row, isEnabled: isEnabled, tags: tags, fileURL: fileURL)
     }
 
     /// The sentence before the next-page sentence.
