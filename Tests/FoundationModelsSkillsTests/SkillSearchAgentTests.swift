@@ -24,6 +24,9 @@ struct SkillSearchAgentTests {
     private static let gammaSkill = SkillMetadata(
         id: "gamma", description: "Handles gamma workflow tasks.", isModelVisible: true)
 
+    /// A query that finds both skills of the fallback case.
+    private static let fallbackQuery = "alpha workflow"
+
     // MARK: - `PooledEmbedding` test double
 
     /// A deterministic `PooledEmbedding` test double: returns a caller-
@@ -178,17 +181,20 @@ struct SkillSearchAgentTests {
     }
 
     /// Shows that a model that throws gives the order of the retrieval tier
-    /// in `.auto` mode, and that the page says so.
-    @Test func aModelThatThrowsGivesTheRetrievalTier() async throws {
+    /// in `.auto` mode: the ids of a search that only retrieves, in the same
+    /// order.
+    @Test func aModelThatThrowsGivesTheOrderOfTheRetrievalSearch() async throws {
         let model = ScriptedLanguageModel.failing
+        let items = [Self.alphaSkill, Self.gammaSkill]
         let agent = SkillSearchAgent(
-            searcher: MetadataSearcher(items: [Self.alphaSkill], mode: .auto, selection: SelectionConfig(model: model)))
+            searcher: MetadataSearcher(items: items, mode: .auto, selection: SelectionConfig(model: model)))
+        let retrievalAgent = SkillSearchAgent(searcher: MetadataSearcher(items: items, mode: .retrieval))
 
-        let page = try await agent.page(
-            of: SearchQuery(parsing: "alpha", timeZone: .gmt), limit: 10, visible: { _ in true })
+        let matches = try await agent.search(query: Self.fallbackQuery, limit: 10)
+        let retrievalMatches = try await retrievalAgent.search(query: Self.fallbackQuery, limit: 10)
 
+        try #require(retrievalMatches.count == items.count)
         #expect(model.calls.count == 1)
-        #expect(page.hits.map(\.id) == ["alpha"])
-        #expect(page.tier == .retrieval)
+        #expect(matches.map(\.id) == retrievalMatches.map(\.id))
     }
 }

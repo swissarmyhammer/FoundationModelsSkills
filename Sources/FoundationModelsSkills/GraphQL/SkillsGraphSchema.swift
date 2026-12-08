@@ -155,6 +155,10 @@ struct SkillsGraphSearchPage: Sendable {
     /// The skills, the best match first.
     let items: [SkillsGraphSearchItem]
 
+    /// The row of each item in the unified search, in the order of
+    /// ``items``.
+    let rows: [SearchRow]
+
     /// The cursor of the next page, or `nil` on the last page.
     let nextCursor: String?
 
@@ -272,7 +276,9 @@ struct SkillsGraphResolver: Sendable {
     ///
     /// - Parameter arguments: The query and the page.
     /// - Returns: The page, the skills that are off included.
-    /// - Throws: ``SkillSearchError``, or the error of the search.
+    /// - Throws: `SearchQueryError` (INVALID_QUERY) for a query or a filter
+    ///   that does not parse, `PageError` for a wrong `first` or `after`, or
+    ///   the error of the search.
     func searchSkills(
         context _: SkillsGraphContext, arguments: SkillsGraphSearchArguments
     ) async throws -> SkillsGraphSearchPage {
@@ -280,14 +286,15 @@ struct SkillsGraphResolver: Sendable {
         let page = try await search.page(
             arguments.query, filter: arguments.filter, limit: arguments.first ?? ListPaging.defaultSize, cursor: arguments.after, hasSnippets: true,
             visibleIDs: Set(contents.keys))
+        // A hit and its item are kept or dropped together, thus the rows and
+        // the items agree.
+        let found = page.items.compactMap { hit in contents[hit.id].map { (hit, $0) } }
         return SkillsGraphSearchPage(
-            items: page.hits.compactMap { hit in
-                contents[hit.id].map { content in
-                    SkillsGraphSearchItem(
-                        item: SkillsGraphSkill(content), snippets: hit.snippet.map { [$0.text] } ?? [])
-                }
+            items: found.map { hit, content in
+                SkillsGraphSearchItem(item: SkillsGraphSkill(content), snippets: hit.snippet.map { [$0.text] } ?? [])
             },
-            nextCursor: page.next?.description, unknownKeys: page.unknownKeys, total: page.total)
+            rows: found.map { hit, _ in hit.row(noun: SearchSkill.noun) },
+            nextCursor: page.nextCursor, unknownKeys: page.unknownKeys, total: page.total)
     }
 
     /// Resolves `Query.skill`.
@@ -328,6 +335,7 @@ struct SkillsGraphAPI: API {
         let builder = SchemaBuilder(SkillsGraphResolver.self, SkillsGraphContext.self)
             .addToolkitScalars()
             .addToolkitIDScalar()
+            .addUnifiedSearchTypes()
             .addDiagnostics(at: SkillsGraphResolver.diagnostics)
             .add {
                 Enum(SkillsGraphLayerName.self, as: "SkillLayerName") {
@@ -416,6 +424,8 @@ struct SkillsGraphAPI: API {
                 .description("The lines of one file of a skill, or the location and the size of a binary file.")
                 Type(SkillsGraphSearchPage.self, as: "SkillSearchPage") {
                     Field("items", at: \.items).description("The skills, the best match first.")
+                    Field("rows", at: \.rows)
+                        .description("The row of each skill in the unified search, in the order of items.")
                     Field("nextCursor", at: \.nextCursor)
                         .description("The cursor of the next page, or null on the last page.")
                     Field("unknownKeys", at: \.unknownKeys)

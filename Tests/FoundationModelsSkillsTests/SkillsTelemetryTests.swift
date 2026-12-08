@@ -41,7 +41,7 @@ struct SkillsTelemetryTests {
 
     // MARK: - Search
 
-    @Test func oneAnswerGivesOneSearchSpanOneEnterRecordAndOneDurationValue() async throws {
+    @Test func oneAnswerGivesOneSearchSpanAndOneEnterRecord() async throws {
         let capture = TelemetryRecording()
         let registry = SkillsRegistry(roots: [Self.projectSkillsRoot], mode: .open)
         let agent = SkillSearchAgent(
@@ -52,17 +52,12 @@ struct SkillsTelemetryTests {
 
         let spans = capture.spans(named: SkillsTracing.SpanName.search)
         let span = try #require(spans.first)
-        let tier = SearchTier.retrieval.rawValue
         #expect(spans.count == 1)
         #expect(span.attributes.get(SkillsTracing.AttributeKey.searchLimit) == Self.searchLimit.toSpanAttribute())
         #expect(
             span.attributes.get(SkillsTracing.AttributeKey.searchResultCount)
                 == matches.count.toSpanAttribute())
-        #expect(span.attributes.get(SkillsTracing.AttributeKey.searchTier) == tier.toSpanAttribute())
         #expect(capture.enterRecords(ofSpanNamed: SkillsTracing.SpanName.search).count == 1)
-        let timer = try capture.metrics.expectTimer(
-            SkillsTracing.MetricName.searchDuration, [(SkillsTracing.AttributeKey.searchTier, tier)])
-        #expect(timer.values.count == 1)
     }
 
     // MARK: - Skill load

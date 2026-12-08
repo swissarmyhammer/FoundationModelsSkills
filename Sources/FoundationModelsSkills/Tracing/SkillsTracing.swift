@@ -1,4 +1,3 @@
-import FoundationModelsMetadataRegistry
 import Logging
 import Metrics
 import Tracing
@@ -94,10 +93,6 @@ enum SkillsTracing {
         /// The number of matches that a search gave.
         static let searchResultCount = "search.result_count"
 
-        /// The tier that gave the order of a search: the raw value of
-        /// `SearchTier` of the metadata registry.
-        static let searchTier = "search.tier"
-
         /// The number of diagnostics that a catalog load found.
         static let diagnosticCount = "diagnostic.count"
 
@@ -108,10 +103,6 @@ enum SkillsTracing {
 
     /// The name of each metric that the package records.
     enum MetricName {
-        /// A timer: the duration of one search. Its one dimension is
-        /// ``AttributeKey/searchTier``.
-        static let searchDuration = prefix + "search.duration"
-
         /// A gauge: the number of skills in the catalog after the last load.
         ///
         /// A gauge and not a counter. Each load builds the full catalog again,
@@ -223,20 +214,6 @@ enum SkillsTracing {
         /// - Returns: The explicit logger, else a new logger with `label`.
         func logger(label: String) -> Logger {
             explicitLogger ?? Logger(label: label)
-        }
-
-        /// Records the duration of one search that gave an answer, in the
-        /// timer ``SkillsTracing/MetricName/searchDuration``.
-        ///
-        /// - Parameters:
-        ///   - duration: The time from the start of the search to the answer.
-        ///   - tier: The tier that chose the matches. It is the one dimension
-        ///     of the timer.
-        func recordSearchDuration(_ duration: Duration, tier: SearchTier) {
-            Timer(
-                label: MetricName.searchDuration, dimensions: [(AttributeKey.searchTier, tier.rawValue)],
-                factory: metricsFactory
-            ).record(duration: duration)
         }
 
         /// Records the size of one catalog build, in the gauge

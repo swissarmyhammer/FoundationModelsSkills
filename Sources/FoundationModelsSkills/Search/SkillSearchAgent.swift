@@ -3,8 +3,8 @@ import FoundationModelsMetadataRegistry
 import Tracing
 
 /// The search of the skills: a thin wrapper over
-/// `MetadataSearcher<SkillMetadata>` that adds a span, a log record and a
-/// duration to each search.
+/// `MetadataSearcher<SkillMetadata>` that adds a span and a log record to
+/// each search.
 ///
 /// The metadata registry has the query syntax, the filter, the order and the
 /// cursor. The caller makes the `MetadataSearcher` and thus selects the mode,
@@ -60,50 +60,57 @@ public struct SkillSearchAgent: Sendable {
     /// - Parameters:
     ///   - query: The text of the query. `SearchQuery` of the metadata
     ///     registry has its syntax.
-    ///   - limit: The most matches to give.
+    ///   - limit: The most matches to give. A limit below 1 gives no match.
     /// - Returns: At most `limit` skills, the best match first.
     /// - Throws: `SearchQueryError` for a text that is not a query, or the
     ///   error of the search.
     public func search(query: String, limit: Int) async throws -> [SkillMetadata] {
+        let parsedQuery = try SearchQuery(parsing: query, timeZone: .current)
+        // The page of the registry refuses a size below 1. This function
+        // gives no match for that size.
+        guard limit > 0 else { return [] }
         let visibleIDs = Set(await searcher.items().filter(visibilityPredicate).map(\.id))
         return try await page(
-            of: SearchQuery(parsing: query, timeZone: .current), limit: limit, visible: visibleIDs.contains
-        ).hits.map(\.item)
+            of: parsedQuery, first: limit, list: SkillPageList.search(filter: nil), visible: visibleIDs.contains
+        ).items.map(\.item)
     }
 
-    /// Gives one page of a search.
+    /// Gives one page of a search, in the one search form of the registry:
+    /// `MetadataSearcher.searchPage(query:filter:first:after:list:snippet:visible:canSeeTarget:)`.
     ///
     /// The search runs in one ``SkillsTracing/SpanName/search`` span, which
     /// also writes one "enter" record, because a model can take a long time.
-    /// The span has the limit, the number of matches and the tier, and never
-    /// the query. A search that gives a page records its duration in
-    /// ``SkillsTracing/MetricName/searchDuration``.
+    /// The span has the limit and the number of matches, and never the query.
+    /// The span of the registry search is a child of this span. It has the
+    /// tier, and the registry records the duration.
     ///
     /// - Parameters:
     ///   - query: The query.
-    ///   - limit: The most matches of the page.
+    ///   - filter: A query that each match must pass, or `nil`.
+    ///   - first: The most matches of the page.
     ///   - snippet: The form of a snippet, or `nil` for no snippets.
-    ///   - cursor: The cursor of the page before, or `nil` for the first page.
+    ///   - after: The text of the cursor of the page before, or `nil` for the
+    ///     first page.
+    ///   - list: The list of the search. A cursor opens only the list that
+    ///     made it.
     ///   - visible: Whether the caller can see the skill with an id.
     /// - Returns: The page.
-    /// - Throws: The error of the search of the registry.
+    /// - Throws: `PageError.pageSizeBelowOne` for `first` below 1,
+    ///   `PageError.invalidCursor` for a cursor that is not a cursor of this
+    ///   query, filter and list, or the error of the search of the registry.
     func page(
-        of query: SearchQuery, filter: SearchQuery? = nil, limit: Int, snippet: SearchSnippet.Form? = nil,
-        cursor: SearchCursor? = nil, list: PageList? = nil, visible: @escaping @Sendable (String) -> Bool
-    ) async throws -> SearchPage<SkillMetadata> {
-        let clock = ContinuousClock()
-        let start = clock.now
-        return try await TracedCall.run(
+        of query: SearchQuery, filter: SearchQuery? = nil, first: Int, snippet: SearchSnippet.Form? = nil,
+        after: String? = nil, list: PageList, visible: @escaping @Sendable (String) -> Bool
+    ) async throws -> Page<SearchHit<SkillMetadata>> {
+        try await TracedCall.run(
             SkillsTracing.SpanName.search, tracer: telemetry.tracer,
             logger: telemetry.logger(label: SkillsTracing.LoggerLabel.search),
-            attributes: { $0[SkillsTracing.AttributeKey.searchLimit] = limit }
+            attributes: { $0[SkillsTracing.AttributeKey.searchLimit] = first }
         ) { span in
-            let page = try await searcher.search(
-                query: query, filter: filter, limit: limit, snippet: snippet, cursor: cursor, list: list,
+            let page = try await searcher.searchPage(
+                query: query, filter: filter, first: first, after: after, list: list, snippet: snippet,
                 visible: visible)
-            span.attributes[SkillsTracing.AttributeKey.searchResultCount] = page.hits.count
-            span.attributes[SkillsTracing.AttributeKey.searchTier] = page.tier.rawValue
-            telemetry.recordSearchDuration(start.duration(to: clock.now), tier: page.tier)
+            span.attributes[SkillsTracing.AttributeKey.searchResultCount] = page.items.count
             return page
         }
     }

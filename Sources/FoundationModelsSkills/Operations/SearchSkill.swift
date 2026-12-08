@@ -162,9 +162,9 @@ public struct SearchSkill: OperationDefinition {
         }
         do {
             return .success(try await answer(over: skills, with: context.search))
-        } catch let error as SkillSearchError {
-            return .corrective(error.plainText)
         } catch let error as SearchQueryError {
+            return .corrective(error.correctiveText)
+        } catch let error as PageError {
             return .corrective(error.correctiveText)
         }
     }
@@ -184,33 +184,33 @@ public struct SearchSkill: OperationDefinition {
     ///   - skills: The skills that the caller can see.
     ///   - search: The search.
     /// - Returns: The text.
-    /// - Throws: ``SkillSearchError``, the error of the search, or the error
-    ///   of the token counter.
+    /// - Throws: `PageError` for a wrong `limit` or `cursor`, the error of the
+    ///   search, or the error of the token counter.
     private func answer(over skills: [SkillMetadata], with search: SkillSearch) async throws -> String {
         let count = limit ?? ListPaging.defaultSize
-        guard count > 0 else { throw SkillSearchError.invalidLimit }
+        guard count > 0 else { throw PageError.pageSizeBelowOne }
         let visibleIDs = Set(skills.map(\.id))
-        func page(_ count: Int, after cursor: String?) async throws -> SearchPage<SkillMetadata> {
+        func page(_ count: Int, after cursor: String?) async throws -> Page<SearchHit<SkillMetadata>> {
             try await search.page(query, filter: filter, limit: count, cursor: cursor, visibleIDs: visibleIDs)
         }
         let first = try await page(1, after: cursor)
-        var hits = first.hits
-        var next = first.next
-        if count > 1, let afterFirst = first.next?.description {
+        var hits = first.items
+        var next = first.nextCursor
+        if count > 1, let afterFirst = first.nextCursor {
             let rest = try await page(count - 1, after: afterFirst)
-            hits += rest.hits
-            next = rest.next
+            hits += rest.items
+            next = rest.nextCursor
         }
         return try await SkillCatalogText.fittedPage(
             skills.matching(hits), next: next, heading: "Skills that match \"\(query)\":",
             emptyMessage: SkillCatalogText.noMatch(message: Self.noMatchMessage, unknownKeys: first.unknownKeys),
             nextLine: { "More skills match. " + Self.nextPageInstruction(cursor: $0) },
             shorter: { shown in
-                guard shown > 1, let afterFirst = first.next?.description else {
-                    return (skills.matching(Array(hits.prefix(shown))), first.next)
+                guard shown > 1, let afterFirst = first.nextCursor else {
+                    return (skills.matching(Array(hits.prefix(shown))), first.nextCursor)
                 }
                 let rest = try await page(shown - 1, after: afterFirst)
-                return (skills.matching(first.hits + rest.hits), rest.next)
+                return (skills.matching(first.items + rest.items), rest.nextCursor)
             },
             budget: ToolContext.current?.modelTextBudget)
     }
@@ -219,8 +219,8 @@ public struct SearchSkill: OperationDefinition {
     ///
     /// - Parameter cursor: The cursor of the next page.
     /// - Returns: The sentence.
-    private static func nextPageInstruction(cursor: SearchCursor) -> String {
-        SkillCatalogText.nextPageInstruction(op: opString, sameAs: "query", cursor: "\(cursor)")
+    private static func nextPageInstruction(cursor: String) -> String {
+        SkillCatalogText.nextPageInstruction(op: opString, sameAs: "query", cursor: cursor)
     }
 
     /// The answer of a search that matches no skill. It gives no load

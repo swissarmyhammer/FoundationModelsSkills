@@ -69,4 +69,57 @@ struct SkillSearchFilterTests {
 
         #expect(reply.codes == ["INVALID_CURSOR"])
     }
+
+    // MARK: - The rows of the unified search
+
+    /// The noun of each row of a search of the skills.
+    private static let rowNoun = "skills"
+
+    /// The items and the rows of one search for the query `commit`, which
+    /// finds each skill of the fixture.
+    ///
+    /// - Parameter fixture: The fixture.
+    /// - Returns: The id of each item, and the object of each row, in order.
+    /// - Throws: An error of the endpoint, or a failure of `#require` when the
+    ///   page does not have each skill.
+    private static func itemsAndRows(on fixture: SkillToolFixture) async throws -> (
+        itemIDs: [String], rows: [[String: Any]]
+    ) {
+        let reply = try await fixture.reply(
+            #"{ searchSkills(query: "commit") { items { item { id } } rows { id noun title } } }"#)
+        let page = try #require(reply.data?["searchSkills"] as? [String: Any], "\(reply.codes)")
+        let itemIDs = try reply.items(at: "searchSkills").compactMap { ($0["item"] as? [String: Any])?["id"] as? String }
+        try #require(Set(itemIDs) == Set(ids))
+        return (itemIDs, try #require(page["rows"] as? [[String: Any]]))
+    }
+
+    /// The rows have the ids of the items, in the same order.
+    @Test func theRowsHaveTheIDsOfTheItemsInTheSameOrder() async throws {
+        let fixture = try Self.makeFixture()
+        defer { fixture.remove() }
+
+        let (itemIDs, rows) = try await Self.itemsAndRows(on: fixture)
+
+        #expect(rows.compactMap { $0["id"] as? String } == itemIDs)
+    }
+
+    /// The noun of each row is `skills`.
+    @Test func theNounOfEachRowIsSkills() async throws {
+        let fixture = try Self.makeFixture()
+        defer { fixture.remove() }
+
+        let (_, rows) = try await Self.itemsAndRows(on: fixture)
+
+        #expect(rows.map { $0["noun"] as? String } == Array(repeating: Self.rowNoun, count: Self.ids.count))
+    }
+
+    /// The title of a row is the `name` key of the skill, which is its id.
+    @Test func theTitleOfARowIsTheNameOfTheSkill() async throws {
+        let fixture = try Self.makeFixture()
+        defer { fixture.remove() }
+
+        let (itemIDs, rows) = try await Self.itemsAndRows(on: fixture)
+
+        #expect(rows.compactMap { $0["title"] as? String } == itemIDs)
+    }
 }

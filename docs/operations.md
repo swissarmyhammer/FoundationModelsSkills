@@ -178,6 +178,11 @@ The rules of a search:
   body as it is in the file. It renders no body, thus it starts no command.
 - A snippet of the endpoint is the sentence of the description and the body
   that has the most different words of the query.
+- The `SkillSearchPage` of the endpoint has `items`, `rows`, `nextCursor`,
+  `unknownKeys` and `total`. `rows` has one `SearchRow` of
+  FoundationModelsExtras for each item, in the same order, for the unified
+  search of the app. The `noun` of a row is `skills`, and its `title` is the
+  `name` key of the skill, which is its id.
 
 In the tool, the text of a wrong search starts with the same code as the error
 of the endpoint.

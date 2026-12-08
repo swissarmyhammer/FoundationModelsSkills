@@ -33,8 +33,7 @@ struct SkillsTracingTests {
 
     /// Every metric name of the vocabulary.
     private static let metricNames = [
-        SkillsTracing.MetricName.searchDuration,
-        SkillsTracing.MetricName.skillsLoaded,
+        SkillsTracing.MetricName.skillsLoaded
     ]
 
     /// Every logger label of the vocabulary.
@@ -50,7 +49,6 @@ struct SkillsTracingTests {
         SkillsTracing.AttributeKey.skillCount,
         SkillsTracing.AttributeKey.searchLimit,
         SkillsTracing.AttributeKey.searchResultCount,
-        SkillsTracing.AttributeKey.searchTier,
         SkillsTracing.AttributeKey.diagnosticCount,
         SkillsTracing.AttributeKey.errorType,
     ]
