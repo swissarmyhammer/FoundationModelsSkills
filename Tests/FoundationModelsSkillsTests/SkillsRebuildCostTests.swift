@@ -100,4 +100,67 @@ struct SkillsRebuildCostTests {
 
     /// The count of the registries of the test of the bound.
     private static let registryCount = 50
+
+    /// A registry whose first queued rebuild is held until the test releases
+    /// it: it holds the one shared queue of the process.
+    private struct HeldQueue {
+        let fixture: Fixture
+        let release = DispatchSemaphore(value: 0)
+        let started = LockedCounter()
+
+        init() throws {
+            fixture = try Fixture()
+            let (release, started) = (release, started)
+            fixture.registry.setBeforeQueuedRebuild {
+                started.add()
+                if started.value == 1 { release.wait() }
+            }
+        }
+    }
+
+    /// The measure of the queue: while one rebuild holds the queue, ten
+    /// more registries ask for a rebuild, and the depth counts them; the
+    /// wait and the time of a rebuild are measured.
+    @Test func theMeasureOfTheQueueCountsItsDepthAndItsWait() async throws {
+        let held = try HeldQueue()
+        defer { held.fixture.remove() }
+        let others = (0..<Self.heldRequests).map { _ in SkillsRegistry(roots: [held.fixture.root], mode: .open) }
+        let rebuildsBefore = SkillsRegistry.rebuildQueueMeasure.rebuilds
+
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await held.fixture.registry.requestRebuild() }
+            while held.started.value == 0 { await Task.yield() }
+            for registry in others {
+                group.addTask { await registry.requestRebuild() }
+            }
+            while SkillsRegistry.rebuildQueueMeasure.depth < Self.heldRequests { await Task.yield() }
+            held.release.signal()
+        }
+
+        let measure = SkillsRegistry.rebuildQueueMeasure
+        #expect(measure.mostDepth >= Self.heldRequests)
+        #expect(measure.rebuilds - rebuildsBefore >= Self.heldRequests + 1)
+        #expect(measure.longestWait > .zero && measure.longestRebuild > .zero)
+    }
+
+    /// A stop drops the queued rebuild of its registry that did not start:
+    /// it does not wait for the rebuild that holds the queue, and the dropped
+    /// rebuild never runs.
+    @Test func aStopDropsAQueuedRebuildAndDoesNotWaitForTheQueue() async throws {
+        let held = try HeldQueue()
+        defer { held.fixture.remove() }
+        let stopped = SkillsRegistry(roots: [held.fixture.root], mode: .open)
+
+        let holder = Task { await held.fixture.registry.requestRebuild() }
+        while held.started.value == 0 { await Task.yield() }
+        let request = Task { await stopped.requestRebuild() }
+        while stopped.waitingRebuildRequests == 0 { await Task.yield() }
+        await stopped.stopWatching()
+        await request.value
+        held.release.signal()
+        await holder.value
+        await held.fixture.registry.requestRebuild()
+
+        #expect(stopped.rebuildCount == 0)
+    }
 }

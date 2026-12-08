@@ -295,6 +295,14 @@ public struct SkillsRegistry: Sendable {
         reloadCoordinator?.rebuilds.beforeQueuedRebuild.withLock { $0 = step }
     }
 
+    /// The measure of the one shared queue of the queued rebuilds of each
+    /// registry of the process: its depth, its deepest, the longest wait of a
+    /// rebuild and the longest rebuild. A host or a test reads it to know
+    /// whether a rebuild waits for the rebuilds of other registries.
+    public static var rebuildQueueMeasure: SkillsRebuildQueueMeasure {
+        CatalogRebuilder.queueMeasure.withLock { $0 }
+    }
+
     /// The most queued rebuilds of each registry of the process that ran at
     /// one time: the seam of the test of the bound of the shared queue.
     static var mostQueuedRebuildsAtOneTime: Int {
@@ -353,8 +361,12 @@ public struct SkillsRegistry: Sendable {
     /// layers again and publishes its catalog, but it does not start the
     /// watcher again.
     ///
-    /// The call waits until a rebuild that a change started is complete.
-    /// Thus no `onReload` value of a change comes after the call returns.
+    /// The call drops a rebuild that a change asked for and that did not
+    /// start: such a rebuild waits on the one shared queue of the process,
+    /// and no one reads it after the stop. The call waits only until a
+    /// rebuild that runs now is complete. Thus no `onReload` value of a
+    /// change comes after the call returns, and a stop never waits for the
+    /// rebuilds of other registries.
     ///
     /// A second call does nothing. A registry with no folder watcher and no
     /// marketplace provider follows no change, thus the call does nothing.
@@ -2080,6 +2092,10 @@ public struct SkillsRegistry: Sendable {
 
             /// The callers that wait for the next rebuild.
             var waiting: [CheckedContinuation<Void, Never>] = []
+
+            /// The time of the first request that waits for the next
+            /// rebuild, or `nil` when no request waits.
+            var firstRequest: ContinuousClock.Instant?
         }
 
         /// How to compute the layers of each rebuild.
@@ -2115,6 +2131,9 @@ public struct SkillsRegistry: Sendable {
         /// The count of the queued rebuilds that run now, and the most that
         /// ran at one time: the seam of the test of the bound.
         static let queuedInFlight = Mutex((now: 0, most: 0))
+
+        /// The measure of the shared queue of the process.
+        static let queueMeasure = Mutex(SkillsRebuildQueueMeasure())
 
         /// The count of the `onReload` values that the rebuilds published.
         ///
@@ -2236,21 +2255,40 @@ public struct SkillsRegistry: Sendable {
             await withCheckedContinuation { continuation in
                 let start = requests.withLock { state in
                     state.isDirty = true
+                    state.firstRequest = state.firstRequest ?? Self.clock.now
                     state.waiting.append(continuation)
                     guard !state.isRunning else { return false }
                     state.isRunning = true
                     return true
                 }
                 if start {
-                    Self.sharedQueue.async { self.runQueuedRebuild() }
+                    enqueue()
                 }
             }
+        }
+
+        /// The clock of the measure of the queue.
+        private static let clock = ContinuousClock()
+
+        /// Puts the next rebuild of this registry at the end of the shared
+        /// queue, and counts it in the depth of the queue.
+        private func enqueue() {
+            Self.queueMeasure.withLock { measure in
+                measure.depth += 1
+                measure.mostDepth = max(measure.mostDepth, measure.depth)
+            }
+            Self.sharedQueue.async { self.runQueuedRebuild() }
         }
 
         /// Runs one rebuild for the requests that wait now, and then goes to
         /// the end of the shared queue again while more requests came.
         private func runQueuedRebuild() {
-            guard let waiting = nextRound() else { return }
+            let depth = Self.queueMeasure.withLock { measure in
+                measure.depth -= 1
+                return measure.depth
+            }
+            guard let (waiting, firstRequest) = nextRound() else { return }
+            let start = Self.clock.now
             Self.queuedInFlight.withLock { count in
                 count.now += 1
                 count.most = max(count.most, count.now)
@@ -2258,10 +2296,39 @@ public struct SkillsRegistry: Sendable {
             beforeQueuedRebuild.withLock { $0 }?()
             rebuild()
             Self.queuedInFlight.withLock { $0.now -= 1 }
+            let wait = firstRequest.map { $0.duration(to: start) } ?? .zero
+            let duration = start.duration(to: Self.clock.now)
+            Self.queueMeasure.withLock { measure in
+                measure.rebuilds += 1
+                measure.longestWait = max(measure.longestWait, wait)
+                measure.longestRebuild = max(measure.longestRebuild, duration)
+            }
+            telemetry.logger(label: SkillsTracing.LoggerLabel.registry).debug(
+                "A queued rebuild ran.",
+                metadata: ["queueDepth": "\(depth)", "wait": "\(wait)", "rebuild": "\(duration)"])
             for continuation in waiting {
                 continuation.resume()
             }
-            Self.sharedQueue.async { self.runQueuedRebuild() }
+            enqueue()
+        }
+
+        /// Drops the queued rebuild of this registry that did not start: its
+        /// callers go on at once, and the queue then runs no rebuild for them.
+        /// A rebuild that runs now goes on to its end.
+        ///
+        /// `stopWatching()` calls it: no one reads a rebuild after the stop,
+        /// thus the stop must not wait for the rebuilds of other registries
+        /// on the shared queue.
+        func dropQueuedRebuild() {
+            let dropped = requests.withLock { state in
+                state.isDirty = false
+                state.firstRequest = nil
+                defer { state.waiting = [] }
+                return state.waiting
+            }
+            for continuation in dropped {
+                continuation.resume()
+            }
         }
 
         /// Takes the requests of the next rebuild of the queue.
@@ -2269,15 +2336,18 @@ public struct SkillsRegistry: Sendable {
         /// - Returns: The callers that wait for the next rebuild, or `nil`
         ///   when no request came since the start of the last one; the queue
         ///   then stops.
-        private func nextRound() -> [CheckedContinuation<Void, Never>]? {
+        private func nextRound() -> ([CheckedContinuation<Void, Never>], ContinuousClock.Instant?)? {
             requests.withLock { state in
                 guard state.isDirty else {
                     state.isRunning = false
                     return nil
                 }
                 state.isDirty = false
-                defer { state.waiting = [] }
-                return state.waiting
+                defer {
+                    state.waiting = []
+                    state.firstRequest = nil
+                }
+                return (state.waiting, state.firstRequest)
             }
         }
     }
@@ -2434,6 +2504,7 @@ public struct SkillsRegistry: Sendable {
         /// thus a second call does nothing new.
         func stopWatching() async {
             following.withLock { $0 = false }
+            rebuilder.dropQueuedRebuild()
             let stopped = watches.withLock { watches in
                 defer { watches = [] }
                 return watches

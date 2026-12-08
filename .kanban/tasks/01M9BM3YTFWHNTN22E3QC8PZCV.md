@@ -11,6 +11,10 @@ comments:
     - They go in `CodedError.message` and the new `CodedError.correction: String?` (default nil). GraphQL gives `extensions.correction`. The tool answer is one shared render `{"code","message","correction"}` of the same value, so each error is stated ONE time as a `CodedError`.
     WORK ON A BRANCH, and merge when the Extras part is on main. This is additive, and not a condition of step 5 or of the exposure release. The coded errors of ^8e7e1rn (Apple style) go with this branch; the finding texts of ^8e7e1rn can go to main alone.
   timestamp: 2026-12-08T20:12:16.979111+00:00
+- actor: claude-code
+  id: 01m9btx60fjhcrp3mb1pa9rwjj
+  text: 'READY to start: `CodedError.correction` is in code on Extras main 9043a0e. `message` is the person text, and `correction` is the model text. GraphQL gives `extensions.correction`. The tool path renders `error.toolAnswer` (`{"code","message","correction"}`). `OperationError` is a `CodedError` now; its correction is the old text. Work on a branch, and merge when ready (the Extras part is on main, so it can merge after its review).'
+  timestamp: 2026-12-08T22:03:09.711816+00:00
 position_column: todo
 position_ordinal: '8980'
 title: The errors that tell a model what to call next (two-part error)
