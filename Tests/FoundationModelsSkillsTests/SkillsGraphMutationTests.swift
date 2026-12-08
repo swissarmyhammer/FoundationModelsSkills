@@ -441,6 +441,21 @@ struct SkillsGraphMutationTests {
         #expect(payload["count"] as? Int == 1 && payload["ids"] as? [String] == [Self.userSkillID])
     }
 
+    /// `emptyTrash` of one id that the Trash holds and one id that it does not
+    /// hold deletes the one copy and names the other id.
+    @Test func emptyTrashNamesTheIDThatSelectsNoCopy() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        _ = try await fixture.run(Self.trashDocument)
+
+        let reply = try await fixture.run(
+            "mutation { emptyTrash(input: { ids: [\"\(Self.userSkillID)\", \"\(Self.missingSkillID)\"] }) "
+                + "{ count missingIDs } }")
+        let payload = try #require(reply.data?["emptyTrash"] as? [String: Any])
+
+        #expect(payload["count"] as? Int == 1 && payload["missingIDs"] as? [String] == [Self.missingSkillID])
+    }
+
     /// `emptyTrash` of an id that the Trash does not hold gives `NOT_FOUND`.
     @Test func emptyTrashOfAnIDThatTheTrashDoesNotHoldGivesNotFound() async throws {
         let fixture = try Fixture()

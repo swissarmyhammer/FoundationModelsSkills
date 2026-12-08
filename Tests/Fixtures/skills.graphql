@@ -356,6 +356,11 @@ type EmptyTrashPayload {
 
   """The id of the skill of each deleted trashed copy, newest first."""
   ids: [ID!]!
+
+  """
+  Each id of the input that selects no trashed copy, thus deleted nothing.
+  """
+  missingIDs: [ID!]!
 }
 
 """The fields of trashSkill."""

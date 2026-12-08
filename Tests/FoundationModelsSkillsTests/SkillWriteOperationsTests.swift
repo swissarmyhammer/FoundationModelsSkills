@@ -481,7 +481,8 @@ struct SkillWriteOperationsTests {
         _ = try await fixture.call(Self.addArguments(layer: Self.projectLayer))
         _ = try await fixture.call(Self.trashArguments(layer: Self.projectLayer))
 
-        _ = try await fixture.call(Self.emptyArguments(ids: [Self.skillName], layer: Self.projectLayer))
+        _ = try await fixture.call(
+            Self.payload(op: "empty trash", fields: [], layer: Self.projectLayer, id: nil, ids: [Self.skillName]))
 
         #expect(try fixture.trashed().map(\.layer) == [.user])
     }
@@ -624,31 +625,23 @@ struct SkillWriteOperationsTests {
         GeneratedContent(properties: ["op": "list skills", "filter": filter])
     }
 
-    /// The payload of an `empty trash` call.
-    ///
-    /// - Parameters:
-    ///   - ids: The `ids` value.
-    ///   - layer: The `layer` value.
-    /// - Returns: The payload.
-    private static func emptyArguments(ids: [String], layer: String) -> GeneratedContent {
-        let properties: [(String, any ConvertibleToGeneratedContent)] = [
-            ("op", "empty trash"), ("ids", ids), (layerFieldName, layer),
-        ]
-        return GeneratedContent(properties: properties, uniquingKeysWith: { _, new in new })
-    }
-
-    /// A payload with `op`, the `id` of `skillName`, `fields`, and `layer`
-    /// when it is not `nil`.
+    /// A payload with `op`, the `id` (by default `skillName`), `fields`, the
+    /// `ids` and the `layer` when they are not `nil`.
     ///
     /// - Parameters:
     ///   - op: The op string.
     ///   - fields: The other string fields of the payload.
     ///   - layer: The `layer` value, or `nil` to leave it out.
+    ///   - id: The `id` value, or `nil` to leave it out.
+    ///   - ids: The `ids` value, or `nil` to leave it out.
     /// - Returns: The payload.
-    private static func payload(op: String, fields: [(String, String)], layer: String?) -> GeneratedContent {
-        let layerField = layer.map { [(layerFieldName, $0)] } ?? []
+    private static func payload(
+        op: String, fields: [(String, String)], layer: String?, id: String? = skillName, ids: [String]? = nil
+    ) -> GeneratedContent {
+        let strings = [("op", op)] + (id.map { [("id", $0)] } ?? []) + fields
+            + (layer.map { [(layerFieldName, $0)] } ?? [])
         let properties: [(String, any ConvertibleToGeneratedContent)] =
-            ([("op", op), ("id", skillName)] + fields + layerField).map { ($0.0, $0.1) }
+            strings.map { ($0.0, $0.1) } + (ids.map { [("ids", $0)] } ?? [])
         return GeneratedContent(properties: properties, uniquingKeysWith: { _, new in new })
     }
 

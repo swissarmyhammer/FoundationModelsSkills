@@ -57,6 +57,10 @@ struct EmptyTrashPayload: Sendable {
     /// The id of the skill of each deleted trashed copy, newest first. An id
     /// with two copies is in the list two times.
     let ids: [ToolkitID]
+
+    /// Each id of the input that selects no trashed copy, thus deleted
+    /// nothing. The answer of the tool names the same ids.
+    let missingIDs: [ToolkitID]
 }
 
 /// The box of the `uncovered` skill of a trashed copy. A struct cannot hold a
@@ -256,7 +260,9 @@ extension SkillsGraphResolver {
         }
         switch try writer.emptyTrash(ids: ids, layer: layer) {
         case .success(let result):
-            return EmptyTrashPayload(count: result.count, ids: result.deleted.map { ToolkitID($0.name) })
+            return EmptyTrashPayload(
+                count: result.count, ids: result.deleted.map { ToolkitID($0.name) },
+                missingIDs: result.missingIDs.map(ToolkitID.init))
         case .corrective(let message):
             throw SkillsGraphError.invalidSkill(message: message)
         }
@@ -323,6 +329,8 @@ extension SkillsGraphAPI {
                     Field("count", at: \.count)
                         .description("The count of the deleted folders of the Trash, also the ones that were not readable.")
                     Field("ids", at: \.ids).description("The id of the skill of each deleted trashed copy, newest first.")
+                    Field("missingIDs", at: \.missingIDs)
+                        .description("Each id of the input that selects no trashed copy, thus deleted nothing.")
                 }
                 .description("What emptyTrash deleted for good.")
                 Input(TrashSkillInput.self) {

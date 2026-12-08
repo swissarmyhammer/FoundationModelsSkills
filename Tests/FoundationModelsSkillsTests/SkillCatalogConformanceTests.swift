@@ -46,10 +46,14 @@ struct SkillCatalogConformanceTests {
             tool: fixture.tool, endpoint: fixture.graph, rules: SkillsGraph.rules, noun: .skill,
             columns: [.layer, .enabled, .diagnostics, .content, .path, .search, .tags, .trash])
 
-        withKnownIssue(
-            "Extras lane O: the column trash asks for an optional input of emptyTrash", isIntermittent: true
-        ) {
-            #expect(!problems.contains(Self.pendingEmptyTrashInputProblem))
+        // Not intermittent: when lane O is on Extras main, the problem does not
+        // come, this known issue fails, and the failure tells us to remove it.
+        withKnownIssue("Extras lane O: the column trash asks for an optional input of emptyTrash") {
+            #expect(
+                !problems.contains(Self.pendingEmptyTrashInputProblem),
+                Comment(rawValue: Self.pendingEmptyTrashInputProblem))
+        } matching: { issue in
+            issue.comments.contains { $0.rawValue == Self.pendingEmptyTrashInputProblem }
         }
         #expect(problems.filter { $0 != Self.pendingEmptyTrashInputProblem } == [])
     }
