@@ -73,10 +73,8 @@ internal enum SkillTaggingSupport {
         guard !add.isEmpty || !remove.isEmpty else {
             return .corrective(noTagMessage)
         }
-        return try SkillWriteSupport.answeringCodedErrors {
-            SkillWriteSupport.answer(
-                sentence: sentence,
-                outcome: try SkillWriter(registry: context.registry).changeTags(name: id, add: add, remove: remove))
+        return try SkillWriteSupport.answer(sentence: sentence) {
+            try SkillWriter(registry: context.registry).changeTags(name: id, add: add, remove: remove)
         }
     }
 }

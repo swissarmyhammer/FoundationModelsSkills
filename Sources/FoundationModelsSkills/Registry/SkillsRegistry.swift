@@ -1011,11 +1011,7 @@ public struct SkillsRegistry: Sendable {
         _ code: SkillDiagnostic.Code, _ message: String, discovered: DiscoveredSkill,
         marketplaces: MarketplaceProvenanceIndex
     ) -> SkillDiagnostic {
-        SkillDiagnostic(
-            code: code, severity: .advisory, skillID: discovered.id,
-            provenance: SkillDiagnostic.Provenance(
-                discovered: discovered, marketplace: marketplaces.provenance(atLayerIndex: discovered.rootIndex)),
-            message: message)
+        diagnostic(code: code, severity: .advisory, discovered: discovered, marketplaces: marketplaces, message: message)
     }
 
     /// The `enabled` value of the facts file that a skill obeys.
@@ -1169,8 +1165,28 @@ public struct SkillsRegistry: Sendable {
         code: SkillDiagnostic.Code, discovered: DiscoveredSkill, marketplaces: MarketplaceProvenanceIndex,
         message: String
     ) -> SkillDiagnostic {
+        diagnostic(code: code, severity: .skip, discovered: discovered, marketplaces: marketplaces, message: message)
+    }
+
+    /// A diagnostic of a discovered skill, with the provenance of its winning
+    /// layer: the one builder of ``skipDiagnostic(code:discovered:marketplaces:message:)``
+    /// and ``advisoryDiagnostic(_:_:discovered:marketplaces:)``.
+    ///
+    /// - Parameters:
+    ///   - code: The code of the diagnostic.
+    ///   - severity: The severity of the diagnostic.
+    ///   - discovered: The skill's discovery record, for the id and the
+    ///     provenance.
+    ///   - marketplaces: Which marketplace each layer came from, so the
+    ///     provenance names it.
+    ///   - message: The text of the diagnostic.
+    /// - Returns: The diagnostic.
+    private static func diagnostic(
+        code: SkillDiagnostic.Code, severity: SkillDiagnostic.Severity, discovered: DiscoveredSkill,
+        marketplaces: MarketplaceProvenanceIndex, message: String
+    ) -> SkillDiagnostic {
         SkillDiagnostic(
-            code: code, severity: .skip, skillID: discovered.id,
+            code: code, severity: severity, skillID: discovered.id,
             provenance: SkillDiagnostic.Provenance(
                 discovered: discovered, marketplace: marketplaces.provenance(atLayerIndex: discovered.rootIndex)),
             message: message)

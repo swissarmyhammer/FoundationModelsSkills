@@ -34,9 +34,8 @@ internal enum SkillEnablementSupport {
     internal static func write(
         _ isEnabled: Bool, id: String, context: SkillsToolContext, sentence: SkillWriteSupport.Sentence
     ) throws -> SkillWriteAnswer {
-        let writer = SkillWriter(registry: context.registry)
-        return try SkillWriteSupport.answeringCodedErrors {
-            SkillWriteSupport.answer(sentence: sentence, outcome: try writer.setEnabled(isEnabled, name: id))
+        try SkillWriteSupport.answer(sentence: sentence) {
+            try SkillWriter(registry: context.registry).setEnabled(isEnabled, name: id)
         }
     }
 }

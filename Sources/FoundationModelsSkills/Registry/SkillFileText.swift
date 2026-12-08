@@ -72,7 +72,7 @@ enum SkillFileText {
     /// - Returns: The tags, or no tag when the file has no frontmatter or a
     ///   frontmatter that does not decode.
     static func fileTags(in fileText: String) -> [String] {
-        frontmatter(in: fileText)?.fileTags(file: "").tags ?? []
+        SkillWriter.frontmatter(inSkillFile: fileText)?.fileTags(file: "").tags ?? []
     }
 
     /// The first tag of `tags` that only the `metadata` map of a `SKILL.md`
@@ -84,7 +84,7 @@ enum SkillFileText {
     ///   - fileText: The full text of the file.
     /// - Returns: The tag as the call writes it, or `nil`.
     static func nestedOnlyTag(in tags: [String], of fileText: String) -> String? {
-        guard let frontmatter = frontmatter(in: fileText) else { return nil }
+        guard let frontmatter = SkillWriter.frontmatter(inSkillFile: fileText) else { return nil }
         let topLevelTags = frontmatter.topLevelTags
         let nestedTags = frontmatter.fileTags(file: "").nestedTags
         return tags.first { tag in
@@ -92,15 +92,6 @@ enum SkillFileText {
         }
     }
 
-    /// The decoded frontmatter of a `SKILL.md`, as the writer reads it
-    /// (`SkillWriter.frontmatter(inSkillFile:)`).
-    ///
-    /// - Parameter fileText: The full text of the file.
-    /// - Returns: The frontmatter, or `nil` when the file has none or it does
-    ///   not decode.
-    private static func frontmatter(in fileText: String) -> SkillFrontmatter? {
-        SkillWriter.frontmatter(inSkillFile: fileText)
-    }
 
     /// Gives a body that ends with a line break, as a new file has it.
     ///

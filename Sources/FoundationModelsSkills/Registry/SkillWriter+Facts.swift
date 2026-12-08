@@ -46,12 +46,7 @@ extension SkillWriter {
     /// - Returns: The file that the write changed, or a corrective message.
     /// - Throws: Whatever the YAML emitter or the file system throws.
     func setEnabled(_ isEnabled: Bool, name: String) throws -> SkillWriteOutcome {
-        guard isReadOnly(name) else {
-            return try update(
-                name: name, description: nil, body: nil, enabled: isEnabled,
-                layer: writableLayer(holding: name) ?? .default)
-        }
-        return try writeFacts(name: name, enabled: isEnabled, tagEdit: nil)
+        try routeWrite(name: name, enabled: isEnabled, tagEdit: nil)
     }
 
     /// Adds tags to the skill `name`, removes tags from it, or the two.
@@ -77,12 +72,28 @@ extension SkillWriter {
         } catch {
             return .corrective(SkillTagEdit.refusalMessage(error))
         }
+        return try routeWrite(name: name, enabled: nil, tagEdit: tagEdit)
+    }
+
+    /// Writes `enabled`, a tag change, or the two, by the rule of storage:
+    /// into the `SKILL.md` of a writable skill, in the writable layer of the
+    /// highest precedence that holds it, or into the facts file for a
+    /// read-only skill.
+    ///
+    /// - Parameters:
+    ///   - name: The name of the skill.
+    ///   - enabled: The `enabled` value, or `nil` for no change.
+    ///   - tagEdit: The tags to add and to remove, or `nil` for no change.
+    /// - Returns: The file that the write changed, or a corrective message.
+    /// - Throws: Whatever the YAML emitter, the file system or the shared
+    ///   write throws.
+    private func routeWrite(name: String, enabled: Bool?, tagEdit: SkillTagEdit?) throws -> SkillWriteOutcome {
         guard isReadOnly(name) else {
             return try update(
-                name: name, description: nil, body: nil, enabled: nil, tagEdit: tagEdit,
+                name: name, description: nil, body: nil, enabled: enabled, tagEdit: tagEdit,
                 layer: writableLayer(holding: name) ?? .default)
         }
-        return try writeFacts(name: name, enabled: nil, tagEdit: tagEdit)
+        return try writeFacts(name: name, enabled: enabled, tagEdit: tagEdit)
     }
 
     /// The write of `fields` to the facts file, for a read-only skill whose

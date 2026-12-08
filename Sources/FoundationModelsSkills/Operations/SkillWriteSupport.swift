@@ -158,13 +158,26 @@ internal enum SkillWriteSupport {
         } else {
             layer = absentLayer.layer(with: writer)
         }
-        return try answeringCodedErrors { answer(sentence: sentence, outcome: try write(writer, layer)) }
+        return try answer(sentence: sentence) { try write(writer, layer) }
     }
 
-    /// Runs a write of the tool, and gives each coded error of a write as a
-    /// corrective, with the one text of a coded error (`correctiveText`):
-    /// `UNEDITABLE_FILE` (a frontmatter that the line edit cannot change),
-    /// `INVALID_TAGS` (`TagEditError`) and `FILE_FAILED` (`TagWriteError`).
+    /// Runs a write of the tool, and gives its answer: the sentence of a
+    /// success, the corrective of the writer, or the corrective of a coded
+    /// error of the write (``answeringCodedErrors(_:)``).
+    ///
+    /// - Parameters:
+    ///   - sentence: The sentence of a successful write.
+    ///   - write: The write.
+    /// - Returns: The answer of the tool.
+    /// - Throws: Each error of `write` that is not a coded error: a failure
+    ///   of the file system.
+    internal static func answer(sentence: Sentence, write: () throws -> SkillWriteOutcome) throws -> SkillWriteAnswer {
+        try answeringCodedErrors { answer(sentence: sentence, outcome: try write()) }
+    }
+
+    /// Runs a write of the tool, and gives each coded error of a write
+    /// (`SkillWriter.codedWriteError(_:)`) as a corrective, with the one text
+    /// of a coded error (`correctiveText`).
     ///
     /// - Parameter write: The write, which gives the answer of the tool.
     /// - Returns: The answer of `write`, or the corrective of its coded error.
@@ -172,14 +185,9 @@ internal enum SkillWriteSupport {
     internal static func answeringCodedErrors(_ write: () throws -> SkillWriteAnswer) throws -> SkillWriteAnswer {
         do {
             return try write()
-        } catch let error as SkillWriter.UneditableSkillFile {
-            return .corrective(error.correctiveText)
-        } catch let error as FrontmatterEditError {
-            return .corrective(error.correctiveText)
-        } catch let error as TagEditError {
-            return .corrective(error.correctiveText)
-        } catch let error as TagWriteError {
-            return .corrective(error.correctiveText)
+        } catch {
+            guard let coded = SkillWriter.codedWriteError(error) else { throw error }
+            return .corrective(coded.correctiveText)
         }
     }
 

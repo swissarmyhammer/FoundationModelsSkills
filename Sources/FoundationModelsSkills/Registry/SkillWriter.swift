@@ -355,6 +355,27 @@ public struct SkillWriter: Sendable {
         let message: String
     }
 
+    /// The coded error of a write that the tool and the endpoint give with its
+    /// own code: a frontmatter that the line edit cannot change
+    /// (``UneditableSkillFile`` and `FrontmatterEditError`, `UNEDITABLE_FILE`),
+    /// a refused tag change (`TagEditError`, `INVALID_TAGS`) and a failed write
+    /// (`TagWriteError`, `FILE_FAILED`). This is the one list of these errors:
+    /// the tool makes a corrective of each one, and the endpoint an error with
+    /// its code.
+    ///
+    /// - Parameter error: An error that a write threw.
+    /// - Returns: The coded error, or `nil` for each other error, which is a
+    ///   failure of the file system.
+    static func codedWriteError(_ error: any Error) -> (any CodedError)? {
+        switch error {
+        case let error as UneditableSkillFile: return error
+        case let error as FrontmatterEditError: return error
+        case let error as TagEditError: return error
+        case let error as TagWriteError: return error
+        default: return nil
+        }
+    }
+
     /// The refusal of `invalidSkillFileMessage(_:at:of:)`, thrown by the
     /// `check` of a write so that the write stops before it changes a file.
     private struct InvalidSkillFile: Error {

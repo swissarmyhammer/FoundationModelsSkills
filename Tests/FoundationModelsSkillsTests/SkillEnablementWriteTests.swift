@@ -147,17 +147,18 @@ struct SkillEnablementWriteTests {
         #expect(try fixture.text(in: .defaults) == text)
     }
 
-    /// The answer of a read-only skill names the facts file of the user
-    /// layer.
-    @Test func theAnswerOfAReadOnlySkillNamesTheFactsFile() async throws {
+    /// The answer of `enable skill` and of `disable skill` of a read-only
+    /// skill names the facts file of the user layer.
+    @Test(arguments: [("enable skill", "Enabled"), ("disable skill", "Disabled")])
+    func theAnswerOfAReadOnlySkillNamesTheFactsFile(op: String, action: String) async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
         try fixture.writeSkill(in: .defaults)
 
-        let answer = try await fixture.call(op: "disable skill")
+        let answer = try await fixture.call(op: op)
 
         let path = CatalogItemFacts.fileURL(layerRoot: fixture.root(of: .user), nouns: SkillsTool.toolName).path
-        #expect(answer == "Disabled the skill `\(Self.skillID)` in the user layer: `\(path)`.")
+        #expect(answer == "\(action) the skill `\(Self.skillID)` in the user layer: `\(path)`.")
     }
 
     /// An id that no layer holds gives a corrective.
@@ -225,17 +226,32 @@ struct SkillEnablementWriteTests {
         #expect(event["changed"] as? [String] == [Self.skillID])
     }
 
-    /// `enabled` of a skill that only a read-only layer holds goes to the
-    /// facts file of the user layer, and turns the skill off.
-    @Test func updateSkillWritesEnabledOfAReadOnlySkill() async throws {
+    /// `enabled` of a skill that only a read-only layer holds turns the
+    /// skill on and off.
+    @Test(arguments: [true, false])
+    func updateSkillWritesEnabledOfAReadOnlySkill(isEnabled: Bool) async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
-        try fixture.writeSkill(in: .defaults)
+        try fixture.writeSkill(in: .defaults, extraFrontmatter: "enabled: \(!isEnabled)\n")
 
-        let reply = try await fixture.update("enabled: false")
+        let reply = try await fixture.update("enabled: \(isEnabled)")
         let skill = try #require(reply.data?["updateSkill"] as? [String: Any])
 
-        #expect(skill["enabled"] as? Bool == false)
+        #expect(skill["enabled"] as? Bool == isEnabled)
+    }
+
+    /// `enabled` of a skill that only a read-only layer holds goes to the
+    /// entry of the skill in the facts file of the user layer.
+    @Test(arguments: [true, false])
+    func updateSkillWritesTheFactsEntryOfAReadOnlySkill(isEnabled: Bool) async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        try fixture.writeSkill(in: .defaults, extraFrontmatter: "enabled: \(!isEnabled)\n")
+
+        _ = try await fixture.update("enabled: \(isEnabled)")
+
+        let facts = CatalogItemFacts(layerRoot: fixture.root(of: .user), nouns: SkillsTool.toolName)
+        #expect(facts.facts(of: Self.skillID)?.enabled == isEnabled)
     }
 
     /// `enabled` with a description of a skill that only a read-only layer

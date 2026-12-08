@@ -229,6 +229,30 @@ struct SkillCatalogConformanceTests {
         #expect(try toolSide.files() == endpointSide.files())
     }
 
+    /// `untag skill` of the tool and `removeTags` of `updateSkill` leave the
+    /// same files. Each side first gets the same tags from `tag skill`, thus
+    /// the removal changes the file.
+    @Test func theRemovalOfATagLeavesTheSameFiles() async throws {
+        let (toolSide, endpointSide) = (try Fixture(), try Fixture())
+        defer {
+            toolSide.remove()
+            endpointSide.remove()
+        }
+        let tags = ["Bug Fix", "review"]
+        for side in [toolSide, endpointSide] {
+            _ = try await side.call(op: "tag skill", ["id": Self.skillID], tags: tags)
+        }
+        let before = try toolSide.files()
+
+        _ = try await toolSide.call(op: "untag skill", ["id": Self.skillID], tags: ["bug-fix"])
+        let reply = try await endpointSide.run(
+            #"mutation { updateSkill(input: { id: "mine", removeTags: ["bug-fix"] }) { id } }"#)
+
+        #expect(reply.codes.isEmpty)
+        #expect(try toolSide.files() != before)
+        #expect(try toolSide.files() == endpointSide.files())
+    }
+
     /// An add with `enabled` false makes a skill that is off.
     @Test func anAddWithEnabledFalseMakesASkillThatIsOff() async throws {
         let fixture = try Fixture()

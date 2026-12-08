@@ -213,10 +213,8 @@ extension SkillsGraphResolver {
         }
         let fields = SkillWriteFields(
             description: input.description, body: input.body, enabled: input.enabled, content: input.content)
-        do {
+        try Self.codingWriteErrors {
             try Self.check(try writer.add(name: id, fields: fields, layer: layer))
-        } catch let error as FrontmatterEditError {
-            throw SkillsGraphError.coded(code: error.code, message: error.message)
         }
         return skill(id: id)
     }
@@ -260,7 +258,7 @@ extension SkillsGraphResolver {
         } catch {
             throw SkillsGraphError.coded(code: error.code, message: error.message)
         }
-        do {
+        return try Self.codingWriteErrors {
             if input.layer == nil, let outcome = try writer.factsEdit(name: id, fields: fields) {
                 try Self.check(outcome)
                 return skill(id: id)
@@ -271,12 +269,23 @@ extension SkillsGraphResolver {
             }
             try Self.check(try writer.edit(name: id, fields: fields, layer: layer))
             return skill(id: id)
-        } catch let error as SkillWriter.UneditableSkillFile {
-            throw SkillsGraphError.coded(code: error.code, message: error.message)
-        } catch let error as TagWriteError {
-            throw SkillsGraphError.coded(code: error.code, message: error.message)
-        } catch let error as TagEditError {
-            throw SkillsGraphError.coded(code: error.code, message: error.message)
+        }
+    }
+
+    /// Runs a write of a mutation, and throws each coded error of the write
+    /// (`SkillWriter.codedWriteError(_:)`) as ``SkillsGraphError/coded(code:message:)``
+    /// with its own code.
+    ///
+    /// - Parameter write: The write.
+    /// - Returns: The value of `write`.
+    /// - Throws: ``SkillsGraphError/coded(code:message:)`` for a coded error
+    ///   of the write, and each other error of `write` as it is.
+    private static func codingWriteErrors<Value>(_ write: () throws -> Value) throws -> Value {
+        do {
+            return try write()
+        } catch {
+            guard let coded = SkillWriter.codedWriteError(error) else { throw error }
+            throw SkillsGraphError.coded(code: coded.code, message: coded.message)
         }
     }
 
