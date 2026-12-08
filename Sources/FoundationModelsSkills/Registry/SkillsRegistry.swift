@@ -269,6 +269,48 @@ public struct SkillsRegistry: Sendable {
         reloadCoordinator?.publicationCount ?? 0
     }
 
+    /// The count of the rebuilds of this registry: the seam of the test of
+    /// the coalesced requests.
+    var rebuildCount: Int {
+        reloadCoordinator?.rebuilds.rebuildCount.value ?? 0
+    }
+
+    /// The count of the lexes of the templates while the lock of a rebuild
+    /// was held: the seam of the test that the lock holds no check.
+    var lexesInsideRebuildLock: Int {
+        reloadCoordinator?.rebuilds.lexesInsideLock.value ?? 0
+    }
+
+    /// The count of the requests that wait for a queued rebuild.
+    var waitingRebuildRequests: Int {
+        reloadCoordinator?.rebuilds.waitingRequestCount ?? 0
+    }
+
+    /// Sets the step that each queued rebuild runs before its load: the seam
+    /// of the test of the coalesced requests.
+    ///
+    /// - Parameter step: The step, or `nil` for none.
+    func setBeforeQueuedRebuild(_ step: (@Sendable () -> Void)?) {
+        reloadCoordinator?.rebuilds.beforeQueuedRebuild.withLock { $0 = step }
+    }
+
+    /// Asks for a queued rebuild, as the folder watch does, and returns when
+    /// a rebuild that started after the request is complete.
+    func requestRebuild() async {
+        await reloadCoordinator?.rebuilds.requestRebuild()
+    }
+
+    /// A read-only view of this registry over `generation`, with the same
+    /// pipeline: the reads of a fingerprint of a generation before its swap.
+    ///
+    /// - Parameter generation: The generation to read.
+    /// - Returns: The view.
+    private func viewing(_ generation: CatalogGeneration) -> SkillsRegistry {
+        SkillsRegistry(
+            catalogBox: CatalogBox(generation), pipeline: pipeline, policy: policy, mode: mode, layers: layers,
+            telemetry: telemetry, reloadBroadcaster: reloadBroadcaster)
+    }
+
     /// One value after the rebuild of each batch of the folder watch, also
     /// a rebuild that finds the same catalog. Internal, for `@testable`
     /// access only: a test knows that a batch was read with no wait for a
@@ -1947,16 +1989,51 @@ public struct SkillsRegistry: Sendable {
     /// Runs each rebuild of one registry: loads the layers, swaps in the new
     /// catalog, and publishes the new metadata when the catalog changed.
     ///
-    /// A rebuild holds `published` from the load to the publication, thus
-    /// rebuilds run one at a time. A watcher signal, a marketplace update,
-    /// and a `reload()` that come at the same time each load in turn, and
-    /// the last load reads the newest files: an older load never replaces a
-    /// newer catalog. Two rebuilds of one write give one publication, since
-    /// the second finds the catalog that the first published.
+    /// The work of a rebuild, the load of the layers and the fingerprint
+    /// with its check of the templates, runs OUTSIDE the lock. The lock
+    /// holds only a short step: the compare, the swap and the publication.
+    /// A ticket that the rebuild takes before its load orders the steps: a
+    /// rebuild whose ticket is older than the last swap does not swap, thus
+    /// an older load never replaces a newer catalog. Two rebuilds of one
+    /// write give one publication, since the second finds the catalog that
+    /// the first published.
+    ///
+    /// The folder watch and the marketplace updates ask for a rebuild with
+    /// ``requestRebuild()``. The rebuilds of those requests run one at a
+    /// time on a private serial dispatch queue, not on a thread of the
+    /// cooperative pool of Swift concurrency: the task of a request only
+    /// waits. The requests that come while a rebuild runs give ONE more
+    /// rebuild, not one each.
     ///
     /// The watcher closure and the marketplace task capture this object, not
     /// the `ReloadCoordinator`, thus neither keeps the coordinator alive.
     private final class CatalogRebuilder: Sendable {
+        /// The fingerprint of the last publication and the ticket of the last
+        /// swap.
+        private struct Published {
+            /// The fingerprint of the catalog of the last publication, or
+            /// `nil` before the first rebuild. The first rebuild reads it from
+            /// the catalog before its swap: a registry that never rebuilds
+            /// never reads it.
+            var fingerprint: CatalogFingerprint?
+
+            /// The ticket of the rebuild of the last swap.
+            var swappedTicket = 0
+        }
+
+        /// The requests that wait for a rebuild of the queue.
+        private struct Requests {
+            /// `true` while the queue runs its rebuilds.
+            var isRunning = false
+
+            /// `true` when a request came after the start of the current
+            /// rebuild of the queue.
+            var isDirty = false
+
+            /// The callers that wait for the next rebuild.
+            var waiting: [CheckedContinuation<Void, Never>] = []
+        }
+
         /// How to compute the layers of each rebuild.
         private let source: LayerSource
 
@@ -1973,18 +2050,40 @@ public struct SkillsRegistry: Sendable {
         /// The tracer and the metrics factory of each rebuild.
         private let telemetry: SkillsTracing.Telemetry
 
-        /// The fingerprint of the catalog that subscribers have now: the
-        /// one at construction, or the one of the last publication.
-        private let published: Mutex<CatalogFingerprint>
+        /// The fingerprint of the last publication and the ticket of the
+        /// last swap: the one lock of a rebuild.
+        private let published = Mutex(Published())
 
-        /// The number of `onReload` values that this rebuilder published.
+        /// The ticket of the last rebuild that started.
+        private let lastTicket = Mutex(0)
+
+        /// The requests that wait for a rebuild of the queue.
+        private let requests = Mutex(Requests())
+
+        /// The private serial queue of the rebuilds of the requests.
+        private let queue = DispatchQueue(label: "FoundationModelsSkills.CatalogRebuilder", qos: .utility)
+
+        /// The count of the `onReload` values that the rebuilds published.
+        ///
         /// A rebuild publishes before it returns, thus the count is final
         /// when a `reload()` returns or when the watch signals that a batch
         /// was read.
         let publicationCount = Mutex(0)
 
-        /// Creates a `CatalogRebuilder`, and reads the fingerprint of the
-        /// catalog that `catalogBox` holds now.
+        /// The count of the rebuilds: the seam of the test of the coalesced
+        /// requests.
+        let rebuildCount = LockedCounter()
+
+        /// The count of the lexes of the templates while the lock was held:
+        /// the seam of the test that the lock holds no check of a template.
+        let lexesInsideLock = LockedCounter()
+
+        /// A step that each rebuild of the queue runs before its load, or
+        /// `nil`: the seam of the test of the coalesced requests, which holds
+        /// the first rebuild while more requests come.
+        let beforeQueuedRebuild = Mutex<(@Sendable () -> Void)?>(nil)
+
+        /// Creates a `CatalogRebuilder`. It reads no fingerprint yet.
         ///
         /// - Parameters:
         ///   - source: How to compute the layers of each rebuild.
@@ -2002,20 +2101,92 @@ public struct SkillsRegistry: Sendable {
             self.reader = reader
             self.broadcaster = broadcaster
             self.telemetry = telemetry
-            published = Mutex(CatalogFingerprint(of: reader))
         }
 
-        /// Loads the layers, swaps in the new catalog, and publishes its
-        /// metadata when it differs from the catalog of the last
-        /// publication.
+        /// The count of the requests that wait for a rebuild of the queue.
+        var waitingRequestCount: Int {
+            requests.withLock { $0.waiting.count }
+        }
+
+        /// Loads the layers and reads the fingerprint of the new catalog
+        /// outside the lock; then, in one short locked step, swaps in the new
+        /// catalog and publishes its metadata when it differs from the
+        /// catalog of the last publication.
+        ///
+        /// It runs on the caller's thread.
         func rebuild() {
-            published.withLock { current in
-                catalogBox.replace(with: SkillsRegistry.loadCatalog(plan: source.plan(), telemetry: telemetry))
-                let next = CatalogFingerprint(of: reader)
-                guard next != current else { return }
-                current = next
+            let ticket = lastTicket.withLock { last in
+                last += 1
+                return last
+            }
+            rebuildCount.add()
+            let previous = catalogBox.snapshot
+            let generation = SkillsRegistry.loadCatalog(plan: source.plan(), telemetry: telemetry)
+            let next = CatalogFingerprint(of: reader.viewing(generation))
+            let isFirst = published.withLock { $0.fingerprint == nil }
+            let first = isFirst ? CatalogFingerprint(of: reader.viewing(previous)) : nil
+            let lexesBefore = reader.syntaxLexCount
+            published.withLock { state in
+                guard ticket > state.swappedTicket else { return }
+                state.swappedTicket = ticket
+                if state.fingerprint == nil {
+                    state.fingerprint = first
+                }
+                catalogBox.replace(with: generation)
+                guard next != state.fingerprint else { return }
+                state.fingerprint = next
                 broadcaster.publish(next.metadata)
                 publicationCount.withLock { $0 += 1 }
+            }
+            lexesInsideLock.add(reader.syntaxLexCount - lexesBefore)
+        }
+
+        /// Asks for a rebuild, and returns when a rebuild that started after
+        /// the request is complete.
+        ///
+        /// The rebuild runs on the private serial queue. A request that comes
+        /// while a rebuild runs waits for the next rebuild, and all the
+        /// requests of that time share it.
+        func requestRebuild() async {
+            await withCheckedContinuation { continuation in
+                let start = requests.withLock { state in
+                    state.isDirty = true
+                    state.waiting.append(continuation)
+                    guard !state.isRunning else { return false }
+                    state.isRunning = true
+                    return true
+                }
+                if start {
+                    queue.async { self.runQueuedRebuilds() }
+                }
+            }
+        }
+
+        /// Runs a rebuild for each round of requests, until no request waits.
+        private func runQueuedRebuilds() {
+            while let waiting = nextRound() {
+                beforeQueuedRebuild.withLock { $0 }?()
+                rebuild()
+                for continuation in waiting {
+                    continuation.resume()
+                }
+            }
+        }
+
+        /// Takes the requests of the next rebuild of the queue.
+        ///
+        /// - Returns: The callers that wait for the next rebuild, or `nil`
+        ///   when no request came since the start of the last one; the queue
+        ///   then stops.
+        private func nextRound() -> [CheckedContinuation<Void, Never>]? {
+            requests.withLock { state in
+                guard state.isDirty else {
+                    state.isRunning = false
+                    return nil
+                }
+                state.isDirty = false
+                defer { state.waiting = [] }
+                return state.waiting
             }
         }
     }
@@ -2100,7 +2271,7 @@ public struct SkillsRegistry: Sendable {
             self.marketplaceUpdates = marketplaceUpdates.map { updates in
                 Task {
                     for await _ in updates {
-                        rebuilder.rebuild()
+                        await rebuilder.requestRebuild()
                     }
                 }
             }
@@ -2143,7 +2314,7 @@ public struct SkillsRegistry: Sendable {
                                 self?.keep(watched)
                                 for await _ in watched.changes {
                                     guard self?.isFollowingChanges == true else { break }
-                                    rebuilder.rebuild()
+                                    await rebuilder.requestRebuild()
                                     batchesRead.publish(())
                                 }
                             }
@@ -2194,6 +2365,11 @@ public struct SkillsRegistry: Sendable {
         /// The number of `onReload` values that the rebuilds published.
         var publicationCount: Int {
             rebuilder.publicationCount.withLock { $0 }
+        }
+
+        /// The rebuilder: the seams of the tests of the cost of a rebuild.
+        var rebuilds: CatalogRebuilder {
+            rebuilder
         }
 
         /// Stops the watch, cancels the marketplace-update task, and

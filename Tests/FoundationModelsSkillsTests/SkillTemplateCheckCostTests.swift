@@ -49,17 +49,24 @@ struct SkillTemplateCheckCostTests {
         #expect(fixture.registry.syntaxLexCount - before == Self.taggedIDs.count)
     }
 
-    /// A rebuild with no change reads the fingerprint one time, and it lexes
-    /// each body with a tag one time: not two times for the contents and the
-    /// diagnostics.
-    @Test func aRebuildWithNoChangeLexesEachBodyWithATagOneTime() throws {
+    /// The build of a registry checks no template: the fingerprint of the
+    /// first catalog waits for the first rebuild, and a registry that never
+    /// rebuilds never reads it. The first rebuild then checks each body with
+    /// a tag two times (the catalog before and the catalog after), and each
+    /// later rebuild with no change one time.
+    @Test func eachRebuildLexesEachBodyWithATagOneTime() throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
-        let before = fixture.registry.syntaxLexCount
+        let afterBuild = fixture.registry.syntaxLexCount
 
         fixture.registry.reload()
+        let afterFirst = fixture.registry.syntaxLexCount
+        fixture.registry.reload()
+        let afterSecond = fixture.registry.syntaxLexCount
 
-        #expect(fixture.registry.syntaxLexCount - before == Self.taggedIDs.count)
+        #expect(afterBuild == 0)
+        #expect(afterFirst - afterBuild == 2 * Self.taggedIDs.count)
+        #expect(afterSecond - afterFirst == Self.taggedIDs.count)
     }
 
     /// The precheck: only the source text of an `.original` span counts, and
