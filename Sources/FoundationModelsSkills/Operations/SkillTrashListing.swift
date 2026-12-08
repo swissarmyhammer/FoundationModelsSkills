@@ -132,26 +132,33 @@ struct SkillTrashListing: Sendable {
     /// A file that cannot be read or decoded gives a copy with no
     /// description: the copy still lists, thus it can be restored or deleted.
     ///
+    /// `FrontmatterDocumentStack` of Extras reads the file, over a stack of
+    /// one layer: the folder of the trash, which holds the copy as its one
+    /// entry.
+    ///
     /// - Parameter skill: The trashed copy.
     /// - Returns: The metadata and the `enabled` value of the file.
     static func file(of skill: TrashedSkill) -> TrashedFile {
-        let fileURL = SkillDiscovery.skillFileURL(in: URL(fileURLWithPath: skill.path, isDirectory: true))
-        let text = (try? String(contentsOf: fileURL, encoding: .utf8)) ?? ""
-        let split = FrontmatterDocument.split(text: text)
+        let folder = URL(fileURLWithPath: skill.path, isDirectory: true)
+        let fileURL = SkillDiscovery.skillFileURL(in: folder)
+        let layer = DotfolderStack.Layer(source: skill.layer.source, root: folder.deletingLastPathComponent())
+        let document = FrontmatterDocumentStack(
+            base: DotfolderStack(layers: [layer]), decode: { FrontmatterDecoder.decode(frontmatter: $0) }
+        ).items(in: nil, named: SkillDiscovery.skillFileName)[folder.lastPathComponent]?.value
         let frontmatter: SkillFrontmatter
-        if case .decoded(let decoded, _) = split.frontmatter.map(FrontmatterDecoder.decode(frontmatter:)) {
+        if case .decoded(let decoded, _) = document?.metadata {
             frontmatter = decoded
         } else {
             frontmatter = SkillFrontmatter()
         }
         let description = frontmatter.description ?? ""
-        let isEnabled = split.frontmatter.map { FrontmatterEnablement(frontmatter: $0).isEnabled } ?? true
+        let isEnabled = document?.isEnabled ?? true
         var row = SkillMetadata(id: skill.name, description: description, isModelVisible: false)
         row.searchMetadata = SearchMetadata(
             ofSkill: skill.name, description: description, frontmatter: frontmatter.values,
             tags: frontmatter.fileTags(file: fileURL.path).tags, dates: FileDates(of: fileURL), layer: skill.layer.source, isEnabled: isEnabled, marketplaceID: nil,
             trashedAt: skill.trashedAt)
-        row.body = split.body
+        row.body = document?.content
         return TrashedFile(metadata: row, isEnabled: isEnabled, fileURL: fileURL)
     }
 

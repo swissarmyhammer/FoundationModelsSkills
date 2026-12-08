@@ -442,7 +442,8 @@ struct SkillWriteOperationsTests {
 
         let answer = try await fixture.call(Self.payload(op: "restore skill", fields: [], layer: nil))
 
-        #expect(answer.contains("already in the user layer") && (try fixture.trashedNames()) == [Self.skillName])
+        let trashed = try fixture.trashedNames()
+        #expect(answer.contains("already in the user layer") && trashed == [Self.skillName])
     }
 
     // MARK: - empty trash
