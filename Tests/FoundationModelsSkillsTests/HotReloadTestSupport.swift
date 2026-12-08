@@ -1,7 +1,8 @@
 import Foundation
 import FoundationModelsExtras
 import FoundationModelsMetadataRegistry
-import Synchronization
+
+@testable import FoundationModelsSkills
 
 /// The fixture-directory helper of `HotReloadTests`, which drives a
 /// temporary `.skills` root on the disk. The test gives the events of its
@@ -39,7 +40,7 @@ final class FakeEmbedder: PooledEmbedding {
     private let vectorLength: Int
 
     /// The running total of texts that reached ``embed(texts:)``.
-    private let counter: EmbedCallCounter
+    private let counter: LockedCounter
 
     /// The gate that holds every ``embed(texts:)`` call, or `nil` to never hold
     /// one.
@@ -55,13 +56,13 @@ final class FakeEmbedder: PooledEmbedding {
     ///     or `nil` to never block. Defaults to `nil`.
     init(vectorLength: Int, gate: EmbedGate? = nil) {
         self.vectorLength = vectorLength
-        self.counter = EmbedCallCounter()
+        self.counter = LockedCounter()
         self.gate = gate
     }
 
     /// The total number of texts passed to `embed(texts:)` across every call
     /// so far.
-    var embeddedTextCount: Int { counter.count }
+    var embeddedTextCount: Int { counter.value }
 
     /// Gives one all-zero vector for each text, and counts the texts.
     ///
@@ -69,27 +70,8 @@ final class FakeEmbedder: PooledEmbedding {
     /// - Returns: One all-zero vector of `vectorLength` values for each text.
     func embed(texts: [String]) async throws -> [[Float]] {
         if let gate { await gate.waitUntilOpen() }
-        counter.increment(by: texts.count)
+        counter.add(texts.count)
         return texts.map { _ in [Float](repeating: 0, count: vectorLength) }
-    }
-}
-
-/// A thread-safe call counter for ``FakeEmbedder``.
-///
-/// A `Mutex` holds the running total, thus the compiler itself checks the
-/// plain `Sendable` conformance.
-final class EmbedCallCounter: Sendable {
-    /// The running total, which the mutex guards.
-    private let total = Mutex(0)
-
-    /// The running total, read under the mutex.
-    var count: Int { total.withLock { $0 } }
-
-    /// Adds `amount` to the running count.
-    ///
-    /// - Parameter amount: The amount to add.
-    func increment(by amount: Int) {
-        total.withLock { $0 += amount }
     }
 }
 

@@ -1,6 +1,5 @@
 import Foundation
 import FoundationModelsExtras
-import Synchronization
 
 /// Pass 3 of the render pipeline: Stencil, which the stenciled stack of
 /// `FoundationModelsExtras` runs.
@@ -71,7 +70,7 @@ public struct StencilPass: RenderPass {
 
     /// The count of the syntax checks that lexed a text: the seam of the
     /// tests of the cost of a load. A copy of the pass shares the count.
-    let syntaxLexCount = SyntaxLexCount()
+    let syntaxLexCount = LockedCounter()
 
     /// Creates a `StencilPass`.
     ///
@@ -231,21 +230,5 @@ public struct StencilPass: RenderPass {
             guard seenNames.insert(name).inserted else { return nil }
             return (name: name, value: positionalArguments[safe: index] ?? "")
         }
-    }
-}
-
-/// The count of the syntax checks of a ``StencilPass`` that lexed a text.
-final class SyntaxLexCount: Sendable {
-    /// The count.
-    private let count = Mutex(0)
-
-    /// The count now.
-    var value: Int {
-        count.withLock { $0 }
-    }
-
-    /// Adds one to the count.
-    func add() {
-        count.withLock { $0 += 1 }
     }
 }
