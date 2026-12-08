@@ -222,8 +222,13 @@ public struct SkillsRegistry: Sendable {
     /// `FACTS_ORPHAN`. `list diagnostics` and the `diagnostics` query of the
     /// endpoint read it.
     var catalogDiagnostics: [CatalogDiagnostic] {
-        let generation = catalogBox.snapshot
-        return diagnostics(of: generation).map(\.catalogDiagnostic) + generation.factsDiagnostics
+        catalogView().diagnostics
+    }
+
+    /// The count of the syntax checks of this registry that lexed a text:
+    /// the seam of the tests of the cost of a load.
+    var syntaxLexCount: Int {
+        (pipeline.stencil as? StencilPass)?.syntaxLexCount.value ?? 0
     }
 
     /// Each entry of the facts file of the user layer in the current catalog
@@ -1537,13 +1542,30 @@ public struct SkillsRegistry: Sendable {
     ///
     /// - Returns: One `SkillContent` per skill, keyed by its id.
     internal func skillContents() -> [String: SkillContent] {
+        catalogView().contents
+    }
+
+    /// The content of every skill and the `catalogDiagnostics` of ONE
+    /// catalog generation, with ONE check of the templates.
+    ///
+    /// The check of the templates is the cost of a read: each template with
+    /// a tag goes through the lexer of Stencil. A reader of both values, for
+    /// example the fingerprint of a rebuild, reads them here, thus the check
+    /// runs one time and not two times.
+    ///
+    /// - Returns: The contents, keyed by id, and the diagnostics.
+    internal func catalogView() -> (contents: [String: SkillContent], diagnostics: [CatalogDiagnostic]) {
         let generation = catalogBox.snapshot
-        let diagnostics = Dictionary(grouping: diagnostics(of: generation), by: \.skillID)
-            .mapValues { findings in findings.map(\.catalogDiagnostic) }
+        let findings = diagnostics(of: generation)
+        let byID = Dictionary(grouping: findings, by: \.skillID)
+            .mapValues { found in found.map(\.catalogDiagnostic) }
         let contents = generation.rows { entry, isEnabled in
-            content(of: entry, isEnabled: isEnabled, diagnostics: diagnostics[entry.id] ?? [])
+            content(of: entry, isEnabled: isEnabled, diagnostics: byID[entry.id] ?? [])
         }
-        return Dictionary(uniqueKeysWithValues: contents.map { content in (content.record.id, content) })
+        return (
+            Dictionary(uniqueKeysWithValues: contents.map { content in (content.record.id, content) }),
+            findings.map(\.catalogDiagnostic) + generation.factsDiagnostics
+        )
     }
 
     /// Builds one `skillContents()` value for `entry`.
@@ -1891,8 +1913,7 @@ public struct SkillsRegistry: Sendable {
         /// - Parameter registry: The registry to read.
         init(of registry: SkillsRegistry) {
             metadata = registry.metadata()
-            contents = registry.skillContents()
-            diagnostics = registry.catalogDiagnostics
+            (contents, diagnostics) = registry.catalogView()
             facts = registry.skillFacts
         }
 
