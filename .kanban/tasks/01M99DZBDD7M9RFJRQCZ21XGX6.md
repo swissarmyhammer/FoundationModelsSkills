@@ -1,8 +1,15 @@
 ---
 assignees:
 - claude-code
-position_column: doing
-position_ordinal: '80'
+comments:
+- actor: claude-code
+  id: 01m99j85s6re0zp61p0nyw9g4m
+  text: |-
+    ### done — b15b1ab (lane A), 8b17386 (its review finding: one page function for the files of a skill)
+    - 1034 tests pass; Agents has the id.
+  timestamp: 2026-12-08T00:53:23.878402+00:00
+position_column: done
+position_ordinal: ffdb80
 title: 'Lane A: the list identity of Extras and the ignored keys'
 ---
 ## What
