@@ -10,8 +10,16 @@ comments:
     - Work here when the registry sends its `main` id and the exact init line (branch `search-refuses-trash`, after Kanban): ONE argument `nouns: "skills"` where the searcher is made; no branch in `SkillSearch.page`; a test that the error goes through to `search skills` and `searchSkills`.
     - Branch head now: a29ea40 (not built; waits for `LayerTrash` on Extras main).
   timestamp: 2026-12-07T23:49:11.169863+00:00
-position_column: doing
-position_ordinal: '8280'
+- actor: claude-code
+  id: 01m9anqzpf0h0k55xx6cqsb4wv
+  text: |-
+    ### done — merged to main as 94e49d5 (fast-forward of lane/trash), on Extras c178ffa (lane O)
+    - 1144 tests pass with no known issue; the review of d076fcb..20da37a found 4 issues, all fixed; the review of the corrections 9adbbde..94e49d5 found 0.
+    - `emptyTrash(input: EmptyTrashInput!)` with the shared `NounAliasTable.trash`; the list uses `SearchQuery.listPage`.
+    - The worktree is removed.
+  timestamp: 2026-12-08T11:13:42.095212+00:00
+position_column: done
+position_ordinal: ffdf80
 title: 'Lane C: the Trash of a skill, on the shared Trash store'
 ---
 ## What
