@@ -131,7 +131,7 @@ public struct ListSkill: OperationDefinition {
         do {
             return try await answer(over: skills)
         } catch let error as SearchQueryError {
-            return "\(error.code): \(error.message)"
+            return error.correctiveText
         } catch let error as PageError {
             return error.correctiveText
         }

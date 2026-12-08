@@ -32,7 +32,7 @@ enum SkillSearchError: CodedError, Equatable {
 
     /// The answer of an operation that fails with this error.
     var plainText: String {
-        "\(code): \(message)"
+        correctiveText
     }
 }
 

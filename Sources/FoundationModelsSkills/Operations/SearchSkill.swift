@@ -142,7 +142,7 @@ public struct SearchSkill: OperationDefinition {
         } catch let error as SkillSearchError {
             return .corrective(error.plainText)
         } catch let error as SearchQueryError {
-            return .corrective("\(error.code): \(error.message)")
+            return .corrective(error.correctiveText)
         }
     }
 

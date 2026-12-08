@@ -1,12 +1,13 @@
 import FoundationModelsExtras
 import Operations
 
-extension PageError {
+extension CodedError {
     /// The text of the error for a model: the code, then the message.
     ///
-    /// Each operation of the tool that gives a page answers a wrong `limit`
-    /// or `cursor` with this one text, thus the operations cannot differ on
-    /// its form.
+    /// Each operation of the tool answers a coded error with this one text:
+    /// a wrong `limit` or `cursor` (`PageError`), a query that does not
+    /// parse (`SearchQueryError`), and each other coded error. Thus no two
+    /// operations can differ on its form.
     internal var correctiveText: String {
         "\(code): \(message)"
     }
