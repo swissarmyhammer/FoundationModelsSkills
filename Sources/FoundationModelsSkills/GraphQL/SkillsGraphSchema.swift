@@ -257,21 +257,18 @@ struct SkillsGraphResolver: Sendable {
     /// - Returns: Each skill of the registry that passes the filter, the
     ///   skills that are off included, sorted by id. With no filter, each
     ///   skill.
-    /// - Throws: ``SkillSearchError`` for a filter that is not a query, and
-    ///   `PageError` for a wrong `first` or `after`.
+    /// - Throws: `SearchQueryError` (INVALID_QUERY) for a filter that is not a
+    ///   query, and `PageError` for a wrong `first` or `after`.
     func skills(
         context _: SkillsGraphContext, arguments: SkillsGraphSkillsArguments
     ) async throws -> SkillsGraphSkillPage {
         let request = try PageRequest(size: arguments.first, cursor: arguments.after)
         let contents = registry.skillContents()
-        var ids = contents.keys.sorted()
-        if let filter = arguments.filter, !filter.isBlank {
-            ids = try SkillFilter(filter).skills(of: registry.searchItems()).map(\.id)
-        }
-        let page = try ListPaging.page(
-            of: ids, id: { $0 }, order: nil, request: request, list: SkillPageList.skills(filter: arguments.filter))
+        let items = registry.searchItems().sorted { $0.id < $1.id }
+        let page = try SearchQuery.listPage(
+            of: items, filter: arguments.filter, order: nil, request: request, list: SkillPageList.skillsName)
         return SkillsGraphSkillPage(
-            items: page.items.compactMap { contents[$0].map(SkillsGraphSkill.init) }, nextCursor: page.nextCursor)
+            items: page.items.compactMap { contents[$0.id].map(SkillsGraphSkill.init) }, nextCursor: page.nextCursor)
     }
 
     /// Resolves `Query.searchSkills`.

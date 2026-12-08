@@ -17,15 +17,6 @@ extension PageError {
 /// gives `INVALID_CURSOR` in another. The tool and the endpoint of one list
 /// read the same name here, thus their cursors agree.
 internal enum SkillPageList {
-    /// The list of the skills, with the filter as its one part. A blank
-    /// filter is no filter.
-    ///
-    /// - Parameter filter: The filter of the list, or `nil`.
-    /// - Returns: The list.
-    internal static func skills(filter: String?) -> PageList {
-        let parts = filter.flatMap { $0.isBlank ? nil : ["filter=\($0)"] } ?? []
-        return PageList(skillsName, parts: parts)
-    }
 
     /// The list of the files of one skill.
     ///
@@ -35,8 +26,10 @@ internal enum SkillPageList {
         PageList(resourcesName, parts: [id])
     }
 
-    /// The name of the list of the skills: the root field `skills`.
-    private static let skillsName = "skills"
+    /// The name of the list of the skills: the root field `skills`. The
+    /// shared `SearchQuery.listPage` of the registry adds the filter as a part
+    /// of the list.
+    internal static let skillsName = "skills"
 
     /// The name of the list of the files of a skill: the root field
     /// `listResources`.

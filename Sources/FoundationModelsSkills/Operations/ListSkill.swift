@@ -130,8 +130,8 @@ public struct ListSkill: OperationDefinition {
         guard !skills.isEmpty else { return SkillCatalogText.emptyCatalogMessage }
         do {
             return try await answer(over: skills)
-        } catch let error as SkillSearchError {
-            return error.plainText
+        } catch let error as SearchQueryError {
+            return "\(error.code): \(error.message)"
         } catch let error as PageError {
             return error.correctiveText
         }
@@ -141,23 +141,23 @@ public struct ListSkill: OperationDefinition {
     ///
     /// - Parameter skills: The skills that the caller can see, in id order.
     /// - Returns: The text.
-    /// - Throws: ``SkillSearchError``, `PageError`, or the error of the token
+    /// The list is the one list with a filter of the registry
+    /// (`SearchQuery.listPage`): it parses the filter, tests each skill with
+    /// the Trash default, makes the filter a part of the list, and pages.
+    ///
+    /// - Throws: `SearchQueryError`, `PageError`, or the error of the token
     ///   counter.
     private func answer(over skills: [SkillMetadata]) async throws -> String {
         let request = try PageRequest(size: limit, cursor: cursor)
-        var matches = skills
-        var emptyMessage = cursor == nil ? SkillCatalogText.emptyCatalogMessage : Self.noMoreMessage
-        if let filter, !filter.isBlank {
-            let test = try SkillFilter(filter)
-            matches = test.skills(of: skills)
-            if matches.isEmpty {
-                return SkillCatalogText.noMatch(
-                    message: Self.noMatchMessage, unknownKeys: test.unknownKeys(in: skills))
-            }
-            emptyMessage = Self.noMoreMessage
+        let hasFilter = filter.map { !$0.isBlank } ?? false
+        let page = try SearchQuery.listPage(
+            of: skills, filter: filter, order: nil, request: request, list: SkillPageList.skillsName)
+        if hasFilter, page.items.isEmpty, cursor == nil, let filter {
+            let query = try SearchQuery(parsing: filter, timeZone: .current)
+            return SkillCatalogText.noMatch(message: Self.noMatchMessage, unknownKeys: query.unknownKeys(in: skills))
         }
-        let page = try ListPaging.page(
-            of: matches, id: \.id, order: nil, request: request, list: SkillPageList.skills(filter: filter))
+        let emptyMessage =
+            cursor == nil && !hasFilter ? SkillCatalogText.emptyCatalogMessage : Self.noMoreMessage
         return try await SkillCatalogText.listPage(page, emptyMessage: emptyMessage, nextLine: nextPageInstruction)
     }
 
