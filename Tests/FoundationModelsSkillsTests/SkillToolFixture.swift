@@ -1,4 +1,5 @@
 import Foundation
+import GraphQL
 import Testing
 
 @testable import FoundationModelsSkills
@@ -80,11 +81,14 @@ struct SkillToolFixture {
     ///   - filter: The text of the filter.
     ///   - graph: The endpoint.
     /// - Returns: The ids of the page, in order.
+    ///
+    /// The filter goes in a variable, not in the text of the document, thus a
+    /// quote or a backslash of the filter needs no escape.
     static func endpointIDs(filter: String, of graph: SkillsGraph) async throws -> [String] {
-        let text = filter.replacingOccurrences(of: "\"", with: "\\\"")
-        let reply = try await GraphQLTestSupport.reply(
-            to: "{ skills(filter: \"\(text)\") { items { id } } }", of: graph, viewer: nil)
-        return try reply.items(at: "skills").compactMap { $0["id"] as? String }
+        let json = try await graph.execute(
+            query: "query($filter: String) { skills(filter: $filter) { items { id } } }",
+            variables: ["filter": .string(filter)], operationName: nil, viewer: nil)
+        return try GraphQLTestSupport.Reply(json: json).items(at: "skills").compactMap { $0["id"] as? String }
     }
 
     /// Removes the root.
