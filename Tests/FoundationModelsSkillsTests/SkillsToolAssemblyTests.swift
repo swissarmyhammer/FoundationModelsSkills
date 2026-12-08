@@ -315,7 +315,8 @@ struct SkillsToolAssemblyTests {
     /// lists them. The marketplace does not change the model surface.
     private static let expectedOperationNames = [
         "search skills", "list skills", "use skill", "show skill", "list resource", "read resource", "run script",
-        "add skill", "edit skill", "remove skill", "enable skill", "disable skill", "tag skill", "untag skill",
+        "add skill", "edit skill", "trash skill", "restore skill", "empty trash", "enable skill", "disable skill",
+        "tag skill", "untag skill",
         "list diagnostics",
     ]
 
@@ -331,7 +332,9 @@ struct SkillsToolAssemblyTests {
         "run script": ["id", "path", "arguments", "timeout"],
         "add skill": ["id", "description", "body", "content", "enabled", "layer"],
         "edit skill": ["id", "path", "description", "body", "content", "enabled", "addTags", "removeTags", "layer"],
-        "remove skill": ["id", "layer"],
+        "trash skill": ["id", "layer"],
+        "restore skill": ["id", "trashID", "layer"],
+        "empty trash": ["ids", "layer"],
         "enable skill": ["id"],
         "disable skill": ["id"],
         "tag skill": ["id", "tags"],

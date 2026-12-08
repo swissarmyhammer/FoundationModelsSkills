@@ -6,7 +6,8 @@ import Testing
 @testable import FoundationModelsSkills
 
 /// Tests for the write operations of the `skills` tool: `add skill`,
-/// `edit skill` and `remove skill`, each with the `layer` option.
+/// `edit skill`, `trash skill`, `restore skill` and `empty trash`, each with
+/// the `layer` option.
 ///
 /// Each test calls `SkillsCatalogTool.call(arguments:)`, as a model does. The
 /// registry has a user layer and a project layer in temporary folders, lowest
@@ -34,14 +35,23 @@ struct SkillWriteOperationsTests {
     /// The exact guide text of the `layer` field.
     private static let layerGuideText =
         "Optional. Where to write: user (the user folder, for all projects) or project "
-        + "(the .skills folder of this project). With no layer, add skill writes user, and each other "
-        + "operation writes the highest of these layers that holds the skill."
+        + "(the .skills folder of this project). With no layer, add skill writes user, restore skill and empty "
+        + "trash read the Trash of each layer, and each other operation writes the highest of these layers that "
+        + "holds the skill."
 
     /// The name of the `layer` field of the schema.
     private static let layerFieldName = "layer"
 
     /// The value of the `project` layer.
     private static let projectLayer = "project"
+
+    /// The time of the older of two trashes, in seconds after the start of a
+    /// test.
+    private static let olderTrashOffset: TimeInterval = 0
+
+    /// The time of the newer of two trashes, in seconds after the start of a
+    /// test: one minute after the older one.
+    private static let newerTrashOffset: TimeInterval = 60
 
     // MARK: - add skill
 
@@ -246,45 +256,66 @@ struct SkillWriteOperationsTests {
         #expect(fixture.fileExists(Self.skillFileName, in: .user))
     }
 
-    // MARK: - remove skill
+    // MARK: - trash skill
 
-    @Test func removeSkillWithNoLayerDeletesTheFolderOfTheUserLayer() async throws {
+    @Test func trashSkillWithNoLayerTakesTheFolderOutOfTheUserLayer() async throws {
         let fixture = try WriteFixture()
         defer { fixture.remove() }
         _ = try await fixture.call(Self.addArguments())
 
-        _ = try await fixture.call(Self.removeArguments())
+        _ = try await fixture.call(Self.trashArguments())
 
         #expect(!fixture.folderExists(in: .user))
     }
 
-    @Test func removeSkillWithTheProjectLayerDeletesTheFolderOfTheProjectLayer() async throws {
+    @Test(arguments: ["trash skill", "remove skill", "delete skill", "rm skill", "del skill"])
+    func eachSpellingOfTrashSkillMovesTheSkillToTheTrash(op: String) async throws {
+        let fixture = try WriteFixture()
+        defer { fixture.remove() }
+        _ = try await fixture.call(Self.addArguments())
+
+        _ = try await fixture.call(Self.payload(op: op, fields: [], layer: nil))
+
+        #expect(try fixture.trashedNames() == [Self.skillName])
+    }
+
+    @Test func trashSkillWithTheProjectLayerTakesTheFolderOutOfTheProjectLayer() async throws {
         let fixture = try WriteFixture()
         defer { fixture.remove() }
         _ = try await fixture.call(Self.addArguments(layer: Self.projectLayer))
 
-        _ = try await fixture.call(Self.removeArguments(layer: Self.projectLayer))
+        _ = try await fixture.call(Self.trashArguments(layer: Self.projectLayer))
 
         #expect(!fixture.folderExists(in: .project))
     }
 
-    @Test func removeSkillAnswersOneSentenceThatNamesTheSkillTheLayerAndThePath() async throws {
+    @Test func trashSkillAnswersOneSentenceThatNamesTheSkillTheLayerAndTheTrash() async throws {
         let fixture = try WriteFixture()
         defer { fixture.remove() }
         _ = try await fixture.call(Self.addArguments())
 
-        let answer = try await fixture.call(Self.removeArguments())
+        let answer = try await fixture.call(Self.trashArguments())
 
-        let path = fixture.folderURL(in: .user).path
-        #expect(answer == "Removed the skill `\(Self.skillName)` from the user layer: `\(path)`.")
+        #expect(answer.hasPrefix("Moved the skill `\(Self.skillName)` from the user layer to the Trash: `"))
     }
 
-    @Test func removeSkillWithABadLayerGivesACorrectiveThatNamesUserAndProject() async throws {
+    @Test func trashSkillOfTheProjectCopyNamesTheCopyOfTheUserLayerThatAppliesNow() async throws {
+        let fixture = try WriteFixture()
+        defer { fixture.remove() }
+        _ = try await fixture.call(Self.addArguments())
+        _ = try await fixture.call(Self.addArguments(layer: Self.projectLayer))
+
+        let answer = try await fixture.call(Self.trashArguments())
+
+        #expect(answer.hasSuffix("The copy of the user layer applies now."))
+    }
+
+    @Test func trashSkillWithABadLayerGivesACorrectiveThatNamesUserAndProject() async throws {
         let fixture = try WriteFixture()
         defer { fixture.remove() }
         _ = try await fixture.call(Self.addArguments())
 
-        let answer = try await fixture.call(Self.removeArguments(layer: Self.badLayer))
+        let answer = try await fixture.call(Self.trashArguments(layer: Self.badLayer))
 
         #expect(
             answer == "The layer `\(Self.badLayer)` is not valid. Give `user` or `project`, or leave it out for "
@@ -292,14 +323,180 @@ struct SkillWriteOperationsTests {
         )
     }
 
-    @Test func removeSkillWithABadLayerKeepsTheFolder() async throws {
+    @Test func trashSkillWithABadLayerKeepsTheFolder() async throws {
         let fixture = try WriteFixture()
         defer { fixture.remove() }
         _ = try await fixture.call(Self.addArguments())
 
-        _ = try await fixture.call(Self.removeArguments(layer: Self.badLayer))
+        _ = try await fixture.call(Self.trashArguments(layer: Self.badLayer))
 
         #expect(fixture.folderExists(in: .user))
+    }
+
+    @Test func useSkillAfterTrashSkillGivesNoBody() async throws {
+        let fixture = try WriteFixture()
+        defer { fixture.remove() }
+        _ = try await fixture.call(Self.addArguments())
+        _ = try await fixture.call(Self.trashArguments())
+
+        let answer = try await fixture.call(Self.payload(op: "use skill", fields: [], layer: nil))
+
+        #expect(!answer.contains(Self.body))
+    }
+
+    @Test func listSkillsAfterTrashSkillDoesNotNameTheSkill() async throws {
+        let fixture = try WriteFixture()
+        defer { fixture.remove() }
+        _ = try await fixture.call(Self.addArguments())
+        _ = try await fixture.call(Self.trashArguments())
+
+        let answer = try await fixture.call(GeneratedContent(properties: ["op": "list skills"]))
+
+        #expect(!answer.contains("- \(Self.skillName)"))
+    }
+
+    // MARK: - list skills is:trashed
+
+    @Test func listSkillsWithIsTrashedNamesTheTrashedSkillAndItsTrashID() async throws {
+        let fixture = try WriteFixture()
+        defer { fixture.remove() }
+        _ = try await fixture.call(Self.addArguments())
+        _ = try await fixture.call(Self.trashArguments())
+        let trashed = try #require(try fixture.trashed().first)
+
+        let answer = try await fixture.call(Self.listArguments(filter: "is:trashed"))
+
+        #expect(answer.contains("- \(Self.skillName) (in the Trash of the user layer, trash id `\(trashed.trashID)`)"))
+    }
+
+    @Test func listSkillsWithIsTrashedDoesNotNameALiveSkill() async throws {
+        let fixture = try WriteFixture()
+        defer { fixture.remove() }
+        _ = try await fixture.call(Self.addArguments())
+
+        let answer = try await fixture.call(Self.listArguments(filter: "is:trashed"))
+
+        #expect(answer == "No skill matches this filter.")
+    }
+
+    @Test func listSkillsWithIsTrashedListsTheNewestCopyFirst() async throws {
+        let fixture = try WriteFixture()
+        defer { fixture.remove() }
+        let writer = SkillWriter(registry: fixture.registry)
+        let start = Date()
+        for offset in [Self.olderTrashOffset, Self.newerTrashOffset] {
+            _ = try await fixture.call(Self.addArguments())
+            _ = try writer.trash(name: Self.skillName, layer: .user, at: start.addingTimeInterval(offset))
+        }
+        let newest = try #require(try fixture.trashed().max { $0.trashedAt < $1.trashedAt })
+
+        let answer = try await fixture.call(Self.listArguments(filter: "is:trashed"))
+
+        #expect(answer.hasPrefix("- \(Self.skillName) (in the Trash of the user layer, trash id `\(newest.trashID)`)"))
+    }
+
+    @Test func listSkillsWithNotTrashedNamesTheLiveSkillOnly() async throws {
+        let fixture = try WriteFixture()
+        defer { fixture.remove() }
+        _ = try await fixture.call(Self.addArguments())
+        _ = try await fixture.call(Self.trashArguments())
+        _ = try await fixture.call(Self.addArguments(layer: Self.projectLayer))
+
+        let answer = try await fixture.call(Self.listArguments(filter: "not:trashed"))
+
+        #expect(answer.hasPrefix("- \(Self.skillName): ") && !answer.contains("in the Trash"))
+    }
+
+    // MARK: - restore skill
+
+    @Test func restoreSkillPutsTheSkillBack() async throws {
+        let fixture = try WriteFixture()
+        defer { fixture.remove() }
+        _ = try await fixture.call(Self.addArguments())
+        _ = try await fixture.call(Self.trashArguments())
+
+        _ = try await fixture.call(Self.payload(op: "restore skill", fields: [], layer: nil))
+
+        #expect(fixture.fileExists(Self.skillFileName, in: .user))
+    }
+
+    @Test func restoreSkillAnswersOneSentenceThatNamesTheSkillTheLayerAndThePath() async throws {
+        let fixture = try WriteFixture()
+        defer { fixture.remove() }
+        _ = try await fixture.call(Self.addArguments())
+        _ = try await fixture.call(Self.trashArguments())
+
+        let answer = try await fixture.call(Self.payload(op: "restore skill", fields: [], layer: nil))
+
+        #expect(
+            answer.hasPrefix("Restored the skill `\(Self.skillName)` to the user layer: `")
+                && answer.hasSuffix("/\(Self.skillName)`."))
+    }
+
+    @Test func restoreSkillOfALiveSkillGivesACorrectiveAndChangesNothing() async throws {
+        let fixture = try WriteFixture()
+        defer { fixture.remove() }
+        _ = try await fixture.call(Self.addArguments())
+        _ = try await fixture.call(Self.trashArguments())
+        _ = try await fixture.call(Self.addArguments())
+
+        let answer = try await fixture.call(Self.payload(op: "restore skill", fields: [], layer: nil))
+
+        #expect(answer.contains("already in the user layer") && (try fixture.trashedNames()) == [Self.skillName])
+    }
+
+    // MARK: - empty trash
+
+    @Test func emptyTrashDeletesTheTrashedSkillForGood() async throws {
+        let fixture = try WriteFixture()
+        defer { fixture.remove() }
+        _ = try await fixture.call(Self.addArguments())
+        _ = try await fixture.call(Self.trashArguments())
+
+        _ = try await fixture.call(GeneratedContent(properties: ["op": "empty trash"]))
+
+        #expect(try fixture.trashedNames().isEmpty && fixture.allFiles().allSatisfy { !$0.hasSuffix(Self.skillFileName) })
+    }
+
+    @Test func emptyTrashAnswersTheCountAndTheIDs() async throws {
+        let fixture = try WriteFixture()
+        defer { fixture.remove() }
+        _ = try await fixture.call(Self.addArguments())
+        _ = try await fixture.call(Self.trashArguments())
+        let trashed = try #require(try fixture.trashed().first)
+
+        let answer = try await fixture.call(GeneratedContent(properties: ["op": "empty trash"]))
+
+        #expect(
+            answer == "Deleted these skills in the Trash for good (1 in all): `\(Self.skillName)` "
+                + "(user layer, trash id `\(trashed.trashID)`).")
+    }
+
+    @Test func emptyTrashWithIDsKeepsTheOtherTrashedSkills() async throws {
+        let fixture = try WriteFixture()
+        defer { fixture.remove() }
+        _ = try await fixture.call(Self.addArguments())
+        _ = try await fixture.call(Self.trashArguments())
+        _ = try await fixture.call(Self.addArguments(layer: Self.projectLayer))
+        _ = try await fixture.call(Self.trashArguments(layer: Self.projectLayer))
+
+        _ = try await fixture.call(Self.emptyArguments(ids: [Self.skillName], layer: Self.projectLayer))
+
+        #expect(try fixture.trashed().map(\.layer) == [.user])
+    }
+
+    /// A payload with no `op` and only `ids` never empties the Trash: `empty
+    /// trash` is not inferable.
+    @Test func aPayloadWithNoOpDoesNotEmptyTheTrash() async throws {
+        let fixture = try WriteFixture()
+        defer { fixture.remove() }
+        _ = try await fixture.call(Self.addArguments())
+        _ = try await fixture.call(Self.trashArguments())
+
+        let properties: [(String, any ConvertibleToGeneratedContent)] = [("ids", [Self.skillName])]
+        _ = try await fixture.call(GeneratedContent(properties: properties, uniquingKeysWith: { _, new in new }))
+
+        #expect(try fixture.trashedNames() == [Self.skillName])
     }
 
     // MARK: - The layer of a write
@@ -335,22 +532,22 @@ struct SkillWriteOperationsTests {
             fixture.fileExists(Self.referencePath, in: .project) && !fixture.fileExists(Self.referencePath, in: .user))
     }
 
-    @Test func removeSkillWithNoLayerDeletesTheHighestCopyAndKeepsTheOther() async throws {
+    @Test func trashSkillWithNoLayerMovesTheHighestCopyAndKeepsTheOther() async throws {
         let fixture = try WriteFixture()
         defer { fixture.remove() }
         _ = try await fixture.call(Self.addArguments())
         _ = try await fixture.call(Self.addArguments(layer: Self.projectLayer))
 
-        _ = try await fixture.call(Self.removeArguments())
+        _ = try await fixture.call(Self.trashArguments())
 
         #expect(!fixture.folderExists(in: .project) && fixture.folderExists(in: .user))
     }
 
-    @Test func removeSkillWithNoLayerOfAMissingSkillGivesTheCorrectiveOfTheWriter() async throws {
+    @Test func trashSkillWithNoLayerOfAMissingSkillGivesTheCorrectiveOfTheWriter() async throws {
         let fixture = try WriteFixture()
         defer { fixture.remove() }
 
-        let answer = try await fixture.call(Self.removeArguments())
+        let answer = try await fixture.call(Self.trashArguments())
 
         #expect(answer == "The skill `\(Self.skillName)` is not in the user layer.")
     }
@@ -366,7 +563,7 @@ struct SkillWriteOperationsTests {
         #expect(layerProperty["description"] as? String == Self.layerGuideText)
     }
 
-    @Test(arguments: ["add skill", "edit skill", "remove skill"])
+    @Test(arguments: ["add skill", "edit skill", "trash skill", "restore skill", "empty trash"])
     func eachWriteOperationDeclaresTheLayerParameterWithTheGuideText(op: String) throws {
         let fixture = try WriteFixture()
         defer { fixture.remove() }
@@ -410,12 +607,33 @@ struct SkillWriteOperationsTests {
         payload(op: "edit skill", fields: [("content", content)] + (path.map { [("path", $0)] } ?? []), layer: layer)
     }
 
-    /// The payload of a `remove skill` call of `skillName`.
+    /// The payload of a `trash skill` call of `skillName`.
     ///
     /// - Parameter layer: The `layer` value, or `nil` to leave it out.
     /// - Returns: The payload.
-    private static func removeArguments(layer: String? = nil) -> GeneratedContent {
-        payload(op: "remove skill", fields: [], layer: layer)
+    private static func trashArguments(layer: String? = nil) -> GeneratedContent {
+        payload(op: "trash skill", fields: [], layer: layer)
+    }
+
+    /// The payload of a `list skills` call with a filter.
+    ///
+    /// - Parameter filter: The filter.
+    /// - Returns: The payload.
+    private static func listArguments(filter: String) -> GeneratedContent {
+        GeneratedContent(properties: ["op": "list skills", "filter": filter])
+    }
+
+    /// The payload of an `empty trash` call.
+    ///
+    /// - Parameters:
+    ///   - ids: The `ids` value.
+    ///   - layer: The `layer` value.
+    /// - Returns: The payload.
+    private static func emptyArguments(ids: [String], layer: String) -> GeneratedContent {
+        let properties: [(String, any ConvertibleToGeneratedContent)] = [
+            ("op", "empty trash"), ("ids", ids), (layerFieldName, layer),
+        ]
+        return GeneratedContent(properties: properties, uniquingKeysWith: { _, new in new })
     }
 
     /// A payload with `op`, the `id` of `skillName`, `fields`, and `layer`
@@ -479,6 +697,22 @@ private struct WriteFixture {
     /// Removes each layer folder.
     func remove() {
         LayerFixtureSupport.removeDirectories(directories)
+    }
+
+    /// Each skill in the Trash of the layers, newest first.
+    ///
+    /// - Returns: The trashed skills.
+    /// - Throws: A `TrashError` of the file system.
+    func trashed() throws -> [TrashedSkill] {
+        try SkillWriter(registry: registry).trashedSkills()
+    }
+
+    /// The name of each skill in the Trash of the layers, newest first.
+    ///
+    /// - Returns: The names.
+    /// - Throws: A `TrashError` of the file system.
+    func trashedNames() throws -> [String] {
+        try trashed().map(\.name)
     }
 
     /// Calls the tool as a model does.

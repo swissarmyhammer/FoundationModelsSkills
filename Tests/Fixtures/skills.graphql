@@ -133,6 +133,17 @@ type Skill {
 
   """The findings of the load of the skill."""
   diagnostics: [Diagnostic!]!
+
+  """The trash id of a skill in the Trash, or null for a live skill."""
+  trashID: ID
+
+  """The time of the trash in ISO 8601 and UTC, or null for a live skill."""
+  trashedAt: String
+
+  """
+  For a skill in the Trash, the live skill with the same id that now shows from a lower layer. Null when no such copy exists, and for a live skill.
+  """
+  uncovered: Skill
 }
 
 """One skill that a search found."""
@@ -238,20 +249,6 @@ type SkillSearchPage {
   unknownKeys: [String!]!
 }
 
-"""What removeSkill deleted."""
-type RemoveSkillPayload {
-  """The id of the deleted skill."""
-  id: ID!
-
-  """The layer that the mutation deleted the skill from."""
-  layer: SkillLayerName!
-
-  """
-  The copy of the skill in another layer that stays, or null when no copy stays.
-  """
-  skill: Skill
-}
-
 """The skill that useSkill loads, and its arguments."""
 input UseSkillInput {
   """The id of the skill, which is its name."""
@@ -328,17 +325,6 @@ input UpdateSkillInput {
   removeTags: [String!]
 }
 
-"""The fields of removeSkill."""
-input RemoveSkillInput {
-  """The id of the skill to delete."""
-  id: ID!
-
-  """
-  The layer to delete from, which must hold the skill. Omit it for the writable layer of the highest precedence that holds the skill.
-  """
-  layer: SkillLayerName
-}
-
 """
 One reload of the skills of the folder that added, changed or removed a skill.
 """
@@ -359,6 +345,55 @@ type SkillChange {
 
   """The ids of the skills that the reload removed."""
   removed: [ID!]!
+}
+
+"""What emptyTrash deleted for good."""
+type EmptyTrashPayload {
+  """
+  The count of the deleted folders of the Trash, also the ones that were not readable.
+  """
+  count: Int!
+
+  """The id of the skill of each deleted trashed copy, newest first."""
+  ids: [ID!]!
+}
+
+"""The fields of trashSkill."""
+input TrashSkillInput {
+  """The id of the skill to move to the Trash."""
+  id: ID!
+
+  """
+  The layer to move it from, USER or PROJECT, which must hold the skill. Omit it for the writable layer of the highest precedence that holds the skill.
+  """
+  layer: String
+}
+
+"""The fields of restoreSkill."""
+input RestoreSkillInput {
+  """The id of the skill to put back."""
+  id: ID!
+
+  """The trash id of one trashed copy. Omit it for the newest copy."""
+  trashID: ID
+
+  """
+  The layer whose Trash to read, USER or PROJECT. Omit it for each writable layer.
+  """
+  layer: String
+}
+
+"""The fields of emptyTrash."""
+input EmptyTrashInput {
+  """
+  The skills to delete: the id of a skill deletes each of its trashed copies, and a trash id deletes one copy. Omit them to delete each trashed skill.
+  """
+  ids: [ID!]
+
+  """
+  The layer whose Trash to empty, USER or PROJECT. Omit it for each writable layer.
+  """
+  layer: String
 }
 
 """The result of one run of a script of a skill."""
@@ -515,12 +550,28 @@ type Mutation {
   ): Skill
 
   """
-  Deletes a skill and all its files from one layer. A copy in another layer stays. Gives NOT_FOUND or SKILL_READ_ONLY for a skill that cannot be deleted. An external client gets EXTERNAL_CLIENT_READ_ONLY.
+  Moves a skill and all its files to the Trash of its layer, and gives the trashed copy, with the copy of a lower layer that applies now in uncovered. Gives NOT_FOUND or SKILL_READ_ONLY for a skill that cannot go to the Trash. An external client gets EXTERNAL_CLIENT_READ_ONLY.
   """
-  removeSkill(
-    """The skill to delete."""
-    input: RemoveSkillInput!
-  ): RemoveSkillPayload
+  trashSkill(
+    """The skill to move to the Trash."""
+    input: TrashSkillInput!
+  ): Skill!
+
+  """
+  Puts a skill from the Trash back in its layer, and gives the skill that wins for the id. Gives NOT_FOUND for a copy that the Trash does not hold, and SKILL_EXISTS when the layer of the copy holds the id. An external client gets EXTERNAL_CLIENT_READ_ONLY.
+  """
+  restoreSkill(
+    """The skill to put back."""
+    input: RestoreSkillInput!
+  ): Skill!
+
+  """
+  Deletes skills in the Trash for good, with no way to restore them. Gives NOT_FOUND when the ids select no trashed copy. An external client gets EXTERNAL_CLIENT_READ_ONLY.
+  """
+  emptyTrash(
+    """The trashed skills to delete. Omit it to delete each trashed skill."""
+    input: EmptyTrashInput
+  ): EmptyTrashPayload!
 
   """
   Runs a script of a skill, with the gates of the tool: the tool mode, the grant of the skill and the trust of the host. Gives NOT_FOUND, INVALID_SKILL or SCRIPT_REFUSED. An external client gets EXTERNAL_CLIENT_READ_ONLY.

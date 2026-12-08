@@ -38,7 +38,7 @@ struct SkillCatalogConformanceTests {
 
         let problems = await GraphQLCatalogConformance.problems(
             tool: fixture.tool, endpoint: fixture.graph, rules: SkillsGraph.rules, noun: .skill,
-            columns: [.layer, .enabled, .diagnostics, .content, .path, .search, .tags])
+            columns: [.layer, .enabled, .diagnostics, .content, .path, .search, .tags, .trash])
 
         #expect(problems == [])
     }
@@ -199,6 +199,8 @@ struct SkillCatalogConformanceTests {
             op: "edit skill", fields: ["id": skillID, "path": "notes.md", "content": "A note."],
             mutation: "updateSkill", input: #"id: "mine", path: "notes.md", content: "A note.""#),
         Write(
+            op: "trash skill", fields: ["id": skillID], mutation: "trashSkill", input: #"id: "mine""#),
+        Write(
             op: "remove skill", fields: ["id": skillID], mutation: "removeSkill", input: #"id: "mine""#),
         Write(
             op: "disable skill", fields: ["id": skillID], mutation: "updateSkill",
@@ -352,6 +354,10 @@ struct SkillCatalogConformanceTests {
 
         /// Reads each file of the layer.
         ///
+        /// Each trash makes a new trash id, thus a path in the Trash has its
+        /// trash id masked: the tool and the endpoint then leave the same
+        /// paths.
+        ///
         /// - Returns: The text of each file, by its path in the layer.
         /// - Throws: Whatever a read throws.
         func files() throws -> [String: String] {
@@ -360,7 +366,7 @@ struct SkillCatalogConformanceTests {
                 let url = root.appendingPathComponent(path)
                 guard !url.hasDirectoryPath, (try? url.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true
                 else { return }
-                files[path] = try String(contentsOf: url, encoding: .utf8)
+                files[TrashTestSupport.maskingTrashIDs(in: path)] = try String(contentsOf: url, encoding: .utf8)
             }
         }
 

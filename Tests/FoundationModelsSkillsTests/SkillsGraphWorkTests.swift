@@ -154,8 +154,9 @@ struct SkillsGraphWorkTests {
     // MARK: - The marks
 
     /// The marks name the facts of each operation: each fact for the work of
-    /// `run script` and `use skill` in the open mode, `delete` for `remove
-    /// skill`, and `read` for `use skill` in the sandboxed mode.
+    /// `run script` and `use skill` in the open mode, `change` for `trash
+    /// skill` and `restore skill`, `delete` for `empty trash`, and `read` for
+    /// `use skill` in the sandboxed mode.
     @Test func theMarksNameTheFactsOfEachOperation() throws {
         let open = try Fixture()
         defer { open.remove() }
@@ -165,7 +166,9 @@ struct SkillsGraphWorkTests {
         let marks = open.graph.fieldMarks
         #expect(marks["Mutation.runScript"]?.operation?.facts == OperationFact.allCases)
         #expect(marks["Mutation.useSkill"]?.operation?.facts == OperationFact.allCases)
-        #expect(marks["Mutation.removeSkill"]?.operation?.facts == [.delete])
+        #expect(marks["Mutation.trashSkill"]?.operation?.facts == [.change])
+        #expect(marks["Mutation.restoreSkill"]?.operation?.facts == [.change])
+        #expect(marks["Mutation.emptyTrash"]?.operation?.facts == [.delete])
         #expect(marks["Mutation.addSkill"]?.operation?.facts == [.change])
         #expect(marks["Query.skills"]?.externalViewer == true)
         #expect(marks["Mutation.useSkill"]?.externalViewer == false)

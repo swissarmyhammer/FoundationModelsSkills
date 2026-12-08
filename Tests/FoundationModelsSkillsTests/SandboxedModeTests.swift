@@ -435,7 +435,10 @@ private struct SandboxFixture {
             GeneratedContent(properties: ["op": "use skill", "id": addedID]),
             GeneratedContent(properties: ["op": "disable skill", "id": addedID]),
             GeneratedContent(properties: ["op": "enable skill", "id": addedID]),
-            GeneratedContent(properties: ["op": "remove skill", "id": addedID]),
+            GeneratedContent(properties: ["op": "trash skill", "id": addedID]),
+            GeneratedContent(properties: ["op": "restore skill", "id": addedID]),
+            GeneratedContent(properties: ["op": "trash skill", "id": addedID]),
+            GeneratedContent(properties: ["op": "empty trash"]),
         ]
     }
 

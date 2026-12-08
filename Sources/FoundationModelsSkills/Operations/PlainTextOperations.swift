@@ -8,7 +8,7 @@ import Operations
 ///
 /// The `Operations` runtime encodes the output of each operation as JSON.
 /// The output of `search skills`, `list skills`, `use skill`, `show skill`,
-/// `add skill`, `edit skill`, `remove skill`, `enable skill`, `disable skill`,
+/// `add skill`, `edit skill`, `trash skill`, `restore skill`, `empty trash`, `enable skill`, `disable skill`,
 /// `tag skill`, `untag skill` and `list diagnostics` is one string: the lines of the skills with the
 /// load instruction, the rendered body, the fields of a skill, the sentence
 /// of a write, the lines of the diagnostics, or a corrective sentence. Thus
@@ -30,7 +30,7 @@ import Operations
 /// The markers mirror every operation, not only the plain-text ones, because
 /// the inference of an op depends on the whole set: each operation is
 /// inferable unless it opts out, `{"id": …}` fits `use skill`, `show skill`,
-/// `list resource`, `remove skill`, `enable skill` and `disable skill`, and `defaultOp` settles the tie only
+/// `list resource`, `trash skill`, `restore skill`, `enable skill` and `disable skill`, and `defaultOp` settles the tie only
 /// among the operations that fit. A marker reads no field and does no work, thus the
 /// match never runs an operation and never counts against the retry cap of
 /// the fused tool.
@@ -43,7 +43,9 @@ internal struct PlainTextOperations: Sendable {
         ShowSkill.opString,
         AddSkill.opString,
         EditSkill.opString,
-        RemoveSkill.opString,
+        TrashSkill.opString,
+        RestoreSkill.opString,
+        EmptyTrash.opString,
         EnableSkill.opString,
         DisableSkill.opString,
         TagSkill.opString,

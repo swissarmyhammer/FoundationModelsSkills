@@ -52,8 +52,8 @@ public struct SkillWriteResult: Sendable, Equatable, Encodable {
     /// The layer that the write changed.
     public var layer: SkillWriteLayer
 
-    /// The absolute path that the write changed: the file that `add` or
-    /// `edit` wrote, or the folder that `remove` deleted.
+    /// The absolute path that the write changed: the file that `add`, `edit`
+    /// or `update` wrote.
     public var path: String
 
     /// Creates a result by directly assigning every field.
@@ -73,8 +73,10 @@ public struct SkillWriteResult: Sendable, Equatable, Encodable {
 /// corrective message for the model when the write did not occur.
 public typealias SkillWriteOutcome = CorrectiveOutcome<SkillWriteResult>
 
-/// Adds, edits, updates and removes the files of a skill in the `.user` or `.project`
-/// layer of a `SkillsRegistry`, and then reloads the registry.
+/// Adds, edits and updates the files of a skill in the `.user` or `.project`
+/// layer of a `SkillsRegistry`, moves a skill to the Trash of its layer and
+/// back, and then reloads the registry. The functions of the Trash are in
+/// `SkillWriter+Trash.swift`.
 ///
 /// The target root of a write is the root of the highest-precedence layer of
 /// `registry.layers` whose source is the source of the `SkillWriteLayer`.
@@ -96,7 +98,7 @@ public typealias SkillWriteOutcome = CorrectiveOutcome<SkillWriteResult>
 /// - a name that is not one path component;
 /// - a layer that the registry does not have;
 /// - `add` of a folder that the layer already holds;
-/// - `edit`, `update` or `remove` of a folder that the layer does not hold;
+/// - `edit`, `update` or `trash` of a folder that the layer does not hold;
 /// - `edit` of a path that leaves the skill folder (the path rules of
 ///   `ReadResource`);
 /// - a `SKILL.md` that `SkillValidator` gives a warning or a skip for;
@@ -181,25 +183,6 @@ public struct SkillWriter: Sendable {
                 at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             try content.write(to: fileURL, atomically: true, encoding: .utf8)
             return .success(target.result(path: fileURL))
-        }
-    }
-
-    /// Deletes the folder `<root>/<name>/` in `layer`, with all its files.
-    ///
-    /// A copy of the skill in another layer stays.
-    ///
-    /// - Parameters:
-    ///   - name: The name of the skill.
-    ///   - layer: The layer to write. The default is ``SkillWriteLayer/default``.
-    /// - Returns: The folder that the write deleted, or a corrective message.
-    /// - Throws: Whatever the file system throws when it deletes the folder.
-    public func remove(name: String, layer: SkillWriteLayer = .default) throws -> SkillWriteOutcome {
-        try write(name: name, layer: layer) { target in
-            guard target.holdsFolder else {
-                return .corrective(missingFolderMessage(target, for: .remove))
-            }
-            try FileManager.default.removeItem(at: target.folder)
-            return .success(target.result(path: target.folder))
         }
     }
 
@@ -422,7 +405,7 @@ public struct SkillWriter: Sendable {
     // MARK: - The target of a write
 
     /// The skill folder of one write, in the layer that the write changes.
-    private struct Target {
+    struct Target {
         /// The name of the skill.
         let name: String
 
@@ -466,9 +449,9 @@ public struct SkillWriter: Sendable {
     /// - Returns: The outcome of `body`, or a corrective message for a bad
     ///   name or for a layer that the registry does not have.
     /// - Throws: Whatever `body` throws.
-    private func write(
-        name: String, layer: SkillWriteLayer, _ body: (Target) throws -> SkillWriteOutcome
-    ) throws -> SkillWriteOutcome {
+    func write<Success: Encodable & Sendable & Equatable>(
+        name: String, layer: SkillWriteLayer, _ body: (Target) throws -> CorrectiveOutcome<Success>
+    ) throws -> CorrectiveOutcome<Success> {
         guard Self.isSinglePathComponent(name) else {
             return .corrective(Self.badNameMessage(name))
         }
@@ -577,18 +560,18 @@ public struct SkillWriter: Sendable {
     // MARK: - Corrective messages
 
     /// A write that needs a skill folder that the layer already holds.
-    private enum FolderOperation {
+    enum FolderOperation {
         /// `edit`, which writes a file of the folder.
         case edit
-        /// `remove`, which deletes the folder.
-        case remove
+        /// `trash`, which moves the folder to the Trash of the layer.
+        case trash
     }
 
     /// The corrective message for a name that is not one path component.
     ///
     /// - Parameter name: The refused name.
     /// - Returns: The corrective message.
-    private static func badNameMessage(_ name: String) -> String {
+    static func badNameMessage(_ name: String) -> String {
         "The skill name `\(name)` is not valid. Give one folder name: not empty, with no `/`, and not `.` or `..`."
     }
 
@@ -597,7 +580,7 @@ public struct SkillWriter: Sendable {
     /// - Parameter layer: The layer that the model named.
     /// - Returns: The corrective message, which names the writable layers
     ///   that the registry has.
-    private func missingLayerMessage(_ layer: SkillWriteLayer) -> String {
+    func missingLayerMessage(_ layer: SkillWriteLayer) -> String {
         let available = SkillWriteLayer.allCases.filter { candidate in
             registry.layers.contains { $0.source == candidate.source }
         }
@@ -618,18 +601,20 @@ public struct SkillWriter: Sendable {
             + "Use `edit` to change it, or `remove` and then `add`."
     }
 
-    /// The corrective message for `edit` or `remove` of a folder that the
+    /// The corrective message for `edit` or `trash` of a folder that the
     /// layer does not hold.
     ///
     /// The message names the layers that hold the folder. When only
     /// read-only layers hold it, an `edit` message tells the model to use
-    /// `add` with the same name in a writable layer to override it.
+    /// `add` with the same name in a writable layer to override it, and a
+    /// `trash` message tells the model to turn the skill off: only a writable
+    /// layer has a Trash.
     ///
     /// - Parameters:
     ///   - target: The target of the write.
     ///   - operation: The write that needs the folder.
     /// - Returns: The corrective message.
-    private func missingFolderMessage(_ target: Target, for operation: FolderOperation) -> String {
+    func missingFolderMessage(_ target: Target, for operation: FolderOperation) -> String {
         let holders = DotfolderStack(layers: registry.layers).layerDirectories(target.name).map(\.source)
         let start = "The skill `\(target.name)` is not in the \(target.writeLayer.rawValue) layer."
         guard !holders.isEmpty else {
@@ -644,7 +629,7 @@ public struct SkillWriter: Sendable {
         return operation == .edit
             ? readOnly + " To override it, use `add` with the name `\(target.name)` and the layer "
                 + "\(Self.quotedList(SkillWriteLayer.allCases.map(\.rawValue)))."
-            : readOnly + " A read-only skill cannot be removed."
+            : readOnly + " " + Trash.readOnlyCorrective(id: target.name, noun: skillOperationNoun)
     }
 
     /// The name of each source in `sources`, each name one time, in the
@@ -675,7 +660,7 @@ public struct SkillWriter: Sendable {
     ///
     /// - Parameter names: The names to join.
     /// - Returns: The joined text, for example `` `user` or `project` ``.
-    private static func quotedList(_ names: [String]) -> String {
+    static func quotedList(_ names: [String]) -> String {
         names.map { "`\($0)`" }.joined(separator: " or ")
     }
 }

@@ -105,9 +105,9 @@ struct SkillsGraphTests {
         #expect(GraphQLSchemaGolden.problems(of: fixture.graph.schema, against: goldenFile).isEmpty)
     }
 
-    /// The app edits skills in place (D190), thus the schema has the three
-    /// skill writes, and the two work verbs `useSkill` and `runScript` (the
-    /// fixture is in the open mode). The `marketplaces` endpoint has the
+    /// The app edits skills in place (D190), thus the schema has the skill
+    /// writes and the three mutations of the Trash, and the two work verbs
+    /// `useSkill` and `runScript` (the fixture is in the open mode). The `marketplaces` endpoint has the
     /// marketplace mutations (D249).
     @Test func theSchemaHasOnlyTheSkillMutations() throws {
         let fixture = try Fixture()
@@ -117,7 +117,9 @@ struct SkillsGraphTests {
 
         #expect(
             try mutation.fields().keys.sorted()
-                == ["addSkill", "removeSkill", "runScript", "updateSkill", "useSkill"])
+                == [
+                    "addSkill", "emptyTrash", "restoreSkill", "runScript", "trashSkill", "updateSkill", "useSkill",
+                ])
     }
 
     // MARK: - skills

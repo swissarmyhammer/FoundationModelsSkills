@@ -31,14 +31,16 @@ import GraphQL
 ///   `RESYNC_REQUIRED`. `skillChanges` and `skillsChanges` are aliases of
 ///   `changes`, and `since` is an alias of `after`.
 ///
-/// - `Mutation.addSkill`, `Mutation.updateSkill` and `Mutation.removeSkill`
-///   add, edit and delete a skill in the user layer or the project layer
-///   (D190). Each write goes to `SkillWriter`, the writer of the `add skill`,
-///   `edit skill` and `remove skill` operations of the `skills` tool, and
-///   reloads the registry, thus `changes` gives one `SkillChange` for it. The
-///   errors are `NOT_FOUND` of the toolkit and the codes of
-///   `SkillsGraphError`: `SKILL_EXISTS`, `SKILL_READ_ONLY` and
-///   `INVALID_SKILL`.
+/// - `Mutation.addSkill`, `Mutation.updateSkill` and `Mutation.trashSkill`
+///   add, edit and move to the Trash a skill in the user layer or the project
+///   layer (D190). `Mutation.restoreSkill` puts a skill back from the Trash,
+///   and `Mutation.emptyTrash` deletes trashed skills for good; `removeSkill`
+///   and `deleteSkill` are aliases of `trashSkill`. Each write goes to
+///   `SkillWriter`, the writer of the operations of the `skills` tool, and a
+///   write that changes the catalog reloads the registry, thus `changes`
+///   gives one `SkillChange` for it. The errors are `NOT_FOUND` of the
+///   toolkit and the codes of `SkillsGraphError`: `SKILL_EXISTS`,
+///   `SKILL_READ_ONLY` and `INVALID_SKILL`.
 /// - `Skill.tags` gives the effective tags of a skill, and `addTags` and
 ///   `removeTags` of `updateSkill` change them. `enable skill`, `disable
 ///   skill`, `tag skill` and `untag skill` of the tool have no root field of
@@ -164,7 +166,9 @@ public final class SkillsGraph: GraphQLEndpoint {
         ("Query.diagnostics", "list diagnostics", pageRenames),
         ("Mutation.addSkill", "add skill", [:]),
         ("Mutation.updateSkill", "edit skill", [:]),
-        ("Mutation.removeSkill", "remove skill", [:]),
+        ("Mutation.\(TrashSkill.mutation)", TrashSkill.opString, [:]),
+        ("Mutation.\(RestoreSkill.mutation)", RestoreSkill.opString, [:]),
+        ("Mutation.\(EmptyTrash.mutation)", EmptyTrash.opString, [:]),
         ("Mutation.useSkill", "use skill", [:]),
         ("Mutation.runScript", "run script", [:]),
     ]

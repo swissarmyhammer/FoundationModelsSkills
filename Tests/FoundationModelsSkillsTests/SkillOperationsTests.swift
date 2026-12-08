@@ -560,8 +560,8 @@ struct SkillOperationsTests {
     /// corrective of `SkillWriter` and the fixture library stays the same.
     private static let fixtureLayer = "project"
 
-    @Test(arguments: ["remove skill", "delete skill", "rm skill", "del skill"])
-    func eachRemoveSpellingResolvesToRemoveSkill(op: String) async throws {
+    @Test(arguments: ["trash skill", "remove skill", "delete skill", "rm skill", "del skill"])
+    func eachTrashSpellingResolvesToTrashSkill(op: String) async throws {
         let tool = try Self.makeFixtureTool()
         let arguments = GeneratedContent(
             properties: ["op": op, "id": Self.missingSkillID, "layer": Self.fixtureLayer])
@@ -665,8 +665,8 @@ struct SkillOperationsTests {
         #expect(
             tool.operations.map(\.opString) == [
                 "search skills", "list skills", "use skill", "show skill", "list resource", "read resource", "run script",
-                "add skill", "edit skill", "remove skill", "enable skill", "disable skill", "tag skill",
-                "untag skill", "list diagnostics",
+                "add skill", "edit skill", "trash skill", "restore skill", "empty trash", "enable skill",
+                "disable skill", "tag skill", "untag skill", "list diagnostics",
             ])
         #expect(tool.name == "skills")
     }

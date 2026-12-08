@@ -20,7 +20,9 @@ struct OperationMarkTests {
             + "and start programs.",
         "add skill: Make a new skill, which takes the place of a skill with the same id in a lower layer.",
         "edit skill: Replace the description, the body or one full file of a skill, and keep no copy of the old text.",
-        "remove skill: Delete a skill and all its files from one layer, with no way to restore them.",
+        "trash skill: Move a skill and all its files to the Trash of its layer, thus no session can load it.",
+        "restore skill: Put a skill from the Trash back in its layer, thus each session can load it again.",
+        "empty trash: Delete skills in the Trash for good, with no way to restore them.",
         "enable skill: Turn a skill on, thus each session that has the skill can load it.",
         "disable skill: Turn a skill off, thus no session can load it.",
         "tag skill: Add tags to a skill, thus `#tag` in a search or a filter finds it.",
@@ -70,6 +72,6 @@ struct OperationMarkTests {
     /// The marker of an operation has the mark of the operation.
     @Test func theMarkerHasTheMarkOfItsOperation() {
         #expect(PlainTextMarker<ListSkill>.isReadOnly)
-        #expect(!PlainTextMarker<RemoveSkill>.isReadOnly)
+        #expect(!PlainTextMarker<TrashSkill>.isReadOnly)
     }
 }

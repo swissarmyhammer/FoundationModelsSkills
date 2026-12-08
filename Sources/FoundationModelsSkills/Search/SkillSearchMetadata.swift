@@ -1,3 +1,4 @@
+import Foundation
 import FoundationModelsExtras
 import FoundationModelsMetadataRegistry
 
@@ -29,9 +30,16 @@ extension SearchMetadata {
     ///     value, also when the frontmatter does not have the key.
     ///   - marketplaceID: The id of the marketplace, or `nil` for a local
     ///     skill.
+    ///   - trashedAt: The time of the trash of a skill in the Trash, or `nil`
+    ///     for a live skill. The key `trashed` (`Trash.metadataKey`) is `true`
+    ///     for a trashed skill and `false` for a live one, thus the terms
+    ///     `is:trashed` and `not:trashed` know the key also when the Trash is
+    ///     empty. A trashed skill gives this time as `updated`, thus an
+    ///     unranked `is:trashed` query is newest first.
     init(
         ofSkill id: String, description: String, frontmatter: [String: FrontmatterValue], tags: [String],
-        dates: FileDates, layer: DotfolderStack.Source, isEnabled: Bool, marketplaceID: String?
+        dates: FileDates, layer: DotfolderStack.Source, isEnabled: Bool, marketplaceID: String?,
+        trashedAt: Date? = nil
     ) {
         var values = frontmatter.mapValues(MetadataValue.init)
         values[Key.tags] = tags.isEmpty ? nil : .list(tags.map(MetadataValue.text))
@@ -39,6 +47,10 @@ extension SearchMetadata {
         values[Key.description] = .text(description)
         values[Self.layerKey] = .text(SkillsGraphLayerName(layer).rawValue)
         values[FrontmatterEnablement.key] = .bool(isEnabled)
+        values[Trash.metadataKey] = .bool(trashedAt != nil)
+        if let trashedAt {
+            values[Key.updated] = .date(trashedAt)
+        }
         for (key, date) in [(Key.created, dates.created), (Key.updated, dates.updated)] where values[key] == nil {
             values[key] = date.map(MetadataValue.date)
         }

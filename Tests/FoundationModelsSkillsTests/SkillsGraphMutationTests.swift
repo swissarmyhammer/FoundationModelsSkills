@@ -6,7 +6,7 @@ import Testing
 @testable import FoundationModelsSkills
 
 /// The skill mutations of the `skills` GraphQL endpoint (D190): `addSkill`,
-/// `updateSkill` and `removeSkill`, their errors, the `body` and
+/// `updateSkill`, `trashSkill`, `restoreSkill` and `emptyTrash`, their errors, the `body` and
 /// `rawDescription` fields that an editor reads, and the change event of each
 /// mutation. Each mutation refuses an external client (D251).
 ///
@@ -49,6 +49,9 @@ struct SkillsGraphMutationTests {
     /// The selection of a `Skill` in each mutation.
     private static let skillSelection = "{ id rawDescription body layer { name } }"
 
+    /// The time between two trashes of one test, in seconds.
+    private static let minute: TimeInterval = 60
+
     /// A client that is not a device of the user.
     private static let externalClient = GraphQLViewer(clientId: "external-client", trust: .external)
 
@@ -60,8 +63,11 @@ struct SkillsGraphMutationTests {
     private static let updateDocument =
         "mutation { updateSkill(input: { id: \"\(userSkillID)\", body: \"\(newBody)\" }) { id } }"
 
-    /// The `removeSkill` document of the user skill.
-    private static let removeDocument = "mutation { removeSkill(input: { id: \"\(userSkillID)\" }) { id } }"
+    /// The `trashSkill` document of the user skill.
+    private static let trashDocument = "mutation { trashSkill(input: { id: \"\(userSkillID)\" }) { id } }"
+
+    /// The `restoreSkill` document of the user skill.
+    private static let restoreDocument = "mutation { restoreSkill(input: { id: \"\(userSkillID)\" }) { id } }"
 
     // MARK: - addSkill
 
@@ -230,49 +236,255 @@ struct SkillsGraphMutationTests {
         #expect(reply.codes == ["NOT_FOUND"])
     }
 
-    // MARK: - removeSkill
+    // MARK: - trashSkill
 
-    /// `removeSkill` deletes the folder of the skill.
-    @Test func removeSkillDeletesTheSkill() async throws {
+    /// `trashSkill` takes the folder of the skill out of its layer.
+    @Test func trashSkillTakesTheSkillOutOfItsLayer() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
 
-        _ = try await fixture.run("mutation { removeSkill(input: { id: \"\(Self.userSkillID)\" }) { id } }")
+        _ = try await fixture.run(Self.trashDocument)
 
         #expect(!fixture.skillFileExists(Self.userSkillID, in: .user))
     }
 
-    /// `removeSkill` gives the layer that it changed.
-    @Test func removeSkillGivesTheLayer() async throws {
+    /// `removeSkill` and `deleteSkill` are aliases of `trashSkill`.
+    @Test(arguments: ["removeSkill", "deleteSkill"])
+    func eachAliasOfTrashSkillMovesTheSkillToTheTrash(field: String) async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+
+        let reply = try await fixture.run("mutation { \(field)(input: { id: \"\(Self.userSkillID)\" }) { trashID } }")
+        let skill = try #require(reply.data?[field] as? [String: Any])
+
+        #expect(skill["trashID"] is String && !fixture.skillFileExists(Self.userSkillID, in: .user))
+    }
+
+    /// `trashSkill` gives the trashed copy, with its trash id, the time of the
+    /// trash and its layer.
+    @Test func trashSkillGivesTheTrashedCopy() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
 
         let reply = try await fixture.run(
-            "mutation { removeSkill(input: { id: \"\(Self.userSkillID)\" }) { id layer skill { id } } }")
-        let payload = try #require(reply.data?["removeSkill"] as? [String: Any])
+            "mutation { trashSkill(input: { id: \"\(Self.userSkillID)\" }) { id trashID trashedAt layer { name } } }")
+        let skill = try #require(reply.data?["trashSkill"] as? [String: Any])
 
-        #expect(payload["layer"] as? String == "USER")
+        #expect(skill["trashID"] is String && skill["trashedAt"] is String)
+        #expect((skill["layer"] as? [String: Any])?["name"] as? String == "USER")
     }
 
-    /// `removeSkill` of a skill that only a read-only layer holds gives
-    /// `SKILL_READ_ONLY`.
-    @Test func removeSkillOfAReadOnlySkillGivesSkillReadOnly() async throws {
+    /// A live skill has no trash id and no time of a trash.
+    @Test func aLiveSkillHasNoTrashIDAndNoTrashedAt() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
 
-        let reply = try await fixture.run("mutation { removeSkill(input: { id: \"\(Self.readOnlySkillID)\" }) { id } }")
+        let reply = try await fixture.run("{ skill(id: \"\(Self.userSkillID)\") { trashID trashedAt } }")
+        let skill = try #require(reply.data?["skill"] as? [String: Any])
+
+        #expect(skill["trashID"] is NSNull && skill["trashedAt"] is NSNull)
+    }
+
+    /// `trashSkill` of a skill that only a read-only layer holds gives
+    /// `SKILL_READ_ONLY`.
+    @Test func trashSkillOfAReadOnlySkillGivesSkillReadOnly() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+
+        let reply = try await fixture.run("mutation { trashSkill(input: { id: \"\(Self.readOnlySkillID)\" }) { id } }")
 
         #expect(reply.codes == ["SKILL_READ_ONLY"])
     }
 
-    /// `removeSkill` of an id that no layer holds gives `NOT_FOUND`.
-    @Test func removeSkillOfAMissingSkillGivesNotFound() async throws {
+    /// `trashSkill` of an id that no layer holds gives `NOT_FOUND`.
+    @Test func trashSkillOfAMissingSkillGivesNotFound() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
 
-        let reply = try await fixture.run("mutation { removeSkill(input: { id: \"\(Self.missingSkillID)\" }) { id } }")
+        let reply = try await fixture.run("mutation { trashSkill(input: { id: \"\(Self.missingSkillID)\" }) { id } }")
 
         #expect(reply.codes == ["NOT_FOUND"])
+    }
+
+    /// `trashSkill` of a layer name that is not a layer gives `INVALID_SKILL`.
+    @Test func trashSkillOfAnUnknownLayerNameGivesInvalidSkill() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+
+        let reply = try await fixture.run(
+            "mutation { trashSkill(input: { id: \"\(Self.userSkillID)\", layer: \"GLOBAL\" }) { id } }")
+
+        #expect(reply.codes == ["INVALID_SKILL"])
+    }
+
+    /// `trashSkill` of the project copy gives the copy of the user layer that
+    /// applies now in `uncovered`.
+    @Test func trashSkillGivesTheUncoveredCopy() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        _ = try await fixture.run(Self.addDocument(id: Self.userSkillID, layer: "PROJECT"))
+
+        let reply = try await fixture.run(
+            "mutation { trashSkill(input: { id: \"\(Self.userSkillID)\" }) { uncovered { layer { name } } } }")
+        let skill = try #require(reply.data?["trashSkill"] as? [String: Any])
+        let uncovered = try #require(skill["uncovered"] as? [String: Any])
+
+        #expect((uncovered["layer"] as? [String: Any])?["name"] as? String == "USER")
+    }
+
+    /// `trashSkill` of the only copy gives no `uncovered` skill.
+    @Test func trashSkillOfTheOnlyCopyGivesNoUncoveredCopy() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+
+        let reply = try await fixture.run(
+            "mutation { trashSkill(input: { id: \"\(Self.userSkillID)\" }) { uncovered { id } } }")
+        let skill = try #require(reply.data?["trashSkill"] as? [String: Any])
+
+        #expect(skill["uncovered"] is NSNull)
+    }
+
+    /// `skills` with no filter does not give a trashed copy.
+    @Test func skillsWithNoFilterDoesNotGiveTheTrashedCopy() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        _ = try await fixture.run(Self.trashDocument)
+
+        let reply = try await fixture.run("{ skills { items { id } } }")
+        let page = try #require(reply.data?["skills"] as? [String: Any])
+        let items = try #require(page["items"] as? [[String: Any]])
+
+        #expect(!items.contains { $0["id"] as? String == Self.userSkillID })
+    }
+
+    /// `skills` with the filter `is:trashed` gives the trashed copies newest
+    /// first.
+    @Test func skillsWithIsTrashedGivesTheNewestCopyFirst() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let writer = SkillWriter(registry: fixture.registry)
+        let start = Date()
+        let older = try #require(
+            ResourceTestSupport.successResult(of: try writer.trash(name: Self.userSkillID, layer: .user, at: start)))
+        _ = try await fixture.run(Self.addDocument(id: Self.userSkillID))
+        let newer = try #require(
+            ResourceTestSupport.successResult(
+                of: try writer.trash(name: Self.userSkillID, layer: .user, at: start.addingTimeInterval(Self.minute))))
+
+        let reply = try await fixture.run(#"{ skills(filter: "is:trashed") { items { trashID } } }"#)
+        let page = try #require(reply.data?["skills"] as? [String: Any])
+        let items = try #require(page["items"] as? [[String: Any]])
+
+        #expect(items.compactMap { $0["trashID"] as? String } == [newer.trashed.trashID, older.trashed.trashID])
+    }
+
+    /// `skills` with the filter `is:trashed` gives the trashed copy.
+    @Test func skillsWithIsTrashedGivesTheTrashedCopy() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        _ = try await fixture.run(Self.trashDocument)
+
+        let reply = try await fixture.run(#"{ skills(filter: "is:trashed") { items { id trashID } } }"#)
+        let page = try #require(reply.data?["skills"] as? [String: Any])
+        let items = try #require(page["items"] as? [[String: Any]])
+
+        #expect(items.compactMap { $0["id"] as? String } == [Self.userSkillID] && items.first?["trashID"] is String)
+    }
+
+    // MARK: - restoreSkill
+
+    /// `restoreSkill` puts the skill back in its layer.
+    @Test func restoreSkillPutsTheSkillBack() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        _ = try await fixture.run(Self.trashDocument)
+
+        let reply = try await fixture.run(Self.restoreDocument)
+
+        #expect(reply.codes.isEmpty && fixture.skillFileExists(Self.userSkillID, in: .user))
+    }
+
+    /// `restoreSkill` of a skill that a writable layer holds live gives
+    /// `SKILL_EXISTS`.
+    @Test func restoreSkillOfALiveSkillGivesSkillExists() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        _ = try await fixture.run(Self.trashDocument)
+        _ = try await fixture.run(Self.addDocument(id: Self.userSkillID))
+
+        let reply = try await fixture.run(Self.restoreDocument)
+
+        #expect(reply.codes == ["SKILL_EXISTS"])
+    }
+
+    /// `restoreSkill` of an id that the Trash does not hold gives `NOT_FOUND`.
+    @Test func restoreSkillOfAnIDThatTheTrashDoesNotHoldGivesNotFound() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+
+        let reply = try await fixture.run(Self.restoreDocument)
+
+        #expect(reply.codes == ["NOT_FOUND"])
+    }
+
+    // MARK: - emptyTrash
+
+    /// `emptyTrash` gives the count and the ids of the deleted copies.
+    @Test func emptyTrashGivesTheCountAndTheIDs() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        _ = try await fixture.run(Self.trashDocument)
+
+        let reply = try await fixture.run("mutation { emptyTrash(input: {}) { count ids } }")
+        let payload = try #require(reply.data?["emptyTrash"] as? [String: Any])
+
+        #expect(payload["count"] as? Int == 1 && payload["ids"] as? [String] == [Self.userSkillID])
+    }
+
+    /// `emptyTrash` of an id that the Trash does not hold gives `NOT_FOUND`.
+    @Test func emptyTrashOfAnIDThatTheTrashDoesNotHoldGivesNotFound() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+
+        let reply = try await fixture.run(
+            "mutation { emptyTrash(input: { ids: [\"\(Self.missingSkillID)\"] }) { count } }")
+
+        #expect(reply.codes == ["NOT_FOUND"])
+    }
+
+    /// `emptyTrash` with no input deletes each trashed copy.
+    @Test func emptyTrashWithNoInputDeletesEachTrashedCopy() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        _ = try await fixture.run(Self.trashDocument)
+
+        let reply = try await fixture.run("mutation { emptyTrash { count } }")
+
+        #expect((reply.data?["emptyTrash"] as? [String: Any])?["count"] as? Int == 1)
+    }
+
+    /// `restoreSkill` puts the copy of the project layer back while the user
+    /// layer holds the skill live: only the layer of the copy refuses it.
+    @Test func restoreSkillIsNotRefusedByALiveCopyOfAnotherLayer() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        _ = try await fixture.run(Self.addDocument(id: Self.userSkillID, layer: "PROJECT"))
+        _ = try await fixture.run(
+            "mutation { trashSkill(input: { id: \"\(Self.userSkillID)\", layer: \"PROJECT\" }) { id } }")
+
+        let reply = try await fixture.run(Self.restoreDocument)
+
+        #expect(reply.codes.isEmpty && fixture.skillFileExists(Self.userSkillID, in: .project))
+    }
+
+    /// An external client cannot empty the Trash.
+    @Test func emptyTrashRefusesAnExternalClient() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+
+        let reply = try await fixture.run("mutation { emptyTrash(input: {}) { count } }", viewer: Self.externalClient)
+
+        #expect(reply.codes == ["EXTERNAL_CLIENT_READ_ONLY"])
     }
 
     // MARK: - The layer
@@ -296,7 +508,7 @@ struct SkillsGraphMutationTests {
         arguments: [
             "addSkill(input: { id: \"fresh\", description: \"New.\", layer: %@ }) { id }",
             "updateSkill(input: { id: \"base\", body: \"x\", layer: %@ }) { id }",
-            "removeSkill(input: { id: \"base\", layer: %@ }) { id }",
+            "trashSkill(input: { id: \"base\", layer: \"%@\" }) { id }",
         ], ["DEFAULTS", "MARKETPLACE"])
     func aMutationOfAReadOnlyLayerGivesSkillReadOnly(field: String, layer: String) async throws {
         let fixture = try Fixture()
@@ -307,9 +519,9 @@ struct SkillsGraphMutationTests {
         #expect(reply.codes == ["SKILL_READ_ONLY"])
     }
 
-    /// `updateSkill` and `removeSkill` with no layer write the highest
-    /// writable layer that holds the skill. `removeSkill` then gives the copy
-    /// that applies after the remove.
+    /// `updateSkill` and `trashSkill` with no layer write the highest
+    /// writable layer that holds the skill. `skill` then gives the copy that
+    /// applies after the trash.
     @Test func aWriteWithNoLayerChangesTheHighestWritableLayer() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
@@ -320,13 +532,14 @@ struct SkillsGraphMutationTests {
         let projectText = try fixture.skillFileText(Self.userSkillID, in: .project)
         let userText = try fixture.skillFileText(Self.userSkillID, in: .user)
         let reply = try await fixture.run(
-            "mutation { removeSkill(input: { id: \"\(Self.userSkillID)\" }) { layer skill { layer { name } } } }")
-        let payload = try #require(reply.data?["removeSkill"] as? [String: Any])
-        let remaining = try #require((payload["skill"] as? [String: Any])?["layer"] as? [String: Any])
+            "mutation { trashSkill(input: { id: \"\(Self.userSkillID)\" }) { layer { name } } }")
+        let trashed = try #require(reply.data?["trashSkill"] as? [String: Any])
+        let remaining = try await fixture.run("{ skill(id: \"\(Self.userSkillID)\") { layer { name } } }")
+        let live = try #require(remaining.data?["skill"] as? [String: Any])
 
         #expect(projectText.contains("Changed.") && !userText.contains("Changed."))
-        #expect(payload["layer"] as? String == "PROJECT")
-        #expect(remaining["name"] as? String == "USER")
+        #expect((trashed["layer"] as? [String: Any])?["name"] as? String == "PROJECT")
+        #expect((live["layer"] as? [String: Any])?["name"] as? String == "USER")
     }
 
     // MARK: - The external client
@@ -373,23 +586,23 @@ struct SkillsGraphMutationTests {
         #expect(try !fixture.skillFileText(Self.userSkillID, in: .user).contains(Self.newBody))
     }
 
-    /// An external client cannot remove a skill: `removeSkill` gives
+    /// An external client cannot trash a skill: `trashSkill` gives
     /// `EXTERNAL_CLIENT_READ_ONLY`.
-    @Test func removeSkillRefusesAnExternalClient() async throws {
+    @Test func trashSkillRefusesAnExternalClient() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
 
-        let reply = try await fixture.run(Self.removeDocument, viewer: Self.externalClient)
+        let reply = try await fixture.run(Self.trashDocument, viewer: Self.externalClient)
 
         #expect(reply.codes == ["EXTERNAL_CLIENT_READ_ONLY"])
     }
 
-    /// `removeSkill` of an external client keeps the skill.
-    @Test func removeSkillOfAnExternalClientKeepsTheSkill() async throws {
+    /// `trashSkill` of an external client keeps the skill.
+    @Test func trashSkillOfAnExternalClientKeepsTheSkill() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
 
-        _ = try await fixture.run(Self.removeDocument, viewer: Self.externalClient)
+        _ = try await fixture.run(Self.trashDocument, viewer: Self.externalClient)
 
         #expect(fixture.skillFileExists(Self.userSkillID, in: .user))
     }
@@ -402,7 +615,7 @@ struct SkillsGraphMutationTests {
         defer { fixture.remove() }
 
         let reply = try await fixture.run(
-            "mutation { removeSkill(input: { id: \"\(Self.missingSkillID)\" }) { id } }", viewer: Self.externalClient)
+            "mutation { trashSkill(input: { id: \"\(Self.missingSkillID)\" }) { id } }", viewer: Self.externalClient)
 
         #expect(reply.codes == ["EXTERNAL_CLIENT_READ_ONLY"])
     }
@@ -437,12 +650,12 @@ struct SkillsGraphMutationTests {
         #expect(try fixture.skillFileText(Self.userSkillID, in: .user).contains(Self.newBody))
     }
 
-    /// A device of the user can remove a skill.
-    @Test func aUserDeviceCanRemoveASkill() async throws {
+    /// A device of the user can move a skill to the Trash.
+    @Test func aUserDeviceCanTrashASkill() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
 
-        _ = try await fixture.run(Self.removeDocument, viewer: Self.userDevice)
+        _ = try await fixture.run(Self.trashDocument, viewer: Self.userDevice)
 
         #expect(!fixture.skillFileExists(Self.userSkillID, in: .user))
     }
@@ -594,6 +807,9 @@ struct SkillsGraphMutationTests {
         /// The root of each layer, in the order of ``sources``.
         let directories: [URL]
 
+        /// The registry under the endpoint.
+        let registry: SkillsRegistry
+
         /// The endpoint under test.
         let graph: SkillsGraph
 
@@ -607,7 +823,7 @@ struct SkillsGraphMutationTests {
             try Self.writeSkill(
                 id: SkillsGraphMutationTests.userSkillID,
                 extraFrontmatter: "\(SkillsGraphMutationTests.keptFrontmatterLine)\n", in: directories[1])
-            let registry = SkillsRegistry(
+            registry = SkillsRegistry(
                 layers: zip(sources, directories).map { DotfolderStack.Layer(source: $0, root: $1) }, mode: .open)
             graph = try SkillsGraph(registry: registry)
         }

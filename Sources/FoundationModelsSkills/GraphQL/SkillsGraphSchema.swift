@@ -104,6 +104,17 @@ struct SkillsGraphSkill: Sendable {
     /// The findings of the load of the skill.
     let diagnostics: [CatalogDiagnostic]
 
+    /// The trash id of a trashed copy, or `nil` for a live skill.
+    let trashID: ToolkitID?
+
+    /// The time of the trash of a trashed copy, in ISO 8601 and UTC, or `nil`
+    /// for a live skill.
+    let trashedAt: String?
+
+    /// The box of ``uncovered``: the live skill of the same id that the trash
+    /// of this copy uncovered in a lower layer, or `nil`.
+    let uncoveredBox: SkillsGraphSkillBox?
+
     /// Makes the object of the content of one skill of the registry.
     ///
     /// - Parameter content: The record, the frontmatter and the body of the
@@ -124,6 +135,9 @@ struct SkillsGraphSkill: Sendable {
         body = content.body
         path = content.path
         diagnostics = content.diagnostics
+        trashID = nil
+        trashedAt = nil
+        uncoveredBox = nil
     }
 }
 
@@ -261,19 +275,15 @@ struct SkillsGraphResolver: Sendable {
     /// - Parameter arguments: The filter.
     /// - Returns: Each skill of the registry that passes the filter, the
     ///   skills that are off included, sorted by id. With no filter, each
-    ///   skill.
+    ///   live skill. The filter `is:trashed` gives the Trash, newest first.
     /// - Throws: `SearchQueryError` (INVALID_QUERY) for a filter that is not a
-    ///   query, and `PageError` for a wrong `first` or `after`.
+    ///   query, `PageError` for a wrong `first` or `after`, or a `TrashError`
+    ///   of the file system.
     func skills(
         context _: SkillsGraphContext, arguments: SkillsGraphSkillsArguments
     ) async throws -> SkillsGraphSkillPage {
-        let request = try PageRequest(size: arguments.first, cursor: arguments.after)
-        let contents = registry.skillContents()
-        let items = registry.searchItems().sorted { $0.id < $1.id }
-        let page = try SearchQuery.listPage(
-            of: items, filter: arguments.filter, order: nil, request: request, list: SkillPageList.skillsName)
-        return SkillsGraphSkillPage(
-            items: page.items.compactMap { contents[$0.id].map(SkillsGraphSkill.init) }, nextCursor: page.nextCursor)
+        try listPage(
+            filter: arguments.filter, request: try PageRequest(size: arguments.first, cursor: arguments.after))
     }
 
     /// Resolves `Query.searchSkills`.
@@ -376,6 +386,14 @@ struct SkillsGraphAPI: API {
                             "The absolute path of the SKILL.md that gives the skill, in the layer that wins. "
                                 + "A client shows the file, for example with Reveal in Finder.")
                     Field("diagnostics", at: \.diagnostics).description("The findings of the load of the skill.")
+                    Field("trashID", at: \.trashID)
+                        .description("The trash id of a skill in the Trash, or null for a live skill.")
+                    Field("trashedAt", at: \.trashedAt)
+                        .description("The time of the trash in ISO 8601 and UTC, or null for a live skill.")
+                    Field("uncovered", at: \.uncovered)
+                        .description(
+                            "For a skill in the Trash, the live skill with the same id that now shows from a lower "
+                                + "layer. Null when no such copy exists, and for a live skill.")
                 }
                 .description("One skill on disk, also one that is off.")
                 Type(SkillsGraphSearchItem.self, as: "SkillSearchItem") {
@@ -427,13 +445,6 @@ struct SkillsGraphAPI: API {
                         .description("The metadata keys of the query that no skill has. They say why a page is empty.")
                 }
                 .description("One page of a search.")
-                Type(RemoveSkillPayload.self) {
-                    Field("id", at: \.id).description("The id of the deleted skill.")
-                    Field("layer", at: \.layer).description("The layer that the mutation deleted the skill from.")
-                    Field("skill", at: \.skill)
-                        .description("The copy of the skill in another layer that stays, or null when no copy stays.")
-                }
-                .description("What removeSkill deleted.")
                 Input(UseSkillInput.self) {
                     InputField("id", at: \.id).description("The id of the skill, which is its name.")
                     InputField("arguments", at: \.arguments).description("The arguments of the skill, in order.")
@@ -479,14 +490,6 @@ struct SkillsGraphAPI: API {
                 .description(
                     "The fields of updateSkill. A field that you omit does not change. A skill that is only in a "
                         + "read-only layer takes only enabled, addTags and removeTags, with no layer.")
-                Input(RemoveSkillInput.self) {
-                    InputField("id", at: \.id).description("The id of the skill to delete.")
-                    InputField("layer", at: \.layer)
-                        .description(
-                            "The layer to delete from, which must hold the skill. "
-                                + "Omit it for the writable layer of the highest precedence that holds the skill.")
-                }
-                .description("The fields of removeSkill.")
                 Type(IDChange.self, as: "SkillChange") {
                     Field("cursor", at: \.cursor).description("The cursor that resumes after this change.")
                     Field("at", at: \.at).description("The time of the reload that made the change.")
@@ -563,14 +566,7 @@ struct SkillsGraphAPI: API {
                     "Writes a new description, body, enabled key or tags into the SKILL.md of a skill, or the full text of one file. "
                         + "The enabled key and the tags of a read-only skill go to the facts file of the user layer. "
                         + "Gives the skill that wins for the id, or NOT_FOUND, SKILL_READ_ONLY, INVALID_SKILL, "
-                        + "INVALID_TAGS, UNEDITABLE_FILE or FILE_FAILED. An external client gets "
-                        + "EXTERNAL_CLIENT_READ_ONLY.")
-                Field("removeSkill", at: SkillsGraphResolver.removeSkill) {
-                    Argument("input", at: \.input).description("The skill to delete.")
-                }
-                .description(
-                    "Deletes a skill and all its files from one layer. A copy in another layer stays. "
-                        + "Gives NOT_FOUND or SKILL_READ_ONLY for a skill that cannot be deleted. "
+                        + "INVALID_TAGS, UNEDITABLE_FILE or FILE_FAILED. "
                         + "An external client gets EXTERNAL_CLIENT_READ_ONLY.")
             }
             .addSubscription {
@@ -590,6 +586,7 @@ struct SkillsGraphAPI: API {
                     "One change for each reload that adds, changes or removes a skill. "
                         + "A cursor that cannot resume gives RESYNC_REQUIRED.")
             }
+        Self.addTrash(to: builder)
         if resolver.toolContext.mode == .open {
             Self.addRunScript(to: builder)
         }

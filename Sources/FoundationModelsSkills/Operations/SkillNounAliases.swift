@@ -28,7 +28,7 @@ extension NounAliasTable {
     }
 
     static let skill: NounAliasTable = {
-        var table = makeCatalog(singular: skillOperationNoun, plural: SkillsTool.toolName)
+        var table = makeCatalog(singular: skillOperationNoun, plural: SkillsTool.toolName, trash: true)
         table.verbs[SearchSkill.verb, default: []].append(discoverVerb)
         table.verbs[UseSkill.verb] = useVerbAliases
         // `listResources` gives a page, thus its arguments `first` and

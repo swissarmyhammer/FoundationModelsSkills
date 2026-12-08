@@ -4,9 +4,9 @@ import Testing
 
 @testable import FoundationModelsSkills
 
-/// Tests for `SkillWriter`: `add`, `edit` and `remove` of a skill in the
-/// `.user` or `.project` layer of a registry, the refusals of each, and the
-/// reload after each write.
+/// Tests for `SkillWriter`: `add`, `edit`, `trash`, `restore` and
+/// `emptyTrash` of a skill in the `.user` or `.project` layer of a registry,
+/// the refusals of each, and the reload after each write.
 ///
 /// Each test makes a stack of layer directories in temporary folders with
 /// `LayerFixtureSupport`. The default stack holds a defaults, a user and a
@@ -14,6 +14,19 @@ import Testing
 struct SkillWriterTests {
     /// The name of the skill that a test writes.
     private static let skillName = "new-skill"
+
+    /// The name of a second skill.
+    private static let otherSkillName = "other-skill"
+
+    /// A time of a trash, in seconds after 1970: a fixed value, thus a test
+    /// can compare it.
+    private static let trashTime: TimeInterval = 1_800_000_000
+
+    /// The body of a skill that the root session preloads.
+    private static let preloadedBody = "Preloaded body text."
+
+    /// A trash id that no trash gives: a ULID text of the right form.
+    private static let unknownTrashID = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
 
     /// The file name of the skill file.
     private static let skillFileName = "SKILL.md"
@@ -461,122 +474,431 @@ struct SkillWriterTests {
         ReloadTestSupport.expectPublications(baseline + 1, of: fixture.registry)
     }
 
-    // MARK: - remove
+    // MARK: - trash
 
-    @Test func removeDeletesTheFolderInTheUserLayerByDefault() throws {
+    @Test func trashTakesTheFolderOutOfTheUserLayerByDefault() throws {
         let fixture = try WriterFixture()
         defer { fixture.remove() }
         try fixture.writeSkill(Self.skillName, in: .user)
 
-        _ = try fixture.writer.remove(name: Self.skillName)
+        _ = try fixture.writer.trash(name: Self.skillName)
 
         #expect(!fixture.folderExists(Self.skillName, in: .user))
     }
 
-    @Test func removeDeletesTheFolderInTheProjectLayerWithProject() throws {
+    @Test func trashKeepsTheFilesOfTheSkillInTheTrash() throws {
+        let fixture = try WriterFixture()
+        defer { fixture.remove() }
+        try fixture.writeSkill(Self.skillName, in: .user)
+        let before = try fixture.text(of: Self.skillFileName, of: Self.skillName, in: .user)
+
+        let outcome = try fixture.writer.trash(name: Self.skillName)
+
+        let trashed = try #require(ResourceTestSupport.successResult(of: outcome)).trashed
+        let fileURL = URL(fileURLWithPath: trashed.path).appendingPathComponent(Self.skillFileName)
+        #expect(try String(contentsOf: fileURL, encoding: .utf8) == before)
+    }
+
+    @Test func trashPutsTheFolderInTheTrashOfItsOwnLayer() throws {
         let fixture = try WriterFixture()
         defer { fixture.remove() }
         try fixture.writeSkill(Self.skillName, in: .project)
 
-        _ = try fixture.writer.remove(name: Self.skillName, layer: .project)
+        let outcome = try fixture.writer.trash(name: Self.skillName, layer: .project)
 
-        #expect(!fixture.folderExists(Self.skillName, in: .project))
+        let trashed = try #require(ResourceTestSupport.successResult(of: outcome)).trashed
+        let trashFolder = fixture.root(of: .project).appendingPathComponent(Trash.folderName).path
+        #expect(trashed.layer == .project && trashed.path.hasPrefix(trashFolder))
     }
 
-    @Test func removeOfTheProjectLayerKeepsTheCopyOfTheUserLayer() throws {
+    @Test func trashGivesTheNameAndTheTimeOfTheTrash() throws {
+        let fixture = try WriterFixture()
+        defer { fixture.remove() }
+        try fixture.writeSkill(Self.skillName, in: .user)
+        let date = Date(timeIntervalSince1970: Self.trashTime)
+
+        let outcome = try fixture.writer.trash(name: Self.skillName, layer: .user, at: date)
+
+        let trashed = try #require(ResourceTestSupport.successResult(of: outcome)).trashed
+        #expect(trashed.name == Self.skillName && trashed.trashedAt == date)
+    }
+
+    @Test func trashOfTheProjectLayerNamesTheCopyOfTheUserLayerThatAppliesNow() throws {
         let fixture = try WriterFixture()
         defer { fixture.remove() }
         try fixture.writeSkill(Self.skillName, in: .user)
         try fixture.writeSkill(Self.skillName, in: .project)
+        fixture.registry.reload()
 
-        _ = try fixture.writer.remove(name: Self.skillName, layer: .project)
+        let outcome = try fixture.writer.trash(name: Self.skillName, layer: .project)
 
-        #expect(fixture.folderExists(Self.skillName, in: .user))
+        #expect(ResourceTestSupport.successResult(of: outcome)?.visibleCopyLayer == "user")
     }
 
-    @Test func removeGivesTheNameTheLayerAndThePathOfTheFolder() throws {
+    @Test func trashOfTheOnlyCopyNamesNoCopy() throws {
         let fixture = try WriterFixture()
         defer { fixture.remove() }
         try fixture.writeSkill(Self.skillName, in: .user)
 
-        let outcome = try fixture.writer.remove(name: Self.skillName)
+        let outcome = try fixture.writer.trash(name: Self.skillName)
 
-        let expected = SkillWriteResult(
-            name: Self.skillName, layer: .user, path: fixture.folderURL(of: Self.skillName, in: .user).path)
-        #expect(outcome == .success(expected))
+        let result = try #require(ResourceTestSupport.successResult(of: outcome))
+        #expect(result.visibleCopyLayer == nil)
     }
 
-    @Test func removeRefusesAFolderThatIsNotInThatLayer() throws {
+    @Test func trashRefusesAFolderThatIsNotInThatLayer() throws {
         let fixture = try WriterFixture()
         defer { fixture.remove() }
 
-        let outcome = try fixture.writer.remove(name: Self.skillName)
+        let outcome = try fixture.writer.trash(name: Self.skillName)
 
         #expect(ResourceTestSupport.correctiveMessage(of: outcome) != nil)
     }
 
-    @Test func removeRefusesASkillThatIsOnlyInTheDefaultsLayerWithACorrectiveThatNamesTheLayer() throws {
+    @Test func trashOfASkillThatIsOnlyInTheDefaultsLayerGivesTheReadOnlyCorrectiveOfTheTrash() throws {
         let fixture = try WriterFixture()
         defer { fixture.remove() }
         try fixture.writeSkill(Self.skillName, in: .defaults)
 
-        let outcome = try fixture.writer.remove(name: Self.skillName)
+        let outcome = try fixture.writer.trash(name: Self.skillName)
 
-        #expect(ResourceTestSupport.correctiveMessage(of: outcome)?.contains("defaults") == true)
+        let corrective = Trash.readOnlyCorrective(id: Self.skillName, noun: "skill")
+        #expect(ResourceTestSupport.correctiveMessage(of: outcome)?.hasSuffix(corrective) == true)
     }
 
     @Test(arguments: SkillWriterTests.badNames)
-    func removeRefusesABadName(name: String) throws {
+    func trashRefusesABadName(name: String) throws {
         let fixture = try WriterFixture()
         defer { fixture.remove() }
 
-        let outcome = try fixture.writer.remove(name: name)
+        let outcome = try fixture.writer.trash(name: name)
 
         #expect(ResourceTestSupport.correctiveMessage(of: outcome) != nil)
     }
 
     /// A name of `.` names the layer root itself, thus a writer that did not
-    /// check the name would remove the whole layer.
-    @Test func removeOfTheNameDotKeepsTheLayerRoot() throws {
+    /// check the name would move the whole layer.
+    @Test func trashOfTheNameDotKeepsTheLayerRoot() throws {
         let fixture = try WriterFixture()
         defer { fixture.remove() }
         try fixture.writeSkill(Self.skillName, in: .user)
 
-        _ = try fixture.writer.remove(name: ".")
+        _ = try fixture.writer.trash(name: ".")
 
         #expect(fixture.folderExists(Self.skillName, in: .user))
     }
 
-    @Test func removeOfALayerThatTheRegistryDoesNotHaveGivesACorrectiveThatNamesIt() throws {
+    @Test func trashOfALayerThatTheRegistryDoesNotHaveGivesACorrectiveThatNamesIt() throws {
         let fixture = try WriterFixture(sources: [.defaults, .project])
         defer { fixture.remove() }
 
-        let outcome = try fixture.writer.remove(name: Self.skillName)
+        let outcome = try fixture.writer.trash(name: Self.skillName)
 
         #expect(ResourceTestSupport.correctiveMessage(of: outcome)?.contains("user") == true)
     }
 
-    @Test func removeTakesTheSkillOutOfMetadata() throws {
+    @Test func trashTakesTheSkillOutOfMetadata() throws {
         let fixture = try WriterFixture()
         defer { fixture.remove() }
         try fixture.writeSkill(Self.skillName, in: .user)
         fixture.registry.reload()
 
-        _ = try fixture.writer.remove(name: Self.skillName)
+        _ = try fixture.writer.trash(name: Self.skillName)
 
         #expect(fixture.registry.metadata().isEmpty)
     }
 
-    @Test func removePublishesExactlyOneReload() throws {
+    @Test func trashTakesTheSkillOutOfTheSlashCommands() throws {
+        let fixture = try WriterFixture()
+        defer { fixture.remove() }
+        try fixture.writeSkill(Self.skillName, in: .user)
+        fixture.registry.reload()
+
+        _ = try fixture.writer.trash(name: Self.skillName)
+
+        #expect(!fixture.registry.commandListing().contains { $0.id == Self.skillName })
+    }
+
+    @Test func trashTakesTheSkillOutOfThePreload() async throws {
+        let fixture = try WriterFixture()
+        defer { fixture.remove() }
+        try ReloadTestSupport.writeSkillFile(
+            id: Self.skillName, in: fixture.root(of: .user), extraFrontmatter: "preload: true\n",
+            body: Self.preloadedBody)
+        fixture.registry.reload()
+
+        _ = try fixture.writer.trash(name: Self.skillName)
+
+        #expect(!(await fixture.registry.preloadedBodies()).contains(Self.preloadedBody))
+    }
+
+    @Test func trashPublishesExactlyOneReload() throws {
         let fixture = try WriterFixture()
         defer { fixture.remove() }
         try fixture.writeSkill(Self.skillName, in: .user)
         fixture.registry.reload()
         let baseline = fixture.registry.reloadPublicationCount
 
-        _ = try fixture.writer.remove(name: Self.skillName)
+        _ = try fixture.writer.trash(name: Self.skillName)
 
         ReloadTestSupport.expectPublications(baseline + 1, of: fixture.registry)
+    }
+
+    // MARK: - restore
+
+    @Test func restorePutsTheSkillBackInItsLayer() throws {
+        let fixture = try WriterFixture()
+        defer { fixture.remove() }
+        try fixture.writeSkill(Self.skillName, in: .project)
+        _ = try fixture.writer.trash(name: Self.skillName, layer: .project)
+
+        _ = try fixture.writer.restore(name: Self.skillName)
+
+        #expect(fixture.fileExists(Self.skillFileName, of: Self.skillName, in: .project))
+    }
+
+    @Test func restorePutsTheSkillBackInMetadata() throws {
+        let fixture = try WriterFixture()
+        defer { fixture.remove() }
+        try fixture.writeSkill(Self.skillName, in: .user)
+        _ = try fixture.writer.trash(name: Self.skillName)
+
+        _ = try fixture.writer.restore(name: Self.skillName)
+
+        #expect(fixture.registry.metadata().map(\.id) == [Self.skillName])
+    }
+
+    @Test func restoreWithNoTrashIDPutsBackTheNewestCopy() throws {
+        let fixture = try WriterFixture()
+        defer { fixture.remove() }
+        try fixture.trashTwoCopies(of: Self.skillName, oldSuffix: "old", newSuffix: "new")
+
+        _ = try fixture.writer.restore(name: Self.skillName)
+
+        #expect(try fixture.text(of: Self.skillFileName, of: Self.skillName, in: .user).contains("new"))
+    }
+
+    @Test func restoreWithATrashIDInAnyCasePutsBackThatCopy() throws {
+        let fixture = try WriterFixture()
+        defer { fixture.remove() }
+        try fixture.trashTwoCopies(of: Self.skillName, oldSuffix: "old", newSuffix: "new")
+        let oldest = try #require(try fixture.writer.trashedSkills().last)
+
+        _ = try fixture.writer.restore(name: Self.skillName, trashID: oldest.trashID.lowercased())
+
+        #expect(try fixture.text(of: Self.skillFileName, of: Self.skillName, in: .user).contains("old"))
+    }
+
+    @Test func restoreWithALayerReadsOnlyTheTrashOfThatLayer() throws {
+        let fixture = try WriterFixture()
+        defer { fixture.remove() }
+        try fixture.writeSkill(Self.skillName, in: .user)
+        _ = try fixture.writer.trash(name: Self.skillName, layer: .user)
+
+        let outcome = try fixture.writer.restore(name: Self.skillName, trashID: nil, layer: .project)
+
+        #expect(ResourceTestSupport.correctiveMessage(of: outcome)?.contains("is not in the Trash") == true)
+    }
+
+    @Test func restoreNamesTheCopiesThatStayInTheTrash() throws {
+        let fixture = try WriterFixture()
+        defer { fixture.remove() }
+        try fixture.trashTwoCopies(of: Self.skillName, oldSuffix: "old", newSuffix: "new")
+        let oldest = try #require(try fixture.writer.trashedSkills().last)
+
+        let outcome = try fixture.writer.restore(name: Self.skillName)
+
+        #expect(ResourceTestSupport.successResult(of: outcome)?.otherTrashIDs == [oldest.trashID])
+    }
+
+    @Test func restoreOfANameThatAWritableLayerHoldsLiveChangesNothing() throws {
+        let fixture = try WriterFixture()
+        defer { fixture.remove() }
+        try fixture.writeSkill(Self.skillName, in: .user, descriptionSuffix: "trashed")
+        _ = try fixture.writer.trash(name: Self.skillName)
+        try fixture.writeSkill(Self.skillName, in: .user, descriptionSuffix: "live")
+        let before = try fixture.contents(of: .user)
+
+        let outcome = try fixture.writer.restore(name: Self.skillName)
+
+        #expect(ResourceTestSupport.correctiveMessage(of: outcome)?.contains("already in the user layer") == true)
+        #expect(try fixture.contents(of: .user) == before)
+    }
+
+    /// A live copy in another writable layer does not refuse a restore: only
+    /// the layer that the restore writes to can refuse it.
+    @Test func restoreOfANameThatAnotherWritableLayerHoldsLivePutsTheCopyBack() throws {
+        let fixture = try WriterFixture()
+        defer { fixture.remove() }
+        try fixture.writeSkill(Self.skillName, in: .user)
+        try fixture.writeSkill(Self.skillName, in: .project)
+        _ = try fixture.writer.trash(name: Self.skillName, layer: .project)
+
+        _ = try fixture.writer.restore(name: Self.skillName)
+
+        #expect(fixture.folderExists(Self.skillName, in: .project))
+    }
+
+    @Test func trashOfTheUserCopyUnderALiveProjectCopyNamesNoCopy() throws {
+        let fixture = try WriterFixture()
+        defer { fixture.remove() }
+        try fixture.writeSkill(Self.skillName, in: .user)
+        try fixture.writeSkill(Self.skillName, in: .project)
+        fixture.registry.reload()
+
+        let outcome = try fixture.writer.trash(name: Self.skillName, layer: .user)
+
+        #expect(try #require(ResourceTestSupport.successResult(of: outcome)).visibleCopyLayer == nil)
+    }
+
+    @Test func emptyTrashCountsEachDeletedCopy() throws {
+        let fixture = try WriterFixture()
+        defer { fixture.remove() }
+        try fixture.trashTwoCopies(of: Self.skillName, oldSuffix: "old", newSuffix: "new")
+
+        let outcome = try fixture.writer.emptyTrash(ids: nil, layer: nil)
+
+        #expect(ResourceTestSupport.successResult(of: outcome)?.count == 2)
+    }
+
+    /// A read-only copy of the same name does not refuse a restore: the
+    /// restored copy covers it again, as before the trash.
+    @Test func restoreOfANameThatOnlyTheDefaultsLayerHoldsLivePutsTheCopyBack() throws {
+        let fixture = try WriterFixture()
+        defer { fixture.remove() }
+        try fixture.writeSkill(Self.skillName, in: .defaults)
+        try fixture.writeSkill(Self.skillName, in: .user)
+        _ = try fixture.writer.trash(name: Self.skillName)
+
+        _ = try fixture.writer.restore(name: Self.skillName)
+
+        #expect(fixture.folderExists(Self.skillName, in: .user))
+    }
+
+    @Test func restoreOfANameThatTheTrashDoesNotHoldGivesACorrective() throws {
+        let fixture = try WriterFixture()
+        defer { fixture.remove() }
+
+        let outcome = try fixture.writer.restore(name: Self.skillName)
+
+        #expect(ResourceTestSupport.correctiveMessage(of: outcome)?.contains("is not in the Trash") == true)
+    }
+
+    @Test func restoreWithAnUnknownTrashIDNamesTheTrashIDsOfTheName() throws {
+        let fixture = try WriterFixture()
+        defer { fixture.remove() }
+        try fixture.writeSkill(Self.skillName, in: .user)
+        let trashed = try #require(ResourceTestSupport.successResult(of: try fixture.writer.trash(name: Self.skillName)))
+
+        let outcome = try fixture.writer.restore(name: Self.skillName, trashID: Self.unknownTrashID)
+
+        #expect(ResourceTestSupport.correctiveMessage(of: outcome)?.contains(trashed.trashed.trashID) == true)
+    }
+
+    // MARK: - emptyTrash
+
+    @Test func emptyTrashDeletesEachTrashedSkillForGood() throws {
+        let fixture = try WriterFixture()
+        defer { fixture.remove() }
+        try fixture.trashTwoCopies(of: Self.skillName, oldSuffix: "old", newSuffix: "new")
+
+        _ = try fixture.writer.emptyTrash(ids: nil, layer: nil)
+
+        #expect(try fixture.writer.trashedSkills().isEmpty)
+    }
+
+    @Test func emptyTrashGivesEachDeletedCopy() throws {
+        let fixture = try WriterFixture()
+        defer { fixture.remove() }
+        try fixture.trashTwoCopies(of: Self.skillName, oldSuffix: "old", newSuffix: "new")
+        let trashed = try fixture.writer.trashedSkills()
+
+        let outcome = try fixture.writer.emptyTrash(ids: nil, layer: nil)
+
+        #expect(ResourceTestSupport.successResult(of: outcome)?.deleted == trashed)
+    }
+
+    @Test func emptyTrashWithTheIDOfASkillKeepsTheOtherTrashedSkills() throws {
+        let fixture = try WriterFixture()
+        defer { fixture.remove() }
+        for name in [Self.skillName, Self.otherSkillName] {
+            try fixture.writeSkill(name, in: .user)
+            _ = try fixture.writer.trash(name: name)
+        }
+
+        _ = try fixture.writer.emptyTrash(ids: [Self.skillName], layer: nil)
+
+        #expect(try fixture.writer.trashedSkills().map(\.name) == [Self.otherSkillName])
+    }
+
+    @Test func emptyTrashWithATrashIDDeletesOnlyThatCopy() throws {
+        let fixture = try WriterFixture()
+        defer { fixture.remove() }
+        try fixture.trashTwoCopies(of: Self.skillName, oldSuffix: "old", newSuffix: "new")
+        let copies = try fixture.writer.trashedSkills()
+        let newest = try #require(copies.first)
+
+        _ = try fixture.writer.emptyTrash(ids: [newest.trashID], layer: nil)
+
+        #expect(try fixture.writer.trashedSkills() == Array(copies.dropFirst()))
+    }
+
+    @Test func emptyTrashOfOneLayerKeepsTheTrashOfTheOtherLayer() throws {
+        let fixture = try WriterFixture()
+        defer { fixture.remove() }
+        for layer in [SkillWriteLayer.user, .project] {
+            try fixture.writeSkill(Self.skillName, in: layer.source)
+            _ = try fixture.writer.trash(name: Self.skillName, layer: layer)
+        }
+
+        _ = try fixture.writer.emptyTrash(ids: nil, layer: .project)
+
+        #expect(try fixture.writer.trashedSkills().map(\.layer) == [.user])
+    }
+
+    @Test func emptyTrashNamesTheIDsThatSelectNoCopy() throws {
+        let fixture = try WriterFixture()
+        defer { fixture.remove() }
+        try fixture.writeSkill(Self.skillName, in: .user)
+        _ = try fixture.writer.trash(name: Self.skillName)
+
+        let outcome = try fixture.writer.emptyTrash(ids: [Self.skillName, Self.otherSkillName], layer: nil)
+
+        #expect(ResourceTestSupport.successResult(of: outcome)?.missingIDs == [Self.otherSkillName])
+    }
+
+    @Test func emptyTrashWithAnEmptyListOfIDsDeletesNothing() throws {
+        let fixture = try WriterFixture()
+        defer { fixture.remove() }
+        try fixture.writeSkill(Self.skillName, in: .user)
+        _ = try fixture.writer.trash(name: Self.skillName)
+
+        let outcome = try fixture.writer.emptyTrash(ids: [], layer: nil)
+
+        #expect(ResourceTestSupport.correctiveMessage(of: outcome) != nil)
+        #expect(try fixture.writer.trashedSkills().count == 1)
+    }
+
+    @Test func emptyTrashOfIDsThatSelectNoCopyGivesACorrective() throws {
+        let fixture = try WriterFixture()
+        defer { fixture.remove() }
+
+        let outcome = try fixture.writer.emptyTrash(ids: [Self.skillName], layer: nil)
+
+        #expect(ResourceTestSupport.correctiveMessage(of: outcome)?.contains(Self.skillName) == true)
+    }
+
+    @Test func emptyTrashDoesNotChangeTheLiveSkills() throws {
+        let fixture = try WriterFixture()
+        defer { fixture.remove() }
+        try fixture.writeSkill(Self.otherSkillName, in: .user)
+        try fixture.writeSkill(Self.skillName, in: .user)
+        _ = try fixture.writer.trash(name: Self.skillName)
+        fixture.registry.reload()
+
+        _ = try fixture.writer.emptyTrash(ids: nil, layer: nil)
+
+        #expect(fixture.registry.metadata().map(\.id) == [Self.otherSkillName])
     }
 
     // MARK: - The defaults layer is never written
@@ -595,8 +917,13 @@ struct SkillWriterTests {
         _ = try fixture.writer.edit(name: Self.skillName, path: Self.referencePath, content: Self.referenceText)
         #expect(try fixture.contents(of: .defaults) == before, "after edit")
 
-        _ = try fixture.writer.remove(name: Self.skillName)
-        #expect(try fixture.contents(of: .defaults) == before, "after remove")
+        _ = try fixture.writer.trash(name: Self.skillName)
+        #expect(try fixture.contents(of: .defaults) == before, "after trash")
+
+        _ = try fixture.writer.restore(name: Self.skillName)
+        _ = try fixture.writer.trash(name: Self.skillName)
+        _ = try fixture.writer.emptyTrash(ids: nil, layer: nil)
+        #expect(try fixture.contents(of: .defaults) == before, "after restore and empty trash")
     }
 
     // MARK: - Helpers
@@ -653,6 +980,26 @@ private struct WriterFixture {
     /// Removes each layer folder.
     func remove() {
         LayerFixtureSupport.removeDirectories(directories)
+    }
+
+    /// The time between the two trashes of `trashTwoCopies`, in seconds.
+    private static let secondsBetweenTrashes: TimeInterval = 60
+
+    /// Writes the skill `name` in the user layer and moves it to the Trash,
+    /// two times, with a later time for the second trash.
+    ///
+    /// - Parameters:
+    ///   - name: The skill name.
+    ///   - oldSuffix: The description suffix of the first copy.
+    ///   - newSuffix: The description suffix of the second copy.
+    /// - Throws: Whatever a write or a trash throws.
+    func trashTwoCopies(of name: String, oldSuffix: String, newSuffix: String) throws {
+        let start = Date()
+        for (index, suffix) in [oldSuffix, newSuffix].enumerated() {
+            try writeSkill(name, in: .user, descriptionSuffix: suffix)
+            let date = start.addingTimeInterval(Double(index) * Self.secondsBetweenTrashes)
+            _ = try writer.trash(name: name, layer: .user, at: date)
+        }
     }
 
     /// The root of the layer of `source`.

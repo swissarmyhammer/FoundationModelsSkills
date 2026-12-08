@@ -96,7 +96,7 @@ struct MarketplaceOperationRefusalTests {
     }
 
     /// A call with no `op` and the keys `id` and `layer` fits `add skill`,
-    /// `edit skill` and `remove skill`, thus it runs none of them.
+    /// `edit skill` and `trash skill`, thus it runs none of them.
     @Test func anIDAndALayerWithNoOpKeepTheSkill() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }

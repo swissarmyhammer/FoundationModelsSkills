@@ -34,7 +34,8 @@ struct SkillNounAliasTests {
         ("show", "show skill"), ("get", "show skill"),
         ("add", "add skill"), ("create", "add skill"), ("new", "add skill"),
         ("edit", "edit skill"), ("update", "edit skill"), ("change", "edit skill"),
-        ("remove", "remove skill"), ("delete", "remove skill"), ("rm", "remove skill"), ("del", "remove skill"),
+        ("trash", "trash skill"), ("remove", "trash skill"), ("delete", "trash skill"), ("rm", "trash skill"),
+        ("del", "trash skill"), ("restore", "restore skill"), ("untrash", "restore skill"),
     ], ["skill", "skills"])
     func eachVerbReachesItsOperation(verb: (alias: String, op: String), noun: String) async throws {
         let fixture = try await Fixture()
@@ -46,7 +47,10 @@ struct SkillNounAliasTests {
         fixture.reset()
         let aliased = try await fixture.call(op: "\(verb.alias) \(noun)", fields: fields)
 
-        #expect(aliased == canonical && !aliased.contains("Unknown operation"))
+        // Each trash makes a new trash id, thus the two answers of a trash
+        // differ only in it.
+        let mask = TrashTestSupport.maskingTrashIDs(in:)
+        #expect(mask(aliased) == mask(canonical) && !aliased.contains("Unknown operation"))
     }
 
     /// Each alias of `id` names the skill in an operation.
@@ -141,14 +145,19 @@ struct SkillNounAliasTests {
             try await fixture.run(
                 "mutation { addSkill(input: { \(key): \"\(Self.newSkillID)\", description: \"New.\" }) { id } }"),
             try await fixture.run("mutation { updateSkill(input: { \(key): \"\(Self.newSkillID)\", body: \"x\" }) { id } }"),
-            try await fixture.run("mutation { removeSkill(input: { \(key): \"\(Self.newSkillID)\" }) { id } }"),
+            try await fixture.run("mutation { trashSkill(input: { \(key): \"\(Self.newSkillID)\" }) { id } }"),
+            try await fixture.run("mutation { restoreSkill(input: { \(key): \"\(Self.newSkillID)\" }) { id } }"),
         ]
 
         #expect(try responses.flatMap(GraphQLTestSupport.codes(of:)).isEmpty)
     }
 
     /// Each alias of a mutation, with each alias of `layer`, resolves.
-    @Test(arguments: [("addSkill", "updateSkill", "removeSkill"), ("createSkill", "editSkill", "deleteSkill")],
+    @Test(
+        arguments: [
+            ("addSkill", "updateSkill", "trashSkill"), ("createSkill", "editSkill", "removeSkill"),
+            ("addSkill", "updateSkill", "deleteSkill"),
+        ],
         ["layer", "source", "target"])
     func eachAliasOfAMutationResolves(names: (add: String, update: String, remove: String), layer: String) async throws {
         let fixture = try await Fixture()
@@ -158,7 +167,9 @@ struct SkillNounAliasTests {
         let responses = [
             try await fixture.run("mutation { \(names.add)(input: { \(id), description: \"New.\" }) { id } }"),
             try await fixture.run("mutation { \(names.update)(input: { \(id), body: \"x\" }) { id } }"),
-            try await fixture.run("mutation { \(names.remove)(input: { \(id) }) { id } }"),
+            // The `layer` of a mutation of the Trash is a `String`.
+            try await fixture.run(
+                "mutation { \(names.remove)(input: { id: \"\(Self.newSkillID)\", \(layer): \"PROJECT\" }) { id } }"),
         ]
 
         #expect(try responses.flatMap(GraphQLTestSupport.codes(of:)).isEmpty)
@@ -171,7 +182,7 @@ struct SkillNounAliasTests {
         let fixture = try await Fixture()
         defer { fixture.remove() }
         let start = try await GraphQLTestSupport.cursor(of: fixture.graph)
-        _ = try await fixture.run("mutation { removeSkill(input: { id: \"\(Self.skillID)\" }) { id } }")
+        _ = try await fixture.run("mutation { trashSkill(input: { id: \"\(Self.skillID)\" }) { id } }")
 
         let stream = try await fixture.graph.subscribe(
             query: "subscription { \(field)(\(argument): \"\(start)\") { removed } }", variables: [:],
@@ -242,7 +253,7 @@ struct SkillNounAliasTests {
         /// Puts the layers back to the start state, and reloads the registry.
         func reset() {
             for directory in directories {
-                for id in [SkillNounAliasTests.skillID, SkillNounAliasTests.newSkillID] {
+                for id in [SkillNounAliasTests.skillID, SkillNounAliasTests.newSkillID, Trash.folderName] {
                     try? FileManager.default.removeItem(at: directory.appendingPathComponent(id))
                 }
             }

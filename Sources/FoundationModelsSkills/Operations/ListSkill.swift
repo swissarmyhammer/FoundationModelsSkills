@@ -123,13 +123,15 @@ public struct ListSkill: OperationDefinition {
     ///   and which entries `context.visibilityPredicate` accepts.
     /// - Returns: The plain text of the page, with the load instruction, or
     ///   one line when there is no skill, or the corrective text of a wrong
-    ///   filter, `limit` or `cursor`.
-    /// - Throws: The error of the token counter of the host.
+    ///   filter, `limit` or `cursor`. The filter `is:trashed` lists the Trash
+    ///   (`SkillTrashListing`).
+    /// - Throws: The error of the token counter of the host, or a
+    ///   `TrashError` of the file system.
     public func execute(in context: SkillsToolContext) async throws -> String {
-        let skills = context.visibleSkills
-        guard !skills.isEmpty else { return SkillCatalogText.emptyCatalogMessage }
         do {
-            return try await answer(over: skills)
+            let items = try SkillTrashListing.items(live: context.visibleSkills, registry: context.registry)
+            guard !items.isEmpty else { return SkillCatalogText.emptyCatalogMessage }
+            return try await answer(over: items, live: context.visibleSkills)
         } catch let error as SearchQueryError {
             return error.correctiveText
         } catch let error as PageError {
@@ -139,26 +141,40 @@ public struct ListSkill: OperationDefinition {
 
     /// Gives the text of the page.
     ///
-    /// - Parameter skills: The skills that the caller can see, in id order.
-    /// - Returns: The text.
     /// The list is the one list with a filter of the registry
-    /// (`SearchQuery.listPage`): it parses the filter, tests each skill with
-    /// the Trash default, makes the filter a part of the list, and pages.
+    /// (`SearchQuery.listPage`): it parses the filter, tests each item with the
+    /// Trash default, makes the filter a part of the list, and pages. Thus a
+    /// trashed copy is in the list only when the filter names `trashed`. A
+    /// page with a trashed copy has the lines of `SkillTrashListing`; another
+    /// page has the lines and the load instruction of `search skills`.
     ///
+    /// - Parameters:
+    ///   - items: The live skills that the caller can see and each trashed
+    ///     copy, in the order of the list.
+    ///   - live: The live skills that the caller can see, in id order.
+    /// - Returns: The text.
     /// - Throws: `SearchQueryError`, `PageError`, or the error of the token
     ///   counter.
-    private func answer(over skills: [SkillMetadata]) async throws -> String {
+    private func answer(over items: [SkillTrashListing.Item], live: [SkillMetadata]) async throws -> String {
         let request = try PageRequest(size: limit, cursor: cursor)
         let hasFilter = filter.map { !$0.isBlank } ?? false
         let page = try SearchQuery.listPage(
-            of: skills, filter: filter, order: nil, request: request, list: SkillPageList.skillsName)
+            of: items, filter: filter, order: nil, request: request, list: SkillPageList.skillsName)
         if hasFilter, page.items.isEmpty, cursor == nil, let filter {
             let query = try SearchQuery(parsing: filter, timeZone: .current)
-            return SkillCatalogText.noMatch(message: Self.noMatchMessage, unknownKeys: query.unknownKeys(in: skills))
+            return SkillCatalogText.noMatch(
+                message: Self.noMatchMessage, unknownKeys: query.unknownKeys(in: items.map(\.metadata)))
         }
+        if page.items.contains(where: { $0.trashed != nil }) {
+            return try await SkillTrashListing(filter: filter).text(of: page)
+        }
+        // A page with no trashed copy is a page of the live skills: the same
+        // list, with the same ids, thus the same cursors.
+        let livePage = try SearchQuery.listPage(
+            of: live, filter: filter, order: nil, request: request, list: SkillPageList.skillsName)
         let emptyMessage =
             cursor == nil && !hasFilter ? SkillCatalogText.emptyCatalogMessage : Self.noMoreMessage
-        return try await SkillCatalogText.listPage(page, emptyMessage: emptyMessage, nextLine: nextPageInstruction)
+        return try await SkillCatalogText.listPage(livePage, emptyMessage: emptyMessage, nextLine: nextPageInstruction)
     }
 
     /// Gives the sentence that tells the model how to get the next page.

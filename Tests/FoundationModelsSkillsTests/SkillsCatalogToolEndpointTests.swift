@@ -73,7 +73,7 @@ struct SkillsCatalogToolEndpointTests {
     /// endpoint of the same tool, with the id of the skill in the field of
     /// its kind of change.
     ///
-    /// The case of `edit skill` and `remove skill` first adds the skill. The
+    /// The case of `edit skill` and `trash skill` first adds the skill. The
     /// feed of the endpoint appends the event of that add on its own task,
     /// thus a cursor read after the add can come before that event. The case
     /// subscribes before the add, and reads the event of the add from the
@@ -115,8 +115,8 @@ struct SkillsCatalogToolEndpointTests {
         /// `edit skill`, which changes the description of the skill.
         case edit
 
-        /// `remove skill`, which deletes the skill.
-        case remove
+        /// `trash skill`, which moves the skill to the Trash.
+        case trash
 
         /// The payload of the write.
         var arguments: GeneratedContent {
@@ -131,8 +131,8 @@ struct SkillsCatalogToolEndpointTests {
                     "op": "edit skill", "id": id,
                     "content": ReloadTestSupport.skillFileContents(id: id, descriptionSuffix: "edited"),
                 ])
-            case .remove:
-                return GeneratedContent(properties: ["op": "remove skill", "id": id])
+            case .trash:
+                return GeneratedContent(properties: ["op": "trash skill", "id": id])
             }
         }
 
@@ -141,7 +141,7 @@ struct SkillsCatalogToolEndpointTests {
             switch self {
             case .add: "added"
             case .edit: "changed"
-            case .remove: "removed"
+            case .trash: "removed"
             }
         }
     }

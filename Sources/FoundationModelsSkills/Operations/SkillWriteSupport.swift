@@ -2,17 +2,17 @@ import FoundationModelsExtras
 import Operations
 
 /// The outcome of a write operation of the `skills` tool (`add skill`,
-/// `edit skill`, `remove skill`, `enable skill`, `disable skill`, `tag skill`,
-/// `untag skill`): one plain-text sentence that names the
-/// skill, the layer and the path, or a corrective message.
+/// `edit skill`, `trash skill`, `restore skill`, `empty trash`, `enable skill`,
+/// `disable skill`, `tag skill`, `untag skill`): one plain-text sentence that
+/// names the skill, the layer and the path, or a corrective message.
 ///
 /// Both cases encode as one JSON string, and `SkillsCatalogTool` gives the
 /// model that string as plain text (`PlainTextOperations`).
 public typealias SkillWriteAnswer = CorrectiveOutcome<String>
 
-/// The parts that `AddSkill`, `EditSkill` and `RemoveSkill` share: the
-/// `layer` parameter, the field parameters, the check of the layer name,
-/// and the sentence of a successful write.
+/// The parts that `AddSkill`, `EditSkill`, `TrashSkill`, `RestoreSkill` and
+/// `EmptyTrash` share: the `layer` parameter, the field parameters, the check
+/// of the layer name, and the sentence of a successful write.
 ///
 /// Each write goes to `SkillWriter`. This type only reads the `layer` value
 /// and turns the outcome of the writer into the answer of the tool.
@@ -29,12 +29,14 @@ internal enum SkillWriteSupport {
     /// The guide text of `layer`.
     ///
     /// One `layer` field of the fused schema serves each write operation,
-    /// thus the text gives the rule of the catalog contract for an add and
-    /// for each other write (D251). The `agents` tool obeys the same rule.
+    /// thus the text gives the rule of the catalog contract for an add, for
+    /// a restore and an empty of the Trash, and for each other write (D251).
+    /// The `agents` tool obeys the same rule.
     internal static let layerGuide =
         "Optional. Where to write: user (the user folder, for all projects) or project "
-        + "(the .skills folder of this project). With no layer, add skill writes user, and each other "
-        + "operation writes the highest of these layers that holds the skill."
+        + "(the .skills folder of this project). With no layer, add skill writes user, restore skill and empty "
+        + "trash read the Trash of each layer, and each other operation writes the highest of these layers that "
+        + "holds the skill."
 
     /// The `GeneratedContent` property name for `enabled`.
     internal static let enabledKey = "enabled"
@@ -148,17 +150,49 @@ internal enum SkillWriteSupport {
         layerName: String?, absentLayer: AbsentLayer, context: SkillsToolContext, sentence: Sentence,
         write: (SkillWriter, SkillWriteLayer) throws -> SkillWriteOutcome
     ) throws -> SkillWriteAnswer {
+        try answer(layerName: layerName, absentLayer: absentLayer, context: context, write: write) { result in
+            sentence.text(for: result)
+        }
+    }
+
+    /// Reads `layerName`, runs `write` with a writer of the registry of
+    /// `context`, and gives the text of its result as the answer of the tool.
+    ///
+    /// - Parameters:
+    ///   - layerName: The `layer` value of the call, in any case, or `nil`
+    ///     when the call names no layer.
+    ///   - absentLayer: The layer to write when `layerName` is `nil`.
+    ///   - context: The shared context that gives the registry.
+    ///   - write: The write, with the writer and the layer to write.
+    ///   - text: Gives the answer of a successful write.
+    /// - Returns: `.success(_:)` with the text of the result; `.corrective(_:)`
+    ///   for a layer name that is not a writable layer, or with the
+    ///   corrective of the writer.
+    /// - Throws: Whatever `write` throws: a failure of the file system. A
+    ///   coded error of a write is a corrective (``answeringCodedErrors(_:)``).
+    internal static func answer<Success>(
+        layerName: String?, absentLayer: AbsentLayer, context: SkillsToolContext,
+        write: (SkillWriter, SkillWriteLayer) throws -> CorrectiveOutcome<Success>,
+        text: (Success) -> String
+    ) throws -> SkillWriteAnswer {
         let writer = SkillWriter(registry: context.registry)
         let layer: SkillWriteLayer
         if let layerName {
             guard let named = writeLayer(named: layerName) else {
-                return .corrective(invalidLayerMessage(layerName, absentLayer: absentLayer))
+                return .corrective(invalidLayerMessage(layerName, absentSummary: absentLayer.summary))
             }
             layer = named
         } else {
             layer = absentLayer.layer(with: writer)
         }
-        return try answer(sentence: sentence) { try write(writer, layer) }
+        return try answeringCodedErrors {
+            switch try write(writer, layer) {
+            case .success(let result):
+                .success(text(result))
+            case .corrective(let message):
+                .corrective(message)
+            }
+        }
     }
 
     /// Runs a write of the tool, and gives its answer: the sentence of a
@@ -215,7 +249,7 @@ internal enum SkillWriteSupport {
     ///
     /// - Parameter name: The `layer` value of a call.
     /// - Returns: The layer, or `nil` when the value names no writable layer.
-    private static func writeLayer(named name: String) -> SkillWriteLayer? {
+    internal static func writeLayer(named name: String) -> SkillWriteLayer? {
         let key = name.lowercased()
         return key == userLayerAlias ? .user : SkillWriteLayer(rawValue: key)
     }
@@ -225,12 +259,11 @@ internal enum SkillWriteSupport {
     ///
     /// - Parameters:
     ///   - name: The refused value.
-    ///   - absentLayer: The layer of the same call with no `layer`.
+    ///   - absentSummary: What the same call with no `layer` writes.
     /// - Returns: The message, which names each writable layer and what a
     ///   call with no layer writes.
-    private static func invalidLayerMessage(_ name: String, absentLayer: AbsentLayer) -> String {
+    internal static func invalidLayerMessage(_ name: String, absentSummary: String) -> String {
         let layers = SkillWriteLayer.allCases.map { "`\($0.rawValue)`" }.joined(separator: " or ")
-        return "The layer `\(name)` is not valid. Give \(layers), or leave it out for "
-            + "\(absentLayer.summary)."
+        return "The layer `\(name)` is not valid. Give \(layers), or leave it out for \(absentSummary)."
     }
 }

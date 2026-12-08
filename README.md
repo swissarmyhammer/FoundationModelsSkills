@@ -97,8 +97,9 @@ page. See [`docs/operations.md`](docs/operations.md#the-pages).
 off. It does not load the skill.
 
 The model can also write skills. `add skill` makes a new skill from the full
-text of its `SKILL.md`, `edit skill` writes one file of a skill, and
-`remove skill` deletes a skill folder. `enable skill` and `disable skill` turn a
+text of its `SKILL.md`, `edit skill` writes one file of a skill,
+`trash skill` moves a skill folder to the Trash of its layer, `restore skill`
+puts it back, and `empty trash` deletes it for good. `enable skill` and `disable skill` turn a
 skill on and off, and `tag skill` and `untag skill` change its tags; for a
 marketplace skill they write the facts file of the user layer. The first three have the optional `layer`
 option: `user` (the user folder, for all projects) or `project` (the `.skills`
