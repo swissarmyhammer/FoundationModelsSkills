@@ -112,6 +112,22 @@ public struct ListResource: OperationDefinition {
             required: [(Self.idKey, id)], optional: [(Self.limitKey, limit), (Self.cursorKey, cursor)])
     }
 
+    /// Gives one page of the files of a skill, in the list of the files of
+    /// that skill. `list resource` and the query `listResources` both call
+    /// it, thus the two give the same page and the same cursors.
+    ///
+    /// - Parameters:
+    ///   - rows: Each file of the skill, sorted by path.
+    ///   - id: The id of the skill, the part of its list.
+    ///   - request: The size and the cursor.
+    /// - Returns: The page.
+    /// - Throws: `PageError` for a cursor that is not a cursor of this list.
+    internal static func page(
+        of rows: [ResourceRow], id: String, request: PageRequest
+    ) throws(PageError) -> Page<ResourceRow> {
+        try ListPaging.page(of: rows, id: \.path, order: nil, request: request, list: SkillPageList.resources(of: id))
+    }
+
     /// The skill definition file every listing excludes.
     private static let skillFileName = "SKILL.md"
 
@@ -143,8 +159,7 @@ public struct ListResource: OperationDefinition {
             let rows = Self.listedRows(in: overlay)
             let page: Page<ResourceRow>
             do throws(PageError) {
-                page = try ListPaging.page(
-                    of: rows, id: \.path, order: nil, request: request, list: SkillPageList.resources(of: id))
+                page = try Self.page(of: rows, id: id, request: request)
             } catch {
                 return .corrective(error.correctiveText)
             }

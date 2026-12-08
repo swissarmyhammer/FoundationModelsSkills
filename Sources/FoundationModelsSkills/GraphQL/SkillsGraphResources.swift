@@ -138,8 +138,7 @@ extension SkillsGraphResolver {
         let request = try PageRequest(size: arguments.first, cursor: arguments.after)
         let overlay = try overlay(id: arguments.id.text)
         let rows = ListResource.listedRows(in: overlay)
-        let page = try ListPaging.page(
-            of: rows, id: \.path, order: nil, request: request, list: SkillPageList.resources(of: arguments.id.text))
+        let page = try ListResource.page(of: rows, id: arguments.id.text, request: request)
         return SkillsGraphResourcePage(
             items: page.items.map(SkillsGraphResource.init), nextCursor: page.nextCursor, total: rows.count)
     }
