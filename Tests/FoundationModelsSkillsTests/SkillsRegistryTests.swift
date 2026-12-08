@@ -462,8 +462,8 @@ struct SkillsRegistryTests {
 
         let diagnostic = try #require(
             registry.diagnostics.first { $0.skillID == "arity-mismatch" && $0.severity == .advisory })
-        #expect(diagnostic.message.contains("argument-hint:"))
-        #expect(diagnostic.message.contains("arguments:"))
+        #expect(diagnostic.message.contains("argument hint"))
+        #expect(diagnostic.message.contains("arguments list"))
         #expect(diagnostic.provenance.root.path == root.path)
     }
 

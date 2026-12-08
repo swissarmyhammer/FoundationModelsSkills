@@ -1397,7 +1397,7 @@ public struct SkillsRegistry: Sendable {
     /// - Returns: The findings, in the order description, metadata, body.
     private func renderDiagnostics(of entry: CatalogEntry) -> [SkillDiagnostic] {
         let findings = Self.templatedTexts(of: entry.frontmatter).map { field, text in
-            renderDiagnostic(of: entry, problem: "`\(field)` does not render, and its raw text is used") {
+            renderDiagnostic(of: entry, problem: "The \(field) template can’t be rendered, so its raw text is used.") {
                 _ = try pipeline.renderMetadata(renderRequest(text: text, entry: entry))
             }
         }
@@ -1412,12 +1412,13 @@ public struct SkillsRegistry: Sendable {
         let request = bodyRequest(for: entry)
         guard entry.isPreloaded else {
             return renderDiagnostic(
-                of: entry, severity: .skip, problem: "`body` does not render, and a call of the skill fails"
+                of: entry, severity: .skip, problem: "The body template can’t be rendered, so the skill won’t work when it’s used."
             ) { try pipeline.checkBodySyntax(request) }
         }
         return renderDiagnostic(
             of: entry,
-            problem: "`body` does not render. The preload uses its raw text, and a call of the skill fails"
+            problem: "The body template can’t be rendered. Its raw text is preloaded, and the skill won’t work when "
+                + "it’s used."
         ) { try pipeline.checkBody(request) }
     }
 
@@ -1440,7 +1441,7 @@ public struct SkillsRegistry: Sendable {
         } catch {
             return SkillDiagnostic(
                 code: .failedRender, severity: severity, skillID: entry.id, provenance: entry.provenance,
-                message: "\(problem): \(error)")
+                message: "\(problem) \(error)")
         }
     }
 

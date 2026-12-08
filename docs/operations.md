@@ -448,6 +448,11 @@ tags. The tags design of `FoundationModelsExtras` gives the rules:
 
 ## The diagnostics
 
+The message of a finding is a text that a person reads in the app, thus it is
+in Apple's style: plain words, contractions, and no code marks. The code of a
+finding does not change, and a client matches on the code, never on the text
+(decision of the user, 2026-12-08).
+
 `list diagnostics`, the `diagnostics` query of the `skills` GraphQL endpoint and
 `registry.diagnostics` give each finding of the load of the skills. The
 `diagnostics` field of a `Skill` gives the findings of that one skill. The

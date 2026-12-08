@@ -101,9 +101,9 @@ public enum ParameterInference {
     ) -> [SkillParameter] {
         if !hintTokens.isEmpty, hintTokens.count != names.count {
             diagnostics.append(
-                "argument-hint: has \(hintTokens.count) token(s) but arguments: has \(names.count) "
-                    + "name(s); using arguments: for names/order, argument-hint: for placeholders "
-                    + "by position where available.")
+                "The argument hint has \(hintTokens.count) \(hintTokens.count == 1 ? "part" : "parts"), but the "
+                    + "arguments list has \(names.count) \(names.count == 1 ? "name" : "names"). The names and "
+                    + "their order come from the arguments list, and the hint gives the placeholders where it can.")
         }
         return names.enumerated().map { position, name in
             let hint = position < hintTokens.count ? hintTokens[position] : nil

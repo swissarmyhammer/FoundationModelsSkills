@@ -72,9 +72,9 @@ struct MarketplaceRegistryTests {
         let registry = fixture.makeRegistry()
 
         let shadow = try #require(
-            registry.diagnostics.first { $0.skillID == Self.sharedSkillID && $0.message.contains("shadows") })
-        #expect(shadow.message.contains("from marketplace `first-marketplace`"))
-        #expect(shadow.message.contains("from marketplace `second-marketplace`"))
+            registry.diagnostics.first { $0.skillID == Self.sharedSkillID && $0.message.contains("replaces") })
+        #expect(shadow.message.contains("from the marketplace “first-marketplace”"))
+        #expect(shadow.message.contains("from the marketplace “second-marketplace”"))
         #expect(shadow.message.contains(fixture.localRoot.appendingPathComponent(Self.sharedSkillID).path))
     }
 

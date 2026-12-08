@@ -166,7 +166,7 @@ struct SkillDiagnosticCodeTests {
 
         #expect(findings.map(\.code) == [.failedRender])
         let message = try #require(findings.first?.message)
-        #expect(message.hasPrefix("`\(field)` does not render, and its raw text is used: "))
+        #expect(message.hasPrefix("The \(field) template can’t be rendered, so its raw text is used. "))
         #expect(message.contains("uppercase"), "the message must have the cause: \(message)")
         #expect(contents[Self.skillID]?.diagnostics.map(\.code) == ["FAILED_RENDER"])
         #expect(try await fixture.call(op: "list diagnostics").contains("WARNING FAILED_RENDER `\(Self.skillID)`"))
@@ -185,8 +185,8 @@ struct SkillDiagnosticCodeTests {
         #expect(fixture.registry.diagnostics.count == 1 && finding.code == .failedRender)
         #expect(finding.catalogDiagnostic.severity == (isPreloaded ? .warning : .error))
         let start = isPreloaded
-            ? "`body` does not render. The preload uses its raw text, and a call of the skill fails: "
-            : "`body` does not render, and a call of the skill fails: "
+            ? "The body template can’t be rendered. Its raw text is preloaded, and the skill won’t work when it’s used. "
+            : "The body template can’t be rendered, so the skill won’t work when it’s used. "
         #expect(finding.message.hasPrefix(start))
         await #expect(throws: (any Error).self) { try await fixture.registry.call(id: Self.skillID) }
         #expect(await fixture.registry.preloadedBodies().contains(body) == isPreloaded)

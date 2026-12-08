@@ -136,7 +136,7 @@ public enum SkillValidator {
         case .skipped(let reason):
             let diagnostic = SkillDiagnostic(
                 code: .decodeFailure, severity: .skip, skillID: discovered.id, provenance: provenance,
-                message: "SKILL.md frontmatter did not decode: \(reason)")
+                message: "The SKILL.md frontmatter can’t be read. \(reason)")
             return Result(skill: nil, diagnostics: [diagnostic])
         case .decoded(let decodedSkill):
             return validateDecoded(
@@ -283,7 +283,7 @@ public enum SkillValidator {
     private static let nameChecks: [NameCheck] = [
         NameCheck(
             violates: { name, _ in name.isEmpty || name.count > 64 },
-            description: "must be 1-64 characters"),
+            description: "must be 1 to 64 characters"),
         NameCheck(
             violates: { name, _ in name.unicodeScalars.contains { !isValidNameScalar($0) } },
             description: "must contain only lowercase letters, digits, and hyphens"),
@@ -295,7 +295,7 @@ public enum SkillValidator {
             description: "must not contain consecutive hyphens"),
         NameCheck(
             violates: { name, directoryID in name != directoryID },
-            description: "must equal its directory name"),
+            description: "must match the name of its folder"),
     ]
 
     /// Rule: a present frontmatter `name:` that violates any `nameChecks`
@@ -314,8 +314,8 @@ public enum SkillValidator {
         guard !violations.isEmpty else { return nil }
         return SkillDiagnostic(
             code: .mismatchedName, severity: .warning, skillID: context.id, provenance: context.provenance,
-            message: "frontmatter name '\(name)' \(violations.joined(separator: "; ")); "
-                + "loaded under directory id '\(context.id)' anyway.")
+            message: "The name “\(name)” isn’t valid: it \(violations.joined(separator: ", and it ")). "
+                + "The skill loads as “\(context.id)”, the name of its folder.")
     }
 
     // MARK: - description: / compatibility: character limits
@@ -345,8 +345,8 @@ public enum SkillValidator {
         guard let value, !value.isEmpty, value.count > limit else { return nil }
         return SkillDiagnostic(
             code: code, severity: .warning, skillID: context.id, provenance: context.provenance,
-            message: "\(fieldName) is \(value.count) characters, exceeding the spec's \(limit)-character "
-                + "limit; kept as data.")
+            message: "The \(fieldName) is \(value.count) characters long, which is more than the limit of "
+                + "\(limit). It’s kept as data.")
     }
 
     /// Rule: `description:` over `descriptionCharacterLimit` characters draws
@@ -385,7 +385,7 @@ public enum SkillValidator {
         guard context.frontmatter.compatibility == "" else { return nil }
         return SkillDiagnostic(
             code: .emptyCompatibility, severity: .advisory, skillID: context.id, provenance: context.provenance,
-            message: "compatibility is present but empty; kept as data.")
+            message: "The compatibility value is empty. It’s kept as data.")
     }
 
     // MARK: - description: required
@@ -411,8 +411,8 @@ public enum SkillValidator {
         }
         return SkillDiagnostic(
             code: .missingDescription, severity: .warning, skillID: context.id, provenance: context.provenance,
-            message: "description is missing or empty; excluded from the model-facing surface, "
-                + "kept user-invocable.")
+            message: "This skill has no description, so the model doesn’t see it. You can still use it "
+                + "yourself.")
     }
 
     // MARK: - partial: true (retired)
@@ -430,7 +430,7 @@ public enum SkillValidator {
         guard context.frontmatter.partial == true else { return nil }
         return SkillDiagnostic(
             code: .retiredPartial, severity: .warning, skillID: context.id, provenance: context.provenance,
-            message: "'partial: true' is retired; hidden from every surface.")
+            message: "“partial: true” is no longer supported, so this skill is hidden everywhere.")
     }
 
     // MARK: - More than one layer directory of the id
@@ -453,8 +453,8 @@ public enum SkillValidator {
         guard count > 0 else { return nil }
         return SkillDiagnostic(
             code: .hiddenCopy, severity: .advisory, skillID: context.id, provenance: context.provenance,
-            message: "\(count) lower-precedence layer director\(count == 1 ? "y" : "ies") "
-                + "also hold\(count == 1 ? "s" : "") this id; the highest layer that holds a file gives it."
+            message: "\(count) \(count == 1 ? "folder" : "folders") in a lower layer also "
+                + "\(count == 1 ? "has" : "have") a skill with this name. The skill in the highest layer is used."
                 + shadowedMarketplaceSentences(context))
     }
 
@@ -471,12 +471,12 @@ public enum SkillValidator {
     ///   marketplace.
     private static func shadowedMarketplaceSentences(_ context: RuleContext) -> String {
         let winner = context.marketplaces.provenance(atLayerIndex: context.provenance.rootIndex)
-        let winnerLabel = winner.map { "marketplace `\($0.id)`" } ?? "local"
+        let winnerLabel = winner.map { "copy from the marketplace “\($0.id)”" } ?? "local copy"
         return context.lowerPrecedenceDirectories
             .compactMap { context.marketplaces.provenance(atLayerIndex: $0.rootIndex) }
             .map { loser in
-                " \(winnerLabel) `\(context.skillDirectory.path)` shadows `\(context.id)` "
-                    + "from marketplace `\(loser.id)`."
+                " The \(winnerLabel) at \(context.skillDirectory.path) replaces the copy from the "
+                    + "marketplace “\(loser.id)”."
             }
             .joined()
     }
@@ -517,8 +517,8 @@ public enum SkillValidator {
         guard count > recommendedMaximumBodyLineCount else { return nil }
         return SkillDiagnostic(
             code: .longBody, severity: .advisory, skillID: context.id, provenance: context.provenance,
-            message: "SKILL.md body is \(count) lines, exceeding the spec's recommended "
-                + "\(recommendedMaximumBodyLineCount)-line limit.")
+            message: "The SKILL.md body is \(count) lines long, which is more than the recommended "
+                + "\(recommendedMaximumBodyLineCount).")
     }
 
     // MARK: - Unknown top-level keys
@@ -534,7 +534,7 @@ public enum SkillValidator {
         guard !context.frontmatter.unknownTopLevelKeys.isEmpty else { return nil }
         return SkillDiagnostic(
             code: .unknownKey, severity: .advisory, skillID: context.id, provenance: context.provenance,
-            message: "unrecognized top-level frontmatter key(s): "
+            message: "The frontmatter has keys that aren’t recognized: "
                 + "\(context.frontmatter.unknownTopLevelKeys.joined(separator: ", ")).")
     }
 

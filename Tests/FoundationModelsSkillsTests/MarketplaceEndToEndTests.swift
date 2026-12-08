@@ -124,8 +124,8 @@ struct MarketplaceEndToEndTests {
         #expect(try await fixture.registry.call(id: betaID).contains(localBetaBody))
 
         let shadow = try #require(
-            fixture.registry.diagnostics.first { $0.skillID == betaID && $0.message.contains("shadows") })
-        #expect(shadow.message.contains("from marketplace `\(marketplaceAID)`"))
+            fixture.registry.diagnostics.first { $0.skillID == betaID && $0.message.contains("replaces") })
+        #expect(shadow.message.contains("from the marketplace “\(marketplaceAID)”"))
 
         for id in [untrustedAID, untrustedBID] {
             let error = try await #require(throws: TemplateEngineError.self) {
