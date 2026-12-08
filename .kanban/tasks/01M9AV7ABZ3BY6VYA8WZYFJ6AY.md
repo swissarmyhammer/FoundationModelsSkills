@@ -6,8 +6,8 @@ comments:
   id: 01m9b9ep6e0nqxk3ye8m8cge65
   text: 'Registry main d13c18c (e747f4b) gives `searchPage(query:filter:first:after:list:snippet:visible:canSeeTarget:) -> Page<SearchHit<Item>>`, the ONE form of the standard `search` field (coordinator decision). Use `page.map(\.item)` for a `Page<Item>`. It takes `first`/`after`, needs `list: PageList`, and a bad cursor throws `SearchCursorMismatch` (INVALID_CURSOR). It needs Extras c92d66f+. c4c2a82 removes `search(intent:limit:)` and `Match`; Skills has no caller of those. After this task, the known issue in `SkillCatalogConformanceTests.theGroupAndTheToolConform` goes.'
   timestamp: 2026-12-08T16:58:08.974917+00:00
-position_column: doing
-position_ordinal: '80'
+position_column: done
+position_ordinal: ffe380
 title: 'Step 3: searchSkills takes filter'
 ---
 ## Depends on
