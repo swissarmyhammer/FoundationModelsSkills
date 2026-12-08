@@ -60,10 +60,7 @@ struct SkillsRebuildCostTests {
         defer { fixture.remove() }
         let release = DispatchSemaphore(value: 0)
         let held = LockedCounter()
-        fixture.registry.setBeforeQueuedRebuild {
-            held.add()
-            if held.value == 1 { release.wait() }
-        }
+        fixture.registry.setBeforeQueuedRebuild { Self.holdFirstRebuild(count: held, release: release) }
         let rebuildsBefore = fixture.registry.rebuildCount
 
         await withTaskGroup(of: Void.self) { group in
@@ -101,6 +98,20 @@ struct SkillsRebuildCostTests {
     /// The count of the registries of the test of the bound.
     private static let registryCount = 50
 
+    /// The step before each queued rebuild of a registry that a test holds:
+    /// it counts the rebuild, and it holds the FIRST one until the test
+    /// signals `release`. The shared queue waits for it at that time.
+    ///
+    /// - Parameters:
+    ///   - count: The count of the queued rebuilds of the registry.
+    ///   - release: The signal of the test that lets the first rebuild go on.
+    private static func holdFirstRebuild(count: LockedCounter, release: DispatchSemaphore) {
+        count.add()
+        if count.value == 1 {
+            release.wait()
+        }
+    }
+
     /// A registry whose first queued rebuild is held until the test releases
     /// it: it holds the one shared queue of the process.
     private struct HeldQueue {
@@ -112,8 +123,7 @@ struct SkillsRebuildCostTests {
             fixture = try Fixture()
             let (release, started) = (release, started)
             fixture.registry.setBeforeQueuedRebuild {
-                started.add()
-                if started.value == 1 { release.wait() }
+                SkillsRebuildCostTests.holdFirstRebuild(count: started, release: release)
             }
         }
     }
