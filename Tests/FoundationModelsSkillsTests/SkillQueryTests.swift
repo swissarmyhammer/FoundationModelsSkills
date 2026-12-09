@@ -186,11 +186,11 @@ struct SkillQueryTests {
         defer { fixture.remove() }
         let cursor = try #require(try await fixture.page(query: "#writing || #testing", first: 1).nextCursor)
 
-        #expect(try await fixture.call(["query": "(api"]).isToolAnswer(code: "INVALID_QUERY"))
+        #expect(try await fixture.call(["query": "api ) x"]).isToolAnswer(code: "INVALID_QUERY"))
         #expect(try await fixture.call(["query": "api", "cursor": cursor]).isToolAnswer(code: "INVALID_CURSOR"))
         #expect(try await fixture.call(["query": "api", "cursor": "no"]).isToolAnswer(code: "INVALID_CURSOR"))
-        #expect(try await fixture.codes(#"{ searchSkills(query: "(api", first: 1) { nextCursor } }"#) == ["INVALID_QUERY"])
-        #expect(try await fixture.codes(#"{ skills(filter: "(api") { items { id } } }"#) == ["INVALID_QUERY"])
+        #expect(try await fixture.codes(#"{ searchSkills(query: "api ) x", first: 1) { nextCursor } }"#) == ["INVALID_QUERY"])
+        #expect(try await fixture.codes(#"{ skills(filter: "api ) x") { items { id } } }"#) == ["INVALID_QUERY"])
         #expect(
             try await fixture.codes("{ searchSkills(query: \"api\", first: 1, after: \"\(cursor)\") { nextCursor } }")
                 == ["INVALID_CURSOR"])
