@@ -7,8 +7,8 @@ import Testing
 @testable import FoundationModelsSkills
 
 /// The diagnostics of the catalog contract (D251): the code, the severity and
-/// the path of each finding, in the registry, in the `skills` GraphQL
-/// endpoint, and in `list diagnostics` of the `skills` tool.
+/// the path of each finding, in the registry and in the `skills` GraphQL
+/// endpoint. `list diagnostics` is in the GraphQL group only.
 struct SkillDiagnosticCodeTests {
     // MARK: - Constants
 
@@ -169,7 +169,10 @@ struct SkillDiagnosticCodeTests {
         #expect(message.hasPrefix("The \(field) template can’t be rendered, so its raw text is used. "))
         #expect(message.contains("uppercase"), "the message must have the cause: \(message)")
         #expect(contents[Self.skillID]?.diagnostics.map(\.code) == ["FAILED_RENDER"])
-        #expect(try await fixture.call(op: "list diagnostics").contains("WARNING FAILED_RENDER `\(Self.skillID)`"))
+        let found = try await fixture.data(of: "{ diagnostics { items { code severity id } } }")
+        let items = try #require((found["diagnostics"] as? [String: Any])?["items"] as? [[String: Any]])
+        #expect(items.map { $0["code"] as? String } == ["FAILED_RENDER"])
+        #expect(items.first?["severity"] as? String == "WARNING" && items.first?["id"] as? String == Self.skillID)
     }
 
     /// A body that does not render makes a call of the skill fail, thus the
@@ -296,37 +299,15 @@ struct SkillDiagnosticCodeTests {
         #expect(SkillChangeFeed.changes(from: before, to: after) == ChangedIDs(changed: [Self.skillID]))
     }
 
-    // MARK: - The tool
-
-    /// `list diagnostics` gives one line for each finding, for each spelling
-    /// of the op.
-    @Test(arguments: ["list diagnostics", "all diagnostics", "list diagnostic", "list_diagnostics"])
-    func listDiagnosticsGivesOneLineForEachFinding(op: String) async throws {
-        let fixture = try Fixture(texts: [Self.brokenText])
-        defer { fixture.remove() }
-
-        let answer = try await fixture.call(op: op)
-
-        #expect(
-            answer.hasPrefix("- ERROR DECODE_FAILURE `\(Self.skillID)` (`\(fixture.skillFile(inLayer: 0).path)`): "))
-        #expect(answer.split(whereSeparator: \.isNewline).count == 1)
-    }
-
-    /// `list diagnostics` with no finding gives one sentence.
-    @Test func listDiagnosticsWithNoFindingGivesOneSentence() async throws {
+    /// The root query gives no finding when the load of the skills found
+    /// no problem.
+    @Test func theRootQueryGivesNoFindingOfACleanSkill() async throws {
         let fixture = try Fixture(texts: [Self.cleanText])
         defer { fixture.remove() }
 
-        #expect(try await fixture.call(op: "list diagnostics") == "The load of the skills found no problem.")
-    }
+        let data = try await fixture.data(of: "{ diagnostics { items { code } } }")
 
-    /// `list` with the noun of a skill still lists the skills.
-    @Test(arguments: ["list skill", "list skills", "all skills"])
-    func listSkillStillListsTheSkills(op: String) async throws {
-        let fixture = try Fixture(texts: [Self.cleanText])
-        defer { fixture.remove() }
-
-        #expect(try await fixture.call(op: op).contains("Greets a person."))
+        #expect(((data["diagnostics"] as? [String: Any])?["items"] as? [Any])?.isEmpty == true)
     }
 
     // MARK: - Fixture
@@ -372,16 +353,6 @@ struct SkillDiagnosticCodeTests {
             let reply = try await GraphQLTestSupport.reply(to: query, of: SkillsGraph(registry: registry), viewer: nil)
             #expect(reply.codes.isEmpty)
             return try #require(reply.data)
-        }
-
-        /// Calls one operation of the tool with no parameter.
-        ///
-        /// - Parameter op: The op string.
-        /// - Returns: The answer.
-        /// - Throws: An error of the tool.
-        func call(op: String) async throws -> String {
-            let tool = try await SkillsTool.make(registry: registry, sandboxProbe: .fixed(false))
-            return try await tool.call(arguments: GeneratedContent(properties: ["op": op]))
         }
 
         /// Deletes the layer roots.

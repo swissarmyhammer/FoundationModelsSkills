@@ -4,8 +4,8 @@ import Testing
 
 @testable import FoundationModelsSkills
 
-/// Tests for the answers of `search skills` and `list skill` through the fused
-/// `skills` tool.
+/// Tests for the answers of `search skills` through the fused `skills` tool.
+/// `list skills` is in the GraphQL group `skills` only.
 ///
 /// A model reads each answer as plain text. The answer gives one line for
 /// each skill, `- <id>: <description>`, and then the load instruction. The
@@ -30,18 +30,12 @@ struct SearchListPlainTextTests {
     /// skill, thus the retrieval tier gives no match.
     private static let noMatchQuery = "xqzjvw"
 
-    /// A `list skill` filter that no fixture id or description holds.
-    private static let noMatchFilter = "xqzjvw"
-
     /// The fixture skill that declares no parameter and references no
     /// argument: `use skill` renders its body with no argument at all.
     private static let noArgumentSkillID = "lint"
 
     /// The answer of a search with no match, word for word from the card.
     private static let noMatchAnswer = "No skill matches this search."
-
-    /// The answer of a filtered list with no match.
-    private static let noFilterMatchAnswer = "No skill matches this filter."
 
     /// The use rule of the tool description, word for word from the card.
     private static let descriptionUseRule =
@@ -125,30 +119,6 @@ struct SearchListPlainTextTests {
             arguments: GeneratedContent(properties: ["op": "search skills", "query": Self.noMatchQuery]))
 
         #expect(answer == Self.noMatchAnswer)
-    }
-
-    // MARK: - list skill
-
-    @Test func listSkillGivesThePlainLinesAndTheLoadInstruction() async throws {
-        let registry = Self.makeFixtureRegistry()
-        let tool = try await SkillsTool.make(registry: registry)
-        let visibleIDs = registry.metadata().filter(\.isModelVisible).map(\.id)
-
-        let answer = try await tool.call(arguments: GeneratedContent(properties: ["op": "list skill"]))
-
-        #expect(
-            answer
-                == Self.skillLines(ids: visibleIDs, in: registry) + "\n\n"
-                + Self.loadInstruction(exampleID: visibleIDs[0]))
-    }
-
-    @Test func aFilteredListWithNoMatchGivesOneLine() async throws {
-        let tool = try await SkillsTool.make(registry: Self.makeFixtureRegistry())
-
-        let answer = try await tool.call(
-            arguments: GeneratedContent(properties: ["op": "list skill", "filter": Self.noMatchFilter]))
-
-        #expect(answer == Self.noFilterMatchAnswer)
     }
 
     // MARK: - The tool description

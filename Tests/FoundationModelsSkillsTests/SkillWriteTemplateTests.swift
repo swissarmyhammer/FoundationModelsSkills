@@ -5,8 +5,9 @@ import Testing
 
 @testable import FoundationModelsSkills
 
-/// A write of a `SKILL.md` whose template has a wrong syntax: the tool and the
-/// endpoint refuse it with the cause, and no file changes.
+/// A write of a `SKILL.md` whose template has a wrong syntax: the endpoint
+/// refuses it with the cause, and no file changes. The writes are in the
+/// GraphQL group `skills` only.
 struct SkillWriteTemplateTests {
     /// The skill of the fixture.
     private static let skillID = "mine"
@@ -34,62 +35,48 @@ struct SkillWriteTemplateTests {
         ("body", text(body: openTemplate)), ("body", text(body: trustedTemplate)),
     ]
 
-    // MARK: - The tool
+    // MARK: - The content of updateSkill
 
-    /// `edit skill` refuses each wrong template, and names the text and the
-    /// cause.
+    /// `updateSkill` with `content` refuses each wrong template with
+    /// `INVALID_SKILL`, names the text and the cause in its correction, and
+    /// writes nothing.
     @Test(arguments: wrongTexts)
-    func editSkillRefusesAWrongTemplate(field: String, text: String) async throws {
+    func updateSkillRefusesAWrongTemplate(field: String, text: String) async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
 
-        let answer = try await fixture.call(["op": "edit skill", "id": Self.skillID, "content": text])
+        let response = try await fixture.update(content: text)
 
-        #expect(
-            answer.toolAnswerCorrection?.hasPrefix(
-                "The `SKILL.md` of `mine` was not written: `\(field)` does not render: ") == true)
-        #expect(answer.contains("endif") || answer.contains("uppercase"), "the answer must have the cause: \(answer)")
+        #expect(try GraphQLTestSupport.codes(of: response) == ["INVALID_SKILL"])
+        #expect(response.contains("The `SKILL.md` of `mine` was not written: `\(field)` does not render: "))
+        #expect(response.contains("endif") || response.contains("uppercase"), "the response must have the cause")
         #expect(try fixture.storedText() == Self.skillText)
-    }
-
-    /// `add skill` refuses a wrong template in the separate field, and makes no
-    /// folder.
-    @Test func addSkillRefusesAWrongTemplate() async throws {
-        let fixture = try Fixture()
-        defer { fixture.remove() }
-
-        let answer = try await fixture.call(
-            ["op": "add skill", "id": "fresh", "description": "Says it.", "body": Self.openTemplate])
-
-        #expect(
-            answer.toolAnswerCorrection?.hasPrefix(
-                "The `SKILL.md` of `fresh` was not written: `body` does not render: ") == true)
-        #expect(!FileManager.default.fileExists(atPath: fixture.root.appendingPathComponent("fresh").path))
     }
 
     /// The check reads no command as a template, starts none, and opens no
     /// partial, as the check of a load.
     @Test(arguments: ["Now: !`touch ran; echo '{{ a | uppercase }}'`", #"{% include "later.md" %}"#])
-    func editSkillAcceptsACommandAndAMissingPartial(body: String) async throws {
+    func updateSkillAcceptsACommandAndAMissingPartial(body: String) async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
         let text = Self.text(body: body)
 
-        _ = try await fixture.call(["op": "edit skill", "id": Self.skillID, "content": text])
+        let response = try await fixture.update(content: text)
 
+        #expect(try GraphQLTestSupport.codes(of: response).isEmpty)
         #expect(try fixture.storedText() == text)
         let marker = fixture.root.appendingPathComponent(Self.skillID).appendingPathComponent("ran")
         #expect(!FileManager.default.fileExists(atPath: marker.path))
     }
 
     /// A write of another file of the skill has no template check.
-    @Test func editSkillOfAnotherFileHasNoTemplateCheck() async throws {
+    @Test func updateSkillOfAnotherFileHasNoTemplateCheck() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
 
-        _ = try await fixture.call(
-            ["op": "edit skill", "id": Self.skillID, "path": "notes.md", "content": Self.openTemplate])
+        let response = try await fixture.update(content: Self.openTemplate, path: "notes.md")
 
+        #expect(try GraphQLTestSupport.codes(of: response).isEmpty)
         let file = fixture.root.appendingPathComponent(Self.skillID).appendingPathComponent("notes.md")
         #expect(try String(contentsOf: file, encoding: .utf8) == Self.openTemplate)
     }
@@ -130,11 +117,20 @@ struct SkillWriteTemplateTests {
             registry = SkillsRegistry(layers: [DotfolderStack.Layer(source: .user, root: root)], mode: .open)
         }
 
-        func call(_ fields: [String: String]) async throws -> String {
-            let tool = try await SkillsTool.make(registry: registry, sandboxProbe: .fixed(false))
-            let properties: [(String, any ConvertibleToGeneratedContent)] = fields.map { ($0.key, $0.value) }
-            return try await tool.call(
-                arguments: GeneratedContent(properties: properties, uniquingKeysWith: { _, new in new }))
+        /// Runs `updateSkill` of the skill with `content`, and with `path`
+        /// when it is not `nil`.
+        ///
+        /// - Parameters:
+        ///   - content: The full new text of the file.
+        ///   - path: The file of the skill, or `nil` for the `SKILL.md`.
+        /// - Returns: The JSON text of the response.
+        /// - Throws: An error of the endpoint, or of the encoder of the text.
+        func update(content: String, path: String? = nil) async throws -> String {
+            let pathField = path.map { ", path: \"\($0)\"" } ?? ""
+            let document = "mutation { updateSkill(input: { id: \"\(SkillWriteTemplateTests.skillID)\", "
+                + "content: \(try GraphQLTestSupport.literal(content))\(pathField) }) { id } }"
+            return try await SkillsGraph(registry: registry).execute(
+                query: document, variables: [:], operationName: nil, viewer: nil)
         }
 
         func storedText() throws -> String {

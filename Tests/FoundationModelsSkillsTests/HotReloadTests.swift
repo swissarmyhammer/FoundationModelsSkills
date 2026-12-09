@@ -247,7 +247,8 @@ struct HotReloadTests {
     // MARK: - Step 3: remove
 
     /// Removes `alpha` and `charlie`, confirming `alpha`'s id disappears
-    /// from `search skills` / `list skill`, that `use skill` against it draws
+    /// from `search skills` and from the query `skills` of the endpoint, that
+    /// `use skill` against it draws
     /// the corrective naming the closest usable ids, and that `charlie`'s
     /// preloaded body no longer survives in `preloadedBodies()`.
     ///
@@ -267,8 +268,8 @@ struct HotReloadTests {
             arguments: GeneratedContent(properties: ["op": "search skills", "query": "alpha"]))
         #expect(!SkillLineReader.ids(in: searchAnswer).contains("alpha"))
 
-        let listAnswer = try await tool.call(arguments: GeneratedContent(properties: ["op": "list skill"]))
-        let listedIDs = SkillLineReader.ids(in: listAnswer)
+        let listedIDs = try await GraphQLTestSupport.reply(to: "{ skills { items { id } } }", of: tool)
+            .items(at: "skills").compactMap { $0["id"] as? String }
         #expect(!listedIDs.isEmpty, "the list must still hold a skill, or the check below proves nothing")
         #expect(!listedIDs.contains("alpha"))
 

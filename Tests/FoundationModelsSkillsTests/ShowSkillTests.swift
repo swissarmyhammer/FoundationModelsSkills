@@ -5,11 +5,13 @@ import Testing
 
 @testable import FoundationModelsSkills
 
-/// Tests for `show skill` of the `skills` tool: the fields of one skill as
-/// plain text, also for a skill that is off (D251).
+/// Tests for the fields of one skill, also of a skill that is off (D251).
+/// `show skill` is in the GraphQL group `skills` only, thus the tests read the
+/// query `skill` of the endpoint of the tool. A payload with only an `id`
+/// still loads the skill through the tool.
 ///
-/// Each test calls `SkillsCatalogTool.call(arguments:)`, as a model does, over
-/// ``Fixture``: a user layer with one skill that is on and one that is off.
+/// Each test runs over ``Fixture``: a user layer with one skill that is on and
+/// one that is off.
 struct ShowSkillTests {
     /// The skill that is on.
     private static let onSkillID = "alpha"
@@ -17,49 +19,35 @@ struct ShowSkillTests {
     /// The skill that its `enabled` key turns off.
     private static let offSkillID = "bravo"
 
-    /// An id that no skill has.
-    private static let missingSkillID = "nosuchskill"
-
     /// The description of each skill.
     private static let skillDescription = "Greets a person."
 
-    /// The body of each skill. `use skill` replaces the argument, and `show
-    /// skill` does not.
+    /// The body of each skill. `use skill` replaces the argument, and the
+    /// query `skill` does not.
     private static let body = "Say hello to $ARGUMENTS."
 
-    /// `show skill` gives each field and then the body, not rendered. `get
-    /// skill`, and the noun in the plural, give the same answer.
-    @Test(arguments: ["show skill", "get skill", "show skills", "get skills", "skill_get"])
-    func showSkillGivesEachFieldAndTheBody(op: String) async throws {
+    /// The query `skill` gives each field and the body, not rendered: the
+    /// argument of the body stays as it is.
+    @Test func theQueryGivesEachFieldAndTheBodyNotRendered() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
 
-        let answer = try await fixture.call(op: op, id: Self.onSkillID)
+        let skill = try await fixture.skill(id: Self.onSkillID)
 
-        #expect(answer.trimmingCharacters(in: .newlines) == fixture.expectedAnswer(id: Self.onSkillID, isEnabled: true))
+        #expect(skill["id"] as? String == Self.onSkillID && skill["name"] as? String == Self.onSkillID)
+        #expect(skill["description"] as? String == Self.skillDescription)
+        #expect(skill["enabled"] as? Bool == true)
+        #expect((skill["body"] as? String)?.trimmingCharacters(in: .newlines) == Self.body)
     }
 
-    /// `show skill` works for a skill that is off.
-    @Test func showSkillShowsASkillThatIsOff() async throws {
+    /// The query `skill` gives a skill that is off.
+    @Test func theQueryGivesASkillThatIsOff() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
 
-        let answer = try await fixture.call(op: "show skill", id: Self.offSkillID)
+        let skill = try await fixture.skill(id: Self.offSkillID)
 
-        #expect(
-            answer.trimmingCharacters(in: .newlines) == fixture.expectedAnswer(id: Self.offSkillID, isEnabled: false))
-    }
-
-    /// `show skill` of an id that no skill has gives the same tool answer as
-    /// `use skill`: the `NOT_FOUND` of an unusable id.
-    @Test func showSkillOfAMissingIDGivesTheAnswerOfUseSkill() async throws {
-        let fixture = try Fixture()
-        defer { fixture.remove() }
-
-        let answer = try await fixture.call(op: "show skill", id: Self.missingSkillID)
-        let useAnswer = try await fixture.call(op: "use skill", id: Self.missingSkillID)
-
-        #expect(answer.isToolAnswer(code: "NOT_FOUND") && answer == useAnswer)
+        #expect(skill["id"] as? String == Self.offSkillID && skill["enabled"] as? Bool == false)
     }
 
     /// A payload with only an `id` still loads the skill: `defaultOp` settles
@@ -105,38 +93,16 @@ struct ShowSkillTests {
             tool = try SkillsTool.make(context: ResourceTestSupport.makeContext(registry: registry))
         }
 
-        /// Calls one operation with an `id`.
+        /// Runs the query `skill` of the endpoint of the tool.
         ///
-        /// - Parameters:
-        ///   - op: The op string.
-        ///   - id: The id of the skill.
-        /// - Returns: The answer that the model reads.
-        /// - Throws: An error of the tool.
-        func call(op: String, id: String) async throws -> String {
-            try await tool.call(arguments: GeneratedContent(properties: ["op": op, "id": id]))
-        }
-
-        /// The answer of `show skill`, with no newline at its end.
-        ///
-        /// The path comes from the registry, because a temporary folder can
-        /// have a symbolic link in its path.
-        ///
-        /// - Parameters:
-        ///   - id: The id of the skill.
-        ///   - isEnabled: Whether the skill is on.
-        /// - Returns: The text.
-        func expectedAnswer(id: String, isEnabled: Bool) -> String {
-            """
-            id: \(id)
-            name: \(id)
-            description: \(ShowSkillTests.skillDescription)
-            path: \(registry.skillContents()[id]?.path ?? "")
-            layer: user (\(registry.skillContents()[id]?.layerRoot ?? ""))
-            enabled: \(isEnabled)
-            diagnostics: none
-
-            \(ShowSkillTests.body)
-            """
+        /// - Parameter id: The id of the skill.
+        /// - Returns: The skill object.
+        /// - Throws: An error of the endpoint, or a failure of `#require`
+        ///   when the query gives no skill.
+        func skill(id: String) async throws -> [String: Any] {
+            let reply = try await GraphQLTestSupport.reply(
+                to: "{ skill(id: \"\(id)\") { id name description enabled body } }", of: tool)
+            return try #require(reply.data?["skill"] as? [String: Any])
         }
 
         /// Deletes the layer root.

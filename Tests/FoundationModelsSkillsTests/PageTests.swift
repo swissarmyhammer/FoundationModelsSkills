@@ -110,27 +110,6 @@ struct PageTests {
         #expect(pages.flatMap { $0 } == (1...Self.fileCount).map { String(format: "file-%02d.txt", $0) })
     }
 
-    // MARK: - show skill with no id
-
-    /// `show skill` with no id gives the first page of `list skills`: the
-    /// same 10 skills and the same cursor (decision of the user, 2026-12-07).
-    /// The shared tool of FoundationModelsExtras gives it, thus the call goes
-    /// through the tool. A blank id is not an absent id: it gives `NOT_FOUND`.
-    @Test func showSkillWithNoIDGivesTheFirstPageOfTheList() async throws {
-        let fixture = try Fixture()
-        defer { fixture.remove() }
-        let tool = try SkillsTool.make(context: fixture.context)
-
-        let shown = try await tool.call(arguments: ToolArguments.generatedContent(["op": ShowSkill.opString]))
-        let listed = try await tool.call(arguments: ToolArguments.generatedContent(["op": ListSkill.opString]))
-        let blank = try await tool.call(arguments: ToolArguments.generatedContent(["op": ShowSkill.opString, "id": ""]))
-
-        #expect(shown == listed)
-        #expect(SkillLineReader.ids(in: shown) == Array(Self.ids.prefix(ListPaging.defaultSize)))
-        #expect(SkillLineReader.cursor(in: shown) != nil)
-        #expect(blank.isToolAnswer(code: "NOT_FOUND"))
-    }
-
     // MARK: - A wrong limit or cursor
 
     @Test func aWrongLimitOrCursorGivesACode() async throws {

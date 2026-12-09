@@ -117,13 +117,13 @@ struct SkillsCatalogToolTests {
 
         let properties = try Self.properties(in: tool.parameters)
         let opProperty = try Self.property(named: OperationKeys.opFieldName, in: tool.parameters)
-        let fieldNames = Set(tool.operations.flatMap { $0.parameters.map(\.name) })
+        let fieldNames = Set(tool.operationTool.modelOperations.flatMap { $0.parameters.map(\.name) })
 
         // The op choices are the model form (Extras 99f06b8): the verb alone
         // for the noun of the tool, and the verb and the noun for another noun.
         #expect(
             opProperty["enum"] as? [String]
-                == ModelOperationName.of(descriptors: tool.operationDescriptors, inTool: ListSkill.noun).map(\.op))
+                == ModelOperationName.of(descriptors: tool.modelOperationDescriptors, inTool: ListSkill.noun).map(\.op))
         #expect(Set(properties.keys) == fieldNames.union([OperationKeys.opFieldName]))
     }
 
@@ -207,18 +207,18 @@ struct SkillsCatalogToolTests {
     /// NOT_FOUND corrective with the search call.
     private static let unknownSkillID = "no-such-skill"
 
-    /// The page size of the list call: one skill, thus the list has more
-    /// than one page and the answer names the call of the next page.
+    /// The page size of the second search call: one skill, thus the search
+    /// has more than one page and the answer names the call of the next
+    /// page.
     private static let onePage = 1
 
-    /// The calls whose answers name an op: a search, a list with more than
-    /// one page, a show, a use, a list of resources, and a use of an
-    /// unknown id.
+    /// The calls of the tool operations whose answers name an op: a search,
+    /// a search with more than one page, a use, a list of resources, and a
+    /// use of an unknown id.
     private static var callsThatNameAnOp: [GeneratedContent] {
         [
             GeneratedContent(properties: ["op": "search", "query": anyQuery]),
-            GeneratedContent(properties: ["op": "list", "limit": onePage]),
-            GeneratedContent(properties: ["op": "show", "id": skillWithFilesID]),
+            GeneratedContent(properties: ["op": "search", "query": anyQuery, "limit": onePage]),
             GeneratedContent(properties: ["op": "use", "id": skillWithFilesID]),
             GeneratedContent(properties: ["op": "list resource", "id": skillWithFilesID]),
             GeneratedContent(properties: ["op": "use", "id": unknownSkillID]),

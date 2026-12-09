@@ -6,17 +6,15 @@ import Testing
 @testable import FoundationModelsSkills
 
 /// The `skills` tool and the `skills` endpoint agree with the catalog contract
-/// for the noun `skill` (D250, D251): the check of Extras, and one test for
-/// each catalog operation that the two sides do the same work.
+/// for the noun `skill` (D250, D251): the checks of Extras, and the catalog
+/// operations of the endpoint. The catalog operations but `search skills` are
+/// in the GraphQL group `skills` only, thus their tests read the endpoint.
 struct SkillCatalogConformanceTests {
     /// The skill of the user layer of each fixture.
     private static let skillID = "mine"
 
     /// A second skill of the user layer.
     private static let otherSkillID = "other"
-
-    /// The skill whose file does not decode.
-    private static let brokenSkillID = "broken"
 
     /// The id of a skill that a test adds.
     private static let newSkillID = "fresh"
@@ -67,30 +65,19 @@ struct SkillCatalogConformanceTests {
 
     // MARK: - The reads
 
-    /// `list skills` and the query `skills` give the same skills, with and
-    /// with no filter.
-    @Test(arguments: [nil, filterText, missingSkillID])
-    func theListsAreEqual(filter: String?) async throws {
+    /// The query `skills` gives the skills that match the filter, and each
+    /// skill with no filter. `list skills` is in the GraphQL group only.
+    @Test(arguments: [
+        (nil, [skillID, otherSkillID]), (filterText, [otherSkillID]), (missingSkillID, []),
+    ] as [(String?, [String])])
+    func theListGivesTheSkillsOfTheFilter(filter: String?, expected: [String]) async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
 
-        let answer = try await fixture.call(op: "list skills", filter.map { ["filter": $0] } ?? [:])
-        let data = try #require(
-            try await fixture.run("{ skills\(filter.map { "(filter: \"\($0)\")" } ?? "") { items { id } } }").data)
-        let page = try #require(data["skills"] as? [String: Any])
-        let skills = try #require(page["items"] as? [[String: Any]])
+        let skills = try await fixture.run("{ skills\(filter.map { "(filter: \"\($0)\")" } ?? "") { items { id } } }")
+            .items(at: "skills")
 
-        #expect(SkillLineReader.ids(in: answer) == skills.compactMap { $0["id"] as? String })
-    }
-
-    /// The filter gives only the skill that matches.
-    @Test func theFilterGivesTheSkillThatMatches() async throws {
-        let fixture = try Fixture()
-        defer { fixture.remove() }
-
-        let answer = try await fixture.call(op: "list skills", ["filter": Self.filterText])
-
-        #expect(SkillLineReader.ids(in: answer) == [Self.otherSkillID])
+        #expect(skills.compactMap { $0["id"] as? String } == expected)
     }
 
     /// The page of the query `skills` has `unknownKeys` (Extras K2): an empty
@@ -110,90 +97,10 @@ struct SkillCatalogConformanceTests {
         #expect(fullPage["unknownKeys"] as? [String] == [])
     }
 
-    /// `show skills` with no `id` gives the list.
-    @Test(arguments: ["show skills", "get skills", "show skill"])
-    func showWithNoIDGivesTheList(op: String) async throws {
-        let fixture = try Fixture()
-        defer { fixture.remove() }
-
-        #expect(try await fixture.call(op: op) == (try await fixture.call(op: "list skills")))
-    }
-
-    /// `show skill` and the query `skill` give the same fields.
-    @Test func theShownSkillsAreEqual() async throws {
-        let fixture = try Fixture()
-        defer { fixture.remove() }
-
-        let answer = try await fixture.call(op: "show skill", ["id": Self.skillID])
-        let data = try #require(
-            try await fixture.run(
-                "{ skill(id: \"\(Self.skillID)\") { id name description path layer { name root } enabled body } }"
-            ).data)
-        let skill = try #require(data["skill"] as? [String: Any])
-        let layer = try #require(skill["layer"] as? [String: Any])
-        let field = { (name: String) in skill[name] as? String ?? "" }
-        let layerName = (layer["name"] as? String ?? "").lowercased()
-
-        #expect(
-            answer == """
-                id: \(field("id"))
-                name: \(field("name"))
-                description: \(field("description"))
-                path: \(field("path"))
-                layer: \(layerName) (\(layer["root"] as? String ?? ""))
-                enabled: \(skill["enabled"] as? Bool ?? false)
-                diagnostics: none
-
-                \(field("body"))
-                """)
-    }
-
-    /// For an unknown id, `show skill` gives `NOT_FOUND` and the query gives
-    /// null. The contract permits this difference.
-    @Test func anUnknownIDGivesNotFoundInTheToolAndNullInTheQuery() async throws {
-        let fixture = try Fixture()
-        defer { fixture.remove() }
-
-        let answer = try await fixture.call(op: "show skill", ["id": Self.missingSkillID])
-        let reply = try await fixture.run("{ skill(id: \"\(Self.missingSkillID)\") { id } }")
-
-        #expect(answer.isToolAnswer(code: "NOT_FOUND"))
-        #expect(reply.data?["skill"] is NSNull && reply.codes.isEmpty)
-    }
-
-    /// `list diagnostics` and the query `diagnostics` give the same findings.
-    @Test func theDiagnosticsAreEqual() async throws {
-        let fixture = try Fixture()
-        defer { fixture.remove() }
-        try fixture.write("---\nname: [unterminated\n---\nBody.\n", id: Self.brokenSkillID)
-
-        let answer = try await fixture.call(op: "list diagnostics")
-        let diagnostics = try await fixture.run("{ diagnostics { items { code severity id path message } } }")
-            .items(at: "diagnostics")
-        let lines = diagnostics.map { diagnostic in
-            let field = { (name: String) in diagnostic[name] as? String ?? "" }
-            return "- \(field("severity")) \(field("code")) `\(field("id"))` (`\(field("path"))`): \(field("message"))"
-        }
-
-        #expect(!lines.isEmpty && answer == lines.joined(separator: "\n"))
-    }
-
     // MARK: - The writes
 
-    /// One write, as a call of the tool and as a mutation of the endpoint.
+    /// One write: a mutation of the endpoint and its input.
     struct Write: Sendable, CustomTestStringConvertible {
-        /// The op of the tool.
-        let op: String
-
-        /// The text fields of the call.
-        let fields: [String: String]
-
-        /// The `enabled` field of the call, or `nil`.
-        var enabled: Bool?
-
-        /// The `tags` field of the call, or `nil`.
-        var tags: [String]?
-
         /// The mutation of the endpoint.
         let mutation: String
 
@@ -201,86 +108,54 @@ struct SkillCatalogConformanceTests {
         let input: String
 
         /// The name of the case.
-        var testDescription: String { "\(op) \(input)" }
+        var testDescription: String { "\(mutation) \(input)" }
     }
 
-    /// The writes: each operation, and each way to give the fields.
+    /// The writes: each mutation, and each way to give the fields.
     private static let writes = [
+        Write(mutation: "addSkill", input: #"id: "fresh", description: "Says hi.", body: "Say hi.""#),
+        Write(mutation: "addSkill", input: #"id: "fresh", description: "Says hi.", enabled: false"#),
+        Write(mutation: "addSkill", input: #"id: "fresh", description: "Says hi.", enabled: true"#),
         Write(
-            op: "add skill", fields: ["id": newSkillID, "description": "Says hi.", "body": "Say hi."],
-            mutation: "addSkill", input: #"id: "fresh", description: "Says hi.", body: "Say hi.""#),
-        Write(
-            op: "add skill", fields: ["id": newSkillID, "description": "Says hi."], enabled: false,
-            mutation: "addSkill", input: #"id: "fresh", description: "Says hi.", enabled: false"#),
-        Write(
-            op: "add skill", fields: ["id": newSkillID, "description": "Says hi."], enabled: true,
-            mutation: "addSkill", input: #"id: "fresh", description: "Says hi.", enabled: true"#),
-        Write(
-            op: "add skill",
-            fields: ["id": newSkillID, "content": "---\nname: fresh\ndescription: Says hi.\n---\nSay hi.\n"],
             mutation: "addSkill",
             input: #"id: "fresh", content: "---\nname: fresh\ndescription: Says hi.\n---\nSay hi.\n""#),
-        Write(
-            op: "edit skill", fields: ["id": skillID, "description": "Says hi.", "body": "Say hi."],
-            mutation: "updateSkill", input: #"id: "mine", description: "Says hi.", body: "Say hi.""#),
-        Write(
-            op: "edit skill", fields: ["id": skillID, "path": "notes.md", "content": "A note."],
-            mutation: "updateSkill", input: #"id: "mine", path: "notes.md", content: "A note.""#),
-        Write(
-            op: "trash skill", fields: ["id": skillID], mutation: "trashSkill", input: #"id: "mine""#),
-        Write(
-            op: "remove skill", fields: ["id": skillID], mutation: "removeSkill", input: #"id: "mine""#),
-        Write(
-            op: "disable skill", fields: ["id": skillID], mutation: "updateSkill",
-            input: #"id: "mine", enabled: false"#),
-        Write(
-            op: "enable skill", fields: ["id": skillID], mutation: "updateSkill", input: #"id: "mine", enabled: true"#),
-        Write(
-            op: "tag skill", fields: ["id": skillID], tags: ["Bug Fix", "review"], mutation: "updateSkill",
-            input: #"id: "mine", addTags: ["Bug Fix", "review"]"#),
+        Write(mutation: "updateSkill", input: #"id: "mine", description: "Says hi.", body: "Say hi.""#),
+        Write(mutation: "updateSkill", input: #"id: "mine", path: "notes.md", content: "A note.""#),
+        Write(mutation: "trashSkill", input: #"id: "mine""#),
+        Write(mutation: "removeSkill", input: #"id: "mine""#),
+        Write(mutation: "updateSkill", input: #"id: "mine", enabled: false"#),
+        Write(mutation: "updateSkill", input: #"id: "mine", enabled: true"#),
+        Write(mutation: "updateSkill", input: #"id: "mine", addTags: ["Bug Fix", "review"]"#),
     ]
 
-    /// A write of the tool and the same write of the endpoint leave the same
-    /// files.
+    /// Each write of the endpoint gives no error and changes the files of the
+    /// layer.
     @Test(arguments: writes)
-    func theWritesLeaveTheSameFiles(write: Write) async throws {
-        let (toolSide, endpointSide) = (try Fixture(), try Fixture())
-        defer {
-            toolSide.remove()
-            endpointSide.remove()
-        }
-        let before = try toolSide.files()
+    func eachWriteChangesTheFiles(write: Write) async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let before = try fixture.files()
 
-        _ = try await toolSide.call(op: write.op, write.fields, enabled: write.enabled, tags: write.tags)
-        let reply = try await endpointSide.run("mutation { \(write.mutation)(input: { \(write.input) }) { id } }")
+        let reply = try await fixture.run("mutation { \(write.mutation)(input: { \(write.input) }) { id } }")
 
         #expect(reply.codes.isEmpty)
-        #expect(try toolSide.files() != before)
-        #expect(try toolSide.files() == endpointSide.files())
+        #expect(try fixture.files() != before)
     }
 
-    /// `untag skill` of the tool and `removeTags` of `updateSkill` leave the
-    /// same files. Each side first gets the same tags from `tag skill`, thus
-    /// the removal changes the file.
-    @Test func theRemovalOfATagLeavesTheSameFiles() async throws {
-        let (toolSide, endpointSide) = (try Fixture(), try Fixture())
-        defer {
-            toolSide.remove()
-            endpointSide.remove()
-        }
-        let tags = ["Bug Fix", "review"]
-        for side in [toolSide, endpointSide] {
-            _ = try await side.call(op: "tag skill", ["id": Self.skillID], tags: tags)
-        }
-        let before = try toolSide.files()
+    /// `removeTags` of `updateSkill` takes a tag off the skill, in any
+    /// spelling of the tag, and keeps the other tags.
+    @Test func theRemovalOfATagKeepsTheOtherTags() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        _ = try await fixture.run(#"mutation { updateSkill(input: { id: "mine", addTags: ["Bug Fix", "review"] }) { id } }"#)
+        let before = try fixture.files()
 
-        _ = try await toolSide.call(op: "untag skill", ["id": Self.skillID], tags: ["bug-fix"])
-        let reply = try await endpointSide.run(
-            #"mutation { updateSkill(input: { id: "mine", removeTags: ["bug-fix"] }) { id } }"#)
+        let reply = try await fixture.run(
+            #"mutation { updateSkill(input: { id: "mine", removeTags: ["bug-fix"] }) { tags } }"#)
 
         #expect(reply.codes.isEmpty)
-        #expect(try toolSide.files() != before)
-        #expect(try toolSide.files() == endpointSide.files())
+        #expect(try fixture.files() != before)
+        #expect((reply.data?["updateSkill"] as? [String: Any])?["tags"] as? [String] == ["review"])
     }
 
     /// An add with `enabled` false makes a skill that is off.
@@ -288,24 +163,22 @@ struct SkillCatalogConformanceTests {
         let fixture = try Fixture()
         defer { fixture.remove() }
 
-        _ = try await fixture.call(op: "add skill", ["id": Self.newSkillID, "description": "Says hi."], enabled: false)
+        _ = try await fixture.run(
+            #"mutation { addSkill(input: { id: "fresh", description: "Says hi.", enabled: false }) { id } }"#)
 
         #expect(fixture.registry.records().first { $0.id == Self.newSkillID }?.isEnabled == false)
     }
 
-    /// An add with `content` and `enabled` writes nothing on the two sides.
+    /// An add with `content` and `enabled` gives `INVALID_SKILL` and writes
+    /// nothing.
     @Test func anAddWithContentAndEnabledWritesNothing() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
         let before = try fixture.files()
-        let content = "---\nname: fresh\ndescription: Says hi.\n---\n"
 
-        let answer = try await fixture.call(
-            op: "add skill", ["id": Self.newSkillID, "content": content], enabled: false)
         let reply = try await fixture.run(
             #"mutation { addSkill(input: { id: "fresh", content: "Say hi.", enabled: false }) { id } }"#)
 
-        #expect(answer.contains("Give `content`, or give the separate fields"))
         #expect(reply.codes == ["INVALID_SKILL"])
         #expect(try fixture.files() == before)
     }
@@ -313,6 +186,8 @@ struct SkillCatalogConformanceTests {
     // MARK: - Fixture
 
     /// A user layer with two skills, and the tool and the endpoint over it.
+    /// The check of Extras reads the tool; each other test reads the
+    /// endpoint.
     private struct Fixture {
         /// The root of the user layer.
         private let root: URL
@@ -349,26 +224,6 @@ struct SkillCatalogConformanceTests {
         func write(_ text: String, id: String) throws {
             _ = try LayerFixtureSupport.writeTextFile(text, at: "\(id)/\(SkillDiscovery.skillFileName)", in: root)
             registry.reload()
-        }
-
-        /// Calls one operation of the tool.
-        ///
-        /// - Parameters:
-        ///   - op: The op string.
-        ///   - fields: The text fields of the call.
-        ///   - enabled: The `enabled` field, or `nil`.
-        ///   - tags: The `tags` field, or `nil`.
-        /// - Returns: The answer.
-        /// - Throws: An error of the tool.
-        func call(
-            op: String, _ fields: [String: String] = [:], enabled: Bool? = nil, tags: [String]? = nil
-        ) async throws -> String {
-            var properties: [(String, any ConvertibleToGeneratedContent)] = [("op", op)]
-            properties += fields.map { ($0.key, $0.value) }
-            if let enabled { properties.append(("enabled", enabled)) }
-            if let tags { properties.append(("tags", tags)) }
-            return try await tool.call(
-                arguments: GeneratedContent(properties: properties, uniquingKeysWith: { _, new in new }))
         }
 
         /// Runs one document on the endpoint.

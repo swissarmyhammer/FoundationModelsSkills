@@ -230,7 +230,10 @@ struct SkillsCLITests {
         #expect(try Self.decodedText(cliResult.output) == modelOutput)
     }
 
-    @Test func listVerbRoundTripsToTheIdenticalModelDispatchOutputForAModelVisibleFilter() async throws {
+    /// `list skills` is in the GraphQL group only, thus a model does not
+    /// call it. The command line has it, and gives the answer of the host
+    /// dispatch of the tool (`perform(_:)`).
+    @Test func listVerbRoundTripsToTheIdenticalHostDispatchOutputForAModelVisibleFilter() async throws {
         let registry = FixtureLibrary.makeProjectRegistry()
         let driver = try SkillsCLI.makeDriver(registry: registry)
         let modelTool = try FixtureLibrary.makeSkillsTool(registry: registry)
@@ -239,8 +242,8 @@ struct SkillsCLITests {
         // agree is visible -- the two dispatch paths must therefore agree on
         // the whole payload, not merely overlap.
         let cliResult = await driver.run(arguments: ["skill", "list", "--filter", "commit"])
-        let modelOutput = try await modelTool.call(
-            arguments: GeneratedContent(properties: ["op": "list skill", "filter": "commit"]))
+        let modelOutput = try await modelTool.perform(
+            GeneratedContent(properties: ["op": "list skill", "filter": "commit"]))
 
         #expect(cliResult.exitCode == 0)
         #expect(try Self.decodedText(cliResult.output) == modelOutput)

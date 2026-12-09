@@ -17,6 +17,10 @@ enum GraphQLTestSupport {
         /// The `extensions.code` of each error.
         let codes: [String]
 
+        /// The `extensions.correction` of each error that has one: the text
+        /// for a model.
+        let corrections: [String]
+
         /// Reads a response.
         ///
         /// - Parameter json: The JSON text of the response.
@@ -24,6 +28,7 @@ enum GraphQLTestSupport {
         init(json: String) throws {
             data = try GraphQLTestSupport.object(json)["data"] as? [String: Any]
             codes = try GraphQLTestSupport.codes(of: json)
+            corrections = try GraphQLTestSupport.extensions(of: json).compactMap { $0["correction"] as? String }
         }
 
         /// Gives the `items` of the page at `key` of `data`.
@@ -47,6 +52,37 @@ enum GraphQLTestSupport {
     /// - Throws: An error of the endpoint, or of the parse.
     static func reply(to query: String, of endpoint: SkillsGraph, viewer: GraphQLViewer?) async throws -> Reply {
         try Reply(json: await endpoint.execute(query: query, variables: [:], operationName: nil, viewer: viewer))
+    }
+
+    /// Gives the `skills` endpoint of `tool`.
+    ///
+    /// - Parameter tool: The `skills` tool.
+    /// - Returns: The endpoint.
+    /// - Throws: A failure of `#require` when the tool has no `skills`
+    ///   endpoint.
+    static func endpoint(of tool: SkillsCatalogTool) throws -> SkillsGraph {
+        try #require(tool.graphQLEndpoints.first as? SkillsGraph)
+    }
+
+    /// Runs one document on the `skills` endpoint of `tool`, with no viewer.
+    ///
+    /// - Parameters:
+    ///   - query: The document.
+    ///   - tool: The `skills` tool.
+    /// - Returns: The parsed response.
+    /// - Throws: An error of the endpoint, or of the parse.
+    static func reply(to query: String, of tool: SkillsCatalogTool) async throws -> Reply {
+        try await reply(to: query, of: endpoint(of: tool), viewer: nil)
+    }
+
+    /// Gives `text` as a GraphQL string literal: in quotation marks, with
+    /// each quotation mark, backslash and line break escaped.
+    ///
+    /// - Parameter text: The text.
+    /// - Returns: The literal.
+    /// - Throws: An error of the JSON encoder.
+    static func literal(_ text: String) throws -> String {
+        String(decoding: try JSONEncoder().encode(text), as: UTF8.self)
     }
 
     /// Reads the JSON text of one GraphQL response as a JSON object.
@@ -74,8 +110,17 @@ enum GraphQLTestSupport {
     /// - Returns: The codes, in order.
     /// - Throws: A failure of `#require` when the text is not an object.
     static func codes(of response: String) throws -> [String] {
+        try extensions(of: response).compactMap { $0["code"] as? String }
+    }
+
+    /// Gives the `extensions` object of each error of one GraphQL response.
+    ///
+    /// - Parameter response: The JSON text of the response.
+    /// - Returns: The objects, in order.
+    /// - Throws: A failure of `#require` when the text is not an object.
+    static func extensions(of response: String) throws -> [[String: Any]] {
         let errors = try object(response)["errors"] as? [[String: Any]] ?? []
-        return errors.compactMap { error in (error["extensions"] as? [String: Any])?["code"] as? String }
+        return errors.compactMap { error in error["extensions"] as? [String: Any] }
     }
 
     /// Reads the `changes` event object of one subscription response.

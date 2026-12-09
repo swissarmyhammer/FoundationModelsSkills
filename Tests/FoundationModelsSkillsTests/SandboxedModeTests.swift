@@ -348,21 +348,40 @@ private struct SandboxFixture {
         try SkillsTool.make(context: makeContext())
     }
 
-    /// Calls each op of the tool one time, and the `run script` op too,
-    /// under a `ProcessRegistryWatch`.
+    /// One call of an operation: through the tool for a tool operation, or
+    /// through the endpoint of the tool for an operation of the GraphQL
+    /// group only.
+    enum Call {
+        /// A call of the tool with this payload.
+        case tool(GeneratedContent)
+
+        /// A call of the endpoint with this document.
+        case endpoint(String)
+    }
+
+    /// Calls each operation one time, and the `run script` op too, under a
+    /// `ProcessRegistryWatch`.
     ///
-    /// The `add skill` and `edit skill` calls write a body with an injection,
+    /// The `addSkill` and `updateSkill` calls write a body with an injection,
     /// thus a write that renders the body would start the command. The watch
     /// lets each command that starts end, thus a call never waits for a
     /// command.
     ///
     /// - Returns: Each pid of the fixture that the watch saw.
-    /// - Throws: Whatever `SkillsCatalogTool.call(arguments:)` throws.
+    /// - Throws: Whatever `SkillsCatalogTool.call(arguments:)` or the
+    ///   endpoint throws.
     func callEveryOp() async throws -> Set<pid_t> {
         let tool = try makeTool()
+        let graph = try GraphQLTestSupport.endpoint(of: tool)
+        let calls = try everyOpCall()
         return try await makeWatch().pidsSeen {
-            for arguments in everyOpArguments() {
-                _ = try await tool.call(arguments: arguments)
+            for call in calls {
+                switch call {
+                case .tool(let arguments):
+                    _ = try await tool.call(arguments: arguments)
+                case .endpoint(let document):
+                    _ = try await graph.execute(query: document, variables: [:], operationName: nil, viewer: nil)
+                }
             }
         }
     }
@@ -412,33 +431,33 @@ private struct SandboxFixture {
         ])
     }
 
-    /// The payload of each op of the tool, in the order of the schema, with
-    /// the `run script` payload after `read resource`.
+    /// The call of each operation, in the order of the operations of the
+    /// tool, with the `run script` payload after `read resource`.
     ///
-    /// - Returns: The payloads.
-    private func everyOpArguments() -> [GeneratedContent] {
+    /// - Returns: The calls.
+    /// - Throws: An error of the encoder of a text.
+    private func everyOpCall() throws -> [Call] {
         let id = SandboxedModeTests.skillID
         let addedID = SandboxedModeTests.addedSkillID
+        let added = try GraphQLTestSupport.literal(skillMarkdown(id: addedID, marker: "added"))
+        let edited = try GraphQLTestSupport.literal(skillMarkdown(id: addedID, marker: "edited"))
+        let input = "input: { id: \"\(addedID)\" }"
         return [
-            GeneratedContent(properties: ["op": "search skills", "query": id]),
-            GeneratedContent(properties: ["op": "list skill"]),
-            useArguments(),
-            GeneratedContent(properties: ["op": "list resource", "id": id]),
-            GeneratedContent(properties: ["op": "read resource", "id": id, "path": SandboxedModeTests.scriptPath]),
-            runScriptArguments(),
-            GeneratedContent(properties: [
-                "op": "add skill", "id": addedID, "content": skillMarkdown(id: addedID, marker: "added"),
-            ]),
-            GeneratedContent(properties: [
-                "op": "edit skill", "id": addedID, "content": skillMarkdown(id: addedID, marker: "edited"),
-            ]),
-            GeneratedContent(properties: ["op": "use skill", "id": addedID]),
-            GeneratedContent(properties: ["op": "disable skill", "id": addedID]),
-            GeneratedContent(properties: ["op": "enable skill", "id": addedID]),
-            GeneratedContent(properties: ["op": "trash skill", "id": addedID]),
-            GeneratedContent(properties: ["op": "restore skill", "id": addedID]),
-            GeneratedContent(properties: ["op": "trash skill", "id": addedID]),
-            GeneratedContent(properties: ["op": "empty trash"]),
+            .tool(GeneratedContent(properties: ["op": "search skills", "query": id])),
+            .endpoint("{ skills { items { id } } }"),
+            .tool(useArguments()),
+            .tool(GeneratedContent(properties: ["op": "list resource", "id": id])),
+            .tool(GeneratedContent(properties: ["op": "read resource", "id": id, "path": SandboxedModeTests.scriptPath])),
+            .tool(runScriptArguments()),
+            .endpoint("mutation { addSkill(input: { id: \"\(addedID)\", content: \(added) }) { id } }"),
+            .endpoint("mutation { updateSkill(input: { id: \"\(addedID)\", content: \(edited) }) { id } }"),
+            .tool(GeneratedContent(properties: ["op": "use skill", "id": addedID])),
+            .endpoint("mutation { updateSkill(input: { id: \"\(addedID)\", enabled: false }) { id } }"),
+            .endpoint("mutation { updateSkill(input: { id: \"\(addedID)\", enabled: true }) { id } }"),
+            .endpoint("mutation { trashSkill(\(input)) { id } }"),
+            .endpoint("mutation { restoreSkill(\(input)) { id } }"),
+            .endpoint("mutation { trashSkill(\(input)) { id } }"),
+            .endpoint("mutation { emptyTrash(input: {}) { count } }"),
         ]
     }
 

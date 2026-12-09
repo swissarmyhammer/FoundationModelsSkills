@@ -12,9 +12,8 @@ import Testing
 /// `<id>@<short commit>`: the display id and the first characters of the
 /// commit of the snapshot.
 ///
-/// The model-facing `list skill` answer gives one line for each skill:
-/// `- <id>: <description>`. That line does not show the source, and it never
-/// shows the URL of a marketplace.
+/// The list of the `skills` endpoint gives each skill with its fields. No
+/// field shows the URL of a marketplace.
 struct MarketplaceProvenanceDisplayTests {
     /// The display id of the marketplace every case here builds.
     private static let marketplaceID = "swissarmyhammer-skills"
@@ -32,21 +31,21 @@ struct MarketplaceProvenanceDisplayTests {
     /// The id of the skill that only the local root holds.
     private static let localSkillID = "commit"
 
-    /// The text that starts the path of a URL. No `list skill` answer may
+    /// The text that starts the path of a URL. No field of the list may
     /// hold it.
     private static let urlSchemeSeparator = "://"
 
-    // MARK: - list skill
+    // MARK: - The list of the endpoint
 
-    @Test func noListSkillRowShowsTheURLOfTheMarketplace() async throws {
+    @Test func noSkillOfTheListShowsTheURLOfTheMarketplace() async throws {
         let fixture = try Fixture()
 
-        let answer = try await fixture.listSkillAnswer()
+        let response = try await fixture.listResponse()
 
         #expect(
-            SkillLineReader.ids(in: answer).contains(Self.marketplaceSkillID),
-            "the answer must list the marketplace skill, or the check below proves nothing")
-        #expect(!answer.contains(Self.urlSchemeSeparator))
+            response.contains("\"\(Self.marketplaceSkillID)\""),
+            "the response must list the marketplace skill, or the check below proves nothing")
+        #expect(!response.contains(Self.urlSchemeSeparator))
     }
 
     // MARK: - commandListing()
@@ -115,14 +114,16 @@ struct MarketplaceProvenanceDisplayTests {
         /// Dispatches one `list skill` operation through the fused tool and
         /// gives the plain answer.
         ///
-        /// The case goes through the real tool, thus it reads the text that
-        /// the model sees.
+        /// The case goes through the endpoint of the real tool, thus it
+        /// reads the response that a client sees.
         ///
-        /// - Returns: The plain text of the `list skill` answer.
-        /// - Throws: Whatever the factory or the dispatch throws.
-        func listSkillAnswer() async throws -> String {
+        /// - Returns: The JSON text of the response.
+        /// - Throws: Whatever the factory or the endpoint throws.
+        func listResponse() async throws -> String {
             let tool = try await SkillsTool.make(registry: makeRegistry())
-            return try await tool.call(arguments: GeneratedContent(properties: ["op": "list skill"]))
+            return try await GraphQLTestSupport.endpoint(of: tool).execute(
+                query: "{ skills { items { id name description path marketplaceId } } }", variables: [:],
+                operationName: nil, viewer: nil)
         }
     }
 }

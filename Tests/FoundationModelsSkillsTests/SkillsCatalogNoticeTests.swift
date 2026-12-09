@@ -65,11 +65,11 @@ struct SkillsCatalogNoticeTests {
 
     // MARK: - A write through the tool
 
-    /// `add skill` writes the file and reloads the registry, and the watcher
-    /// of the registry sees the same file. The two give one reload, thus the
-    /// session gets exactly one notice.
+    /// `addSkill` of the endpoint writes the file and reloads the registry,
+    /// and the watcher of the registry sees the same file. The two give one
+    /// reload, thus the session gets exactly one notice.
     @Test
-    func oneWriteThroughTheToolOfAWatchedRegistryPostsExactlyOneNotice() async throws {
+    func oneWriteThroughTheEndpointOfAWatchedRegistryPostsExactlyOneNotice() async throws {
         let root = try HotReloadTestSupport.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         let watch = ReloadTestSupport.GivenWatch()
@@ -89,12 +89,13 @@ struct SkillsCatalogNoticeTests {
         }
 
         try await Self.expectExactlyOneNotice(on: session, root: root, refresh: giveEvent) {
-            _ = try await tool.call(
-                arguments: GeneratedContent(properties: [
-                    "op": "add skill", "id": Self.firstAddedSkillID,
-                    "content": ReloadTestSupport.skillFileContents(id: Self.firstAddedSkillID),
-                ]))
-            // `add skill` reloads the registry itself; the watch then sees the
+            let content = try GraphQLTestSupport.literal(
+                ReloadTestSupport.skillFileContents(id: Self.firstAddedSkillID))
+            let reply = try await GraphQLTestSupport.reply(
+                to: "mutation { addSkill(input: { id: \"\(Self.firstAddedSkillID)\", content: \(content) }) { id } }",
+                of: tool)
+            #expect(reply.codes.isEmpty)
+            // `addSkill` reloads the registry itself; the watch then sees the
             // same file in its own batch, which must give no second notice.
             watch.events.give(changeAt: root.appendingPathComponent(Self.firstAddedSkillID))
             _ = await batches.next()

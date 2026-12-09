@@ -173,11 +173,9 @@ struct SkillQueryTests {
         defer { fixture.remove() }
 
         let answer = try await fixture.call(["query": "color:red"])
-        let list = try await fixture.call(["filter": "color:red"], op: "list skills")
         let page = try await fixture.page(query: "color:red", first: Self.wholePage)
 
         #expect(answer == "No skill matches this search.\nNo skill has these keys of the query: `color`.")
-        #expect(list == "No skill matches this filter.\nNo skill has these keys of the query: `color`.")
         #expect(page.ids.isEmpty && page.unknownKeys == ["color"])
     }
 
@@ -189,7 +187,6 @@ struct SkillQueryTests {
         let cursor = try #require(try await fixture.page(query: "#writing || #testing", first: 1).nextCursor)
 
         #expect(try await fixture.call(["query": "(api"]).isToolAnswer(code: "INVALID_QUERY"))
-        #expect(try await fixture.call(["filter": "(api"], op: "list skills").isToolAnswer(code: "INVALID_QUERY"))
         #expect(try await fixture.call(["query": "api", "cursor": cursor]).isToolAnswer(code: "INVALID_CURSOR"))
         #expect(try await fixture.call(["query": "api", "cursor": "no"]).isToolAnswer(code: "INVALID_CURSOR"))
         #expect(try await fixture.codes(#"{ searchSkills(query: "(api", first: 1) { nextCursor } }"#) == ["INVALID_QUERY"])
@@ -213,8 +210,6 @@ struct SkillQueryTests {
                 try await fixture.codes(#"{ searchSkills(query: "api", first: \#(size)) { nextCursor } }"#)
                     == ["INVALID_PAGE_SIZE"])
         }
-        #expect(
-            try await fixture.call(["filter": " "], op: "list skills") == (try await fixture.call([:], op: "list skills")))
         let blank = try await fixture.run(#"{ skills(filter: " ") { items { id } } }"#).items(at: "skills")
         let all = try await fixture.run("{ skills { items { id } } }").items(at: "skills")
         #expect(!all.isEmpty)
@@ -253,13 +248,12 @@ struct SkillQueryTests {
         defer { fixture.remove() }
 
         let answer = try await fixture.call(["query": query])
-        let list = try await fixture.call(["filter": query], op: "list skills")
         let searchCodes = try await fixture.codes(#"{ searchSkills(query: "\#(query)", first: 1) { nextCursor } }"#)
         let listReply = try await fixture.run(#"{ skills(filter: "\#(query)") { items { id } } }"#)
 
-        for text in [answer, list] {
-            #expect(text.isToolAnswer(code: "INVALID_QUERY") || !SkillLineReader.ids(in: text).isEmpty, "\(text.prefix(80))")
-        }
+        #expect(
+            answer.isToolAnswer(code: "INVALID_QUERY") || !SkillLineReader.ids(in: answer).isEmpty,
+            "\(answer.prefix(80))")
         #expect(searchCodes.isEmpty || searchCodes == ["INVALID_QUERY"])
         let listItems = listReply.codes.isEmpty ? try listReply.items(at: "skills") : []
         #expect(listReply.codes == ["INVALID_QUERY"] || (listReply.codes.isEmpty && !listItems.isEmpty))

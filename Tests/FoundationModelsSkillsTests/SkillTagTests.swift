@@ -31,7 +31,8 @@ struct SkillTagTests {
 
 
     /// Each spelling of the same tag, by `TagKey.isSame`, finds the tagged
-    /// skill: in the filter of a list, in the search, and in the endpoint.
+    /// skill: in the search of the tool, and in the filter of the list of the
+    /// endpoint.
     @Test(arguments: ["#bug-fix", "#BUG_FIX", "#Bug-Fix", "tags:bug_fix"])
     func eachSpellingOfTheSameTagFindsTheSkill(term: String) async throws {
         let fixture = try Self.makeFixture()
@@ -39,7 +40,6 @@ struct SkillTagTests {
         let spelling = String(term.drop { $0 == "#" }.split(separator: ":").last ?? "")
         #expect(TagKey.isSame(spelling, as: Self.writtenTag))
 
-        #expect(try await fixture.toolIDs(["op": "list skills", "filter": term]) == [Self.taggedID])
         #expect(try await fixture.toolIDs(["op": "search skills", "query": term]) == [Self.taggedID])
         #expect(try await fixture.endpointIDs(filter: term) == [Self.taggedID])
     }
@@ -51,7 +51,7 @@ struct SkillTagTests {
         defer { fixture.remove() }
         #expect(!TagKey.isSame("bugfix", as: Self.writtenTag))
 
-        #expect(try await fixture.toolIDs(["op": "list skills", "filter": "#bugfix"]).isEmpty)
+        #expect(try await fixture.toolIDs(["op": "search skills", "query": "#bugfix"]).isEmpty)
         #expect(try await fixture.endpointIDs(filter: "#bugfix").isEmpty)
     }
 }

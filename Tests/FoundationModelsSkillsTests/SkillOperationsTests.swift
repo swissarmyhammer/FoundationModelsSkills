@@ -115,18 +115,6 @@ struct SkillOperationsTests {
         #expect(SkillLineReader.ids(in: answer).first == "commit")
     }
 
-    @Test func listSkillDispatchReturnsTheLineOfEachVisibleSkill() async throws {
-        let tool = try Self.makeFixtureTool()
-        let arguments = GeneratedContent(properties: ["op": "list skill"])
-
-        let ids = SkillLineReader.ids(in: try await tool.call(arguments: arguments))
-
-        #expect(ids.contains("commit"))
-        // `deploy` is model-hidden (`disable-model-invocation: true`) and
-        // must never appear on the model-facing `list skill` surface.
-        #expect(!ids.contains("deploy"))
-    }
-
     @Test func useSkillDispatchReturnsTheRenderedBody() async throws {
         let tool = try Self.makeFixtureTool()
         let arguments = GeneratedContent(properties: ["op": "use skill", "id": "commit", "arguments": ["fix parser"]])
@@ -427,18 +415,13 @@ struct SkillOperationsTests {
     @Test func resolverAcceptsTheCanonicalOpStrings() async throws {
         let tool = try Self.makeFixtureTool()
 
-        for op in ["search skills", "list skill", "use skill"] {
-            let payload: GeneratedContent
-            switch op {
-            case "use skill":
-                payload = GeneratedContent(properties: ["op": op, "id": "commit", "arguments": ["fix parser"]])
-            case "search skills":
-                payload = GeneratedContent(properties: ["op": op, "query": "commit"])
-            default:
-                payload = GeneratedContent(properties: ["op": op])
-            }
+        let payloads = [
+            GeneratedContent(properties: ["op": "search skills", "query": "commit"]),
+            GeneratedContent(properties: ["op": "use skill", "id": "commit", "arguments": ["fix parser"]]),
+        ]
+        for payload in payloads {
             let json = try await tool.call(arguments: payload)
-            #expect(!json.contains("Unknown operation"), "\(op) should resolve, got: \(json)")
+            #expect(!json.contains("Unknown operation"), "\(payload) should resolve, got: \(json)")
         }
     }
 
@@ -458,17 +441,6 @@ struct SkillOperationsTests {
         let json = try await tool.call(arguments: arguments)
 
         #expect(json == (try await Self.renderedCommitBody()))
-    }
-
-    /// The resolver of Extras accepts the reversed order, with the noun in
-    /// either number (D251).
-    @Test(arguments: ["skill list", "skills list"])
-    func resolverAcceptsTheReversedSpellingInEitherNumber(op: String) async throws {
-        let tool = try Self.makeFixtureTool()
-
-        let answer = try await tool.call(arguments: GeneratedContent(properties: ["op": op]))
-
-        #expect(SkillLineReader.ids(in: answer).contains("commit"))
     }
 
     // MARK: - Resolver: verb aliases
@@ -551,61 +523,7 @@ struct SkillOperationsTests {
         #expect(json == (try await Self.renderedCommitBody()))
     }
 
-    @Test func getSkillAliasesToShowSkill() async throws {
-        let tool = try Self.makeFixtureTool()
-
-        let shown = try await tool.call(arguments: GeneratedContent(properties: ["op": "show skill", "id": "commit"]))
-        let got = try await tool.call(arguments: GeneratedContent(properties: ["op": "get skill", "id": "commit"]))
-
-        #expect(got == shown && got.hasPrefix("id: commit\n"))
-    }
-
-    // MARK: - Resolver: the write operations
-
-    /// A skill id that no layer of the fixture library holds.
-    private static let missingSkillID = "no-such-skill"
-
-    /// The layer of the fixture registry: `SkillsRegistry(roots:mode:)` labels
-    /// each root `project`. Each case below names it, thus a write gives the
-    /// tool answer of a refusal of `SkillWriter` and the fixture library stays
-    /// the same.
-    private static let fixtureLayer = "project"
-
-    @Test(arguments: ["trash skill", "remove skill", "delete skill", "rm skill", "del skill"])
-    func eachTrashSpellingResolvesToTrashSkill(op: String) async throws {
-        let tool = try Self.makeFixtureTool()
-        let arguments = GeneratedContent(
-            properties: ["op": op, "id": Self.missingSkillID, "layer": Self.fixtureLayer])
-
-        let answer = try await tool.call(arguments: arguments)
-
-        #expect(answer.isToolAnswer(code: "NOT_FOUND"))
-        #expect(ToolAnswer.coded(answer)?.message == "There’s no skill named “\(Self.missingSkillID)”.")
-    }
-
-    @Test(arguments: ["add skill", "create skill", "new skill"])
-    func eachAddSpellingResolvesToAddSkill(op: String) async throws {
-        let tool = try Self.makeFixtureTool()
-        let arguments = GeneratedContent(
-            properties: ["op": op, "id": "commit", "content": "Body.", "layer": Self.fixtureLayer])
-
-        let answer = try await tool.call(arguments: arguments)
-
-        #expect(answer.toolAnswerCorrection?.hasPrefix("The skill `commit` is already in the project layer.") == true)
-    }
-
-    @Test(arguments: ["edit skill", "update skill"])
-    func eachEditSpellingResolvesToEditSkill(op: String) async throws {
-        let tool = try Self.makeFixtureTool()
-        let arguments = GeneratedContent(
-            properties: ["op": op, "id": Self.missingSkillID, "content": "Body.", "layer": Self.fixtureLayer])
-
-        let answer = try await tool.call(arguments: arguments)
-
-        #expect(
-            answer.toolAnswerCorrection
-                == "The skill `\(Self.missingSkillID)` is not in the project layer. Use `add` to make it.")
-    }
+    // MARK: - Resolver: the resource operations
 
     @Test(arguments: ["list resource", "read resource", "run script"])
     func eachResourceOpStillResolvesBesideTheWriteAliases(op: String) async throws {

@@ -29,28 +29,17 @@ struct SkillNounAliasTests {
     /// singular and in the plural.
     @Test(arguments: [
         ("search", "search skills"), ("find", "search skills"), ("discover", "search skills"),
-        ("list", "list skill"), ("all", "list skill"),
         ("use", "use skill"), ("call", "use skill"), ("invoke", "use skill"),
-        ("show", "show skill"), ("get", "show skill"),
-        ("add", "add skill"), ("create", "add skill"), ("new", "add skill"),
-        ("edit", "edit skill"), ("update", "edit skill"), ("change", "edit skill"),
-        ("trash", "trash skill"), ("remove", "trash skill"), ("delete", "trash skill"), ("rm", "trash skill"),
-        ("del", "trash skill"), ("restore", "restore skill"), ("untrash", "restore skill"),
     ], ["skill", "skills"])
     func eachVerbReachesItsOperation(verb: (alias: String, op: String), noun: String) async throws {
         let fixture = try await Fixture()
         defer { fixture.remove() }
-        let id = verb.op == "add skill" ? Self.newSkillID : Self.skillID
-        let fields = ["query": Self.skillID, "id": id, "content": Self.newSkillText]
+        let fields = ["query": Self.skillID, "id": Self.skillID]
 
         let canonical = try await fixture.call(op: verb.op, fields: fields)
-        fixture.reset()
         let aliased = try await fixture.call(op: "\(verb.alias) \(noun)", fields: fields)
 
-        // Each trash makes a new trash id, thus the two answers of a trash
-        // differ only in it.
-        let mask = TrashTestSupport.maskingTrashIDs(in:)
-        #expect(mask(aliased) == mask(canonical) && !aliased.contains("Unknown operation"))
+        #expect(aliased == canonical && !aliased.contains("Unknown operation"))
     }
 
     /// Each alias of `id` names the skill in an operation.
@@ -64,27 +53,34 @@ struct SkillNounAliasTests {
         #expect(answer.contains(Fixture.body))
     }
 
-    /// Each alias of `layer` and of `content` reaches `add skill`.
+    /// Each alias of `layer` and of `content` reaches `addSkill` of the
+    /// endpoint. `add skill` is in the GraphQL group only.
     @Test(arguments: ["layer", "source", "target"], ["content", "text"])
     func eachAliasOfLayerAndContentReachesAddSkill(layerKey: String, contentKey: String) async throws {
         let fixture = try await Fixture()
         defer { fixture.remove() }
+        let content = try GraphQLTestSupport.literal(Self.newSkillText)
 
-        _ = try await fixture.call(
-            op: "add skill", fields: ["id": Self.newSkillID, contentKey: Self.newSkillText, layerKey: "project"])
+        let response = try await fixture.run(
+            "mutation { addSkill(input: { id: \"\(Self.newSkillID)\", \(contentKey): \(content), \(layerKey): PROJECT }) "
+                + "{ id } }")
 
+        #expect(try GraphQLTestSupport.codes(of: response).isEmpty)
         #expect(fixture.fileExists("\(Self.newSkillID)/SKILL.md", in: .project))
     }
 
-    /// Each alias of `path` reaches `edit skill`.
+    /// Each alias of `path` reaches `updateSkill` of the endpoint. `edit
+    /// skill` is in the GraphQL group only.
     @Test(arguments: ["path", "document", "file"])
-    func eachAliasOfPathReachesEditSkill(key: String) async throws {
+    func eachAliasOfPathReachesUpdateSkill(key: String) async throws {
         let fixture = try await Fixture()
         defer { fixture.remove() }
 
-        _ = try await fixture.call(
-            op: "edit skill", fields: ["id": Self.skillID, "content": "Notes.", key: "references/notes.md"])
+        let response = try await fixture.run(
+            "mutation { updateSkill(input: { id: \"\(Self.skillID)\", content: \"Notes.\", "
+                + "\(key): \"references/notes.md\" }) { id } }")
 
+        #expect(try GraphQLTestSupport.codes(of: response).isEmpty)
         #expect(fixture.fileExists("\(Self.skillID)/references/notes.md", in: .user))
     }
 
@@ -248,17 +244,6 @@ struct SkillNounAliasTests {
         /// - Throws: An error of the endpoint.
         func run(_ query: String) async throws -> String {
             try await graph.execute(query: query, variables: [:], operationName: nil, viewer: nil)
-        }
-
-        /// Puts the layers back to the start state, and reloads the registry.
-        func reset() {
-            for directory in directories {
-                for id in [SkillNounAliasTests.skillID, SkillNounAliasTests.newSkillID, Trash.folderName] {
-                    try? FileManager.default.removeItem(at: directory.appendingPathComponent(id))
-                }
-            }
-            try? Self.writeSkill(in: directories[0])
-            registry.reload()
         }
 
         /// Whether the layer of `source` holds the file at `path`.

@@ -6,7 +6,7 @@ import Testing
 @testable import FoundationModelsSkills
 
 /// `marketplaceId` of a skill (D249): the id of the marketplace that gives it,
-/// in the endpoint and in `show skill`. A local skill has none.
+/// in the endpoint. A local skill has none.
 struct SkillMarketplaceIDTests {
     /// The id of the fixture marketplace.
     private static let marketplaceID = "market"
@@ -34,18 +34,6 @@ struct SkillMarketplaceIDTests {
         let skill = try #require(reply.data?["skill"] as? [String: Any])
 
         #expect(skill["marketplaceId"] as? String == expected)
-    }
-
-    /// `show skill` gives the line for the marketplace skill only.
-    @Test(arguments: [(marketplaceSkillID, true), (projectSkillID, false), (sharedSkillID, false)])
-    func showSkillGivesTheMarketplaceID(id: String, hasLine: Bool) async throws {
-        let fixture = try Fixture()
-        defer { fixture.remove() }
-        let tool = try SkillsTool.make(context: ResourceTestSupport.makeContext(registry: fixture.registry))
-
-        let answer = try await tool.call(arguments: GeneratedContent(properties: ["op": "show skill", "id": id]))
-
-        #expect(answer.contains("\nmarketplaceId: \(Self.marketplaceID)\n") == hasLine)
     }
 
     /// The filter of a list finds a skill by its marketplace, in the shared

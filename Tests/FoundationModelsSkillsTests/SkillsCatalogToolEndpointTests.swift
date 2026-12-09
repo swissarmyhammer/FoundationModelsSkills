@@ -20,7 +20,7 @@ struct SkillsCatalogToolEndpointTests {
     /// A fixture skill that the endpoint gives by its id.
     private static let fixtureSkillID = "lint"
 
-    /// The skill that each write case writes through the tool. `WriteCase`
+    /// The skill that each write case writes through the endpoint. `WriteCase`
     /// reads it too, thus it is `fileprivate`.
     fileprivate static let writtenSkillID = "written"
 
@@ -67,13 +67,13 @@ struct SkillsCatalogToolEndpointTests {
         #expect(skill["id"] as? String == Self.fixtureSkillID)
     }
 
-    // MARK: - A write through the tool
+    // MARK: - A write through the endpoint
 
-    /// Each write through the tool gives one change event on the `skills`
-    /// endpoint of the same tool, with the id of the skill in the field of
-    /// its kind of change.
+    /// Each write through the `skills` endpoint of the tool gives one change
+    /// event on that endpoint, with the id of the skill in the field of its
+    /// kind of change.
     ///
-    /// The case of `edit skill` and `trash skill` first adds the skill. The
+    /// The case of `updateSkill` and `trashSkill` first adds the skill. The
     /// feed of the endpoint appends the event of that add on its own task,
     /// thus a cursor read after the add can come before that event. The case
     /// subscribes before the add, and reads the event of the add from the
@@ -82,7 +82,7 @@ struct SkillsCatalogToolEndpointTests {
     /// The case has no time limit: each wait ends on the next event of the
     /// stream.
     @Test(arguments: WriteCase.allCases)
-    func eachWriteThroughTheToolGivesOneChangeEventOnTheEndpoint(write: WriteCase) async throws {
+    func eachWriteThroughTheEndpointGivesOneChangeEvent(write: WriteCase) async throws {
         let root = try WatcherTestSupport.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         let tool = try await SkillsTool.make(
@@ -94,45 +94,46 @@ struct SkillsCatalogToolEndpointTests {
             operationName: nil, viewer: nil)
         var events = stream.makeAsyncIterator()
         if write != .add {
-            _ = try await tool.call(arguments: WriteCase.add.arguments)
+            #expect(try await GraphQLTestSupport.reply(to: WriteCase.add.document(), of: tool).codes.isEmpty)
             _ = try #require(try await events.next())
         }
 
-        _ = try await tool.call(arguments: write.arguments)
+        #expect(try await GraphQLTestSupport.reply(to: write.document(), of: tool).codes.isEmpty)
         let event = try GraphQLTestSupport.changeEvent(in: try #require(try await events.next()))
 
         #expect(event[write.changeField] as? [String] == [Self.writtenSkillID])
         #expect(try await GraphQLTestSupport.cursor(of: endpoint) == event["cursor"] as? String)
     }
 
-    /// One write operation of the tool, with its payload for
+    /// One mutation of the endpoint, with its document for
     /// ``writtenSkillID`` and the field of the change event that names the
     /// skill.
     enum WriteCase: CaseIterable, Sendable {
-        /// `add skill`, which adds the skill.
+        /// `addSkill`, which adds the skill.
         case add
 
-        /// `edit skill`, which changes the description of the skill.
+        /// `updateSkill`, which changes the description of the skill.
         case edit
 
-        /// `trash skill`, which moves the skill to the Trash.
+        /// `trashSkill`, which moves the skill to the Trash.
         case trash
 
-        /// The payload of the write.
-        var arguments: GeneratedContent {
+        /// The document of the write.
+        ///
+        /// - Returns: The mutation document.
+        /// - Throws: An error of the encoder of a string literal.
+        func document() throws -> String {
             let id = SkillsCatalogToolEndpointTests.writtenSkillID
             switch self {
             case .add:
-                return GeneratedContent(properties: [
-                    "op": "add skill", "id": id, "content": ReloadTestSupport.skillFileContents(id: id),
-                ])
+                let content = try GraphQLTestSupport.literal(ReloadTestSupport.skillFileContents(id: id))
+                return "mutation { addSkill(input: { id: \"\(id)\", content: \(content) }) { id } }"
             case .edit:
-                return GeneratedContent(properties: [
-                    "op": "edit skill", "id": id,
-                    "content": ReloadTestSupport.skillFileContents(id: id, descriptionSuffix: "edited"),
-                ])
+                let content = try GraphQLTestSupport.literal(
+                    ReloadTestSupport.skillFileContents(id: id, descriptionSuffix: "edited"))
+                return "mutation { updateSkill(input: { id: \"\(id)\", content: \(content) }) { id } }"
             case .trash:
-                return GeneratedContent(properties: ["op": "trash skill", "id": id])
+                return "mutation { trashSkill(input: { id: \"\(id)\" }) { id } }"
             }
         }
 

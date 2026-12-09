@@ -5,12 +5,13 @@ import Testing
 
 @testable import FoundationModelsSkills
 
-/// `tag skill` and `untag skill` of the `skills` tool, `addTags` and
-/// `removeTags` of `updateSkill`, and `enable skill` and `disable skill` of a
+/// `addTags` and `removeTags` of `updateSkill`, and `enabled` of a
 /// marketplace skill, by the rule of storage of the tags design of
 /// FoundationModelsExtras: a writable skill keeps its tags in its own
 /// `SKILL.md`, and a read-only skill keeps its tags and its `enabled` value in
-/// the facts file of the user layer.
+/// the facts file of the user layer. `tag skill`, `untag skill`, `enable
+/// skill` and `disable skill` are in the GraphQL group `skills` only, thus
+/// each write goes through the endpoint.
 ///
 /// Each test uses ``Fixture``: a marketplace layer with one skill, a user
 /// layer with one skill, and the tool and the endpoint over them.
@@ -61,14 +62,14 @@ struct SkillTagWriteTests {
 
     // MARK: - A writable skill
 
-    /// `tag skill` of a writable skill changes only the line of `tags` in its
+    /// `addTags` of a writable skill changes only the line of `tags` in its
     /// `SKILL.md`. Each comment, quote, blank line, unknown key, line break
     /// and the body stay byte for byte.
-    @Test func tagSkillOfAWritableSkillKeepsEachOtherByte() async throws {
+    @Test func addTagsOfAWritableSkillKeepsEachOtherByte() async throws {
         let fixture = try Fixture(localText: Self.bytesOriginal)
         defer { fixture.remove() }
 
-        _ = try await fixture.call("tag skill", id: Self.localID, tags: [Self.writtenTag])
+        _ = try await fixture.addTags(Self.localID, [Self.writtenTag])
 
         #expect(
             try fixture.localText()
@@ -76,22 +77,22 @@ struct SkillTagWriteTests {
                     of: "tags: [first] # the tags", with: "tags: [first, \(Self.writtenTag)] # the tags"))
     }
 
-    /// `tag skill` of a writable skill writes no facts file.
-    @Test func tagSkillOfAWritableSkillWritesNoFactsFile() async throws {
+    /// `addTags` of a writable skill writes no facts file.
+    @Test func addTagsOfAWritableSkillWritesNoFactsFile() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
 
-        _ = try await fixture.call("tag skill", id: Self.localID, tags: [Self.writtenTag])
+        _ = try await fixture.addTags(Self.localID, [Self.writtenTag])
 
         #expect(!FileManager.default.fileExists(atPath: fixture.factsFile.path))
     }
 
-    /// `tag skill` of a writable skill gives it the tag.
-    @Test func tagSkillOfAWritableSkillGivesItTheTag() async throws {
+    /// `addTags` of a writable skill gives it the tag.
+    @Test func addTagsOfAWritableSkillGivesItTheTag() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
 
-        _ = try await fixture.call("tag skill", id: Self.localID, tags: [Self.writtenTag])
+        _ = try await fixture.addTags(Self.localID, [Self.writtenTag])
 
         #expect(fixture.record(of: Self.localID)?.tags == [Self.writtenTag])
     }
@@ -102,30 +103,30 @@ struct SkillTagWriteTests {
         let fixture = try Fixture(localFrontmatter: "tags: [\(Self.writtenTag)]\n")
         defer { fixture.remove() }
 
-        _ = try await fixture.call("tag skill", id: Self.localID, tags: [Self.spellingVariant])
+        _ = try await fixture.addTags(Self.localID, [Self.spellingVariant])
 
         #expect(fixture.record(of: Self.localID)?.tags == [Self.writtenTag])
     }
 
-    /// `untag skill` with another spelling of a tag removes the tag of a
+    /// `removeTags` with another spelling of a tag removes the tag of a
     /// writable skill.
-    @Test func untagOfASpellingVariantRemovesTheTagOfAWritableSkill() async throws {
+    @Test func removeTagsOfASpellingVariantRemovesTheTagOfAWritableSkill() async throws {
         let fixture = try Fixture(localFrontmatter: "tags: [\(Self.writtenTag), \(Self.otherTag)]\n")
         defer { fixture.remove() }
 
-        _ = try await fixture.call("untag skill", id: Self.localID, tags: [Self.spellingVariant])
+        _ = try await fixture.removeTags(Self.localID, [Self.spellingVariant])
 
         #expect(fixture.record(of: Self.localID)?.tags == [Self.otherTag])
     }
 
-    /// `untag skill` of a writable skill removes the tag from the facts
+    /// `removeTags` of a writable skill removes the tag from the facts
     /// entry of the skill too.
-    @Test func untagOfAWritableSkillRemovesTheTagFromTheFactsEntry() async throws {
+    @Test func removeTagsOfAWritableSkillRemovesTheTagFromTheFactsEntry() async throws {
         let fixture = try Fixture(localFrontmatter: "tags: [\(Self.writtenTag)]\n")
         defer { fixture.remove() }
         try fixture.writeFacts("\(Self.localID):\n  tags: [\(Self.otherTag)]\n")
 
-        _ = try await fixture.call("untag skill", id: Self.localID, tags: [Self.otherTag])
+        _ = try await fixture.removeTags(Self.localID, [Self.otherTag])
 
         #expect(fixture.record(of: Self.localID)?.tags == [Self.writtenTag])
     }
@@ -140,71 +141,51 @@ struct SkillTagWriteTests {
 
     // MARK: - A marketplace skill
 
-    /// `tag skill` of a marketplace skill writes the facts file of the user
+    /// `addTags` of a marketplace skill writes the facts file of the user
     /// layer.
-    @Test func tagSkillOfAMarketplaceSkillWritesTheFactsFile() async throws {
+    @Test func addTagsOfAMarketplaceSkillWritesTheFactsFile() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
 
-        _ = try await fixture.call("tag skill", id: Self.marketplaceSkillID, tags: [Self.writtenTag])
+        _ = try await fixture.addTags(Self.marketplaceSkillID, [Self.writtenTag])
 
         #expect(FileManager.default.fileExists(atPath: fixture.factsFile.path))
     }
 
-    /// `tag skill` of a marketplace skill leaves its `SKILL.md` as it was.
-    @Test func tagSkillOfAMarketplaceSkillLeavesItsFileAsItWas() async throws {
+    /// `addTags` of a marketplace skill leaves its `SKILL.md` as it was.
+    @Test func addTagsOfAMarketplaceSkillLeavesItsFileAsItWas() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
         let before = try fixture.marketplaceText()
 
-        _ = try await fixture.call("tag skill", id: Self.marketplaceSkillID, tags: [Self.writtenTag])
+        _ = try await fixture.addTags(Self.marketplaceSkillID, [Self.writtenTag])
 
         #expect(try fixture.marketplaceText() == before)
     }
 
-    /// `tag skill` of a marketplace skill gives it the tag.
-    @Test func tagSkillOfAMarketplaceSkillGivesItTheTag() async throws {
-        let fixture = try Fixture()
-        defer { fixture.remove() }
-
-        _ = try await fixture.call("tag skill", id: Self.marketplaceSkillID, tags: [Self.writtenTag])
-
-        #expect(fixture.record(of: Self.marketplaceSkillID)?.tags == [Self.writtenTag])
-    }
-
-    /// The answer of `tag skill` of a marketplace skill names the facts file.
-    @Test func theAnswerOfAMarketplaceSkillNamesTheFactsFile() async throws {
-        let fixture = try Fixture()
-        defer { fixture.remove() }
-
-        let answer = try await fixture.call("tag skill", id: Self.marketplaceSkillID, tags: [Self.writtenTag])
-
-        #expect(
-            answer == "Tagged the skill `\(Self.marketplaceSkillID)` in the user layer: `\(fixture.factsFile.path)`.")
-    }
-
-    /// `untag skill` with another spelling of a tag removes the tag of a
+    /// `removeTags` with another spelling of a tag removes the tag of a
     /// marketplace skill.
-    @Test func untagOfASpellingVariantRemovesTheTagOfAMarketplaceSkill() async throws {
+    @Test func removeTagsOfASpellingVariantRemovesTheTagOfAMarketplaceSkill() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
-        _ = try await fixture.call("tag skill", id: Self.marketplaceSkillID, tags: [Self.writtenTag])
+        _ = try await fixture.addTags(Self.marketplaceSkillID, [Self.writtenTag])
 
-        _ = try await fixture.call("untag skill", id: Self.marketplaceSkillID, tags: [Self.spellingVariant])
+        _ = try await fixture.removeTags(Self.marketplaceSkillID, [Self.spellingVariant])
 
         #expect(fixture.record(of: Self.marketplaceSkillID)?.tags == [])
     }
 
-    /// `untag skill` of a tag that the read-only file of a marketplace skill
+    /// `removeTags` of a tag that the read-only file of a marketplace skill
     /// has refuses the whole call.
-    @Test func untagOfATagOfAReadOnlyFileIsRefused() async throws {
+    @Test func removeTagsOfATagOfAReadOnlyFileIsRefused() async throws {
         let fixture = try Fixture(marketplaceFrontmatter: "tags: [\(Self.writtenTag)]\n")
         defer { fixture.remove() }
 
-        let answer = try await fixture.call("untag skill", id: Self.marketplaceSkillID, tags: [Self.spellingVariant])
+        let reply = try await fixture.removeTags(Self.marketplaceSkillID, [Self.spellingVariant])
 
+        #expect(reply.codes == ["INVALID_SKILL"])
         #expect(
-            answer.toolAnswerCorrection?.hasPrefix(
+            reply.corrections.first?.hasPrefix(
                 "The tag `\(Self.spellingVariant)` is in the read-only file of `\(Self.marketplaceSkillID)`") == true)
     }
 
@@ -227,9 +208,9 @@ struct SkillTagWriteTests {
         defer { fixture.remove() }
         try fixture.writeFacts("\(Self.marketplaceSkillID):\n  tags: [\(Self.spellingVariant), \(Self.otherTag)]\n")
 
-        let answer = try await fixture.call("untag skill", id: Self.marketplaceSkillID, tags: [Self.writtenTag])
+        let reply = try await fixture.removeTags(Self.marketplaceSkillID, [Self.writtenTag])
 
-        #expect(answer.toolAnswerCorrection?.hasPrefix("The tag `\(Self.writtenTag)` is in the read-only file") == true)
+        #expect(reply.corrections.first?.hasPrefix("The tag `\(Self.writtenTag)` is in the read-only file") == true)
     }
 
     /// The refused call leaves the facts entry as it was.
@@ -238,20 +219,20 @@ struct SkillTagWriteTests {
         defer { fixture.remove() }
         try fixture.writeFacts("\(Self.marketplaceSkillID):\n  tags: [\(Self.spellingVariant), \(Self.otherTag)]\n")
 
-        _ = try await fixture.call("untag skill", id: Self.marketplaceSkillID, tags: [Self.writtenTag])
+        _ = try await fixture.removeTags(Self.marketplaceSkillID, [Self.writtenTag])
 
         #expect(fixture.record(of: Self.marketplaceSkillID)?.tags == [Self.writtenTag, Self.otherTag])
     }
 
-    /// `untag skill` of a tag that only the `metadata` map of a writable
+    /// `removeTags` of a tag that only the `metadata` map of a writable
     /// `SKILL.md` has is refused, with the text that says to move the tags.
-    @Test func untagOfANestedTagIsRefused() async throws {
+    @Test func removeTagsOfANestedTagIsRefused() async throws {
         let fixture = try Fixture(localFrontmatter: "metadata:\n  tags: [\(Self.writtenTag)]\n")
         defer { fixture.remove() }
 
-        let answer = try await fixture.call("untag skill", id: Self.localID, tags: [Self.writtenTag])
+        let reply = try await fixture.removeTags(Self.localID, [Self.writtenTag])
 
-        #expect(answer.toolAnswerCorrection?.hasSuffix("to the top-level key tags.") == true)
+        #expect(reply.corrections.first?.hasSuffix("to the top-level key tags.") == true)
     }
 
     /// Tags in the `metadata` map are read, with an advisory `INVALID_TAGS`.
@@ -274,41 +255,32 @@ struct SkillTagWriteTests {
     }
 
     /// A read-only skill in a registry with no user layer has no facts file:
-    /// a tag write or an enable gives `SKILLS_UNAVAILABLE`, the shared text of
-    /// rule (s2) unchanged, and then the one next step of this package.
+    /// a tag write or an enable gives `SKILLS_UNAVAILABLE`, with the shared
+    /// text of rule (s2) unchanged.
     @Test(arguments: [
-        (op: "tag skill", change: ItemFactsChange.tags),
-        (op: "enable skill", change: ItemFactsChange.enabled),
+        (fields: #"addTags: ["Bug Fix"]"#, change: ItemFactsChange.tags),
+        (fields: "enabled: true", change: ItemFactsChange.enabled),
     ])
-    func aReadOnlySkillWithNoUserLayerGivesACorrective(op: String, change: ItemFactsChange) async throws {
+    func aReadOnlySkillWithNoUserLayerGivesSkillsUnavailable(fields: String, change: ItemFactsChange) async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
         let projectRoot = try HotReloadTestSupport.makeTempDirectory()
         defer { LayerFixtureSupport.removeDirectories([projectRoot]) }
         let registry = fixture.provider.makeRegistry(projectRoot: projectRoot)
-        let tool = try SkillsTool.make(context: ResourceTestSupport.makeContext(registry: registry))
 
-        let arguments =
-            if case .tags = change {
-                GeneratedContent(properties: ["op": op, "id": Self.marketplaceSkillID, "tags": [Self.writtenTag]])
-            } else {
-                GeneratedContent(properties: ["op": op, "id": Self.marketplaceSkillID])
-            }
-        let answer = try await tool.call(arguments: arguments)
+        let response = try await SkillsGraph(registry: registry).execute(
+            query: "mutation { updateSkill(input: { id: \"\(Self.marketplaceSkillID)\", \(fields) }) { id } }",
+            variables: [:], operationName: nil, viewer: nil)
+        let error = try #require((try GraphQLTestSupport.object(response)["errors"] as? [[String: Any]])?.first)
 
-        let coded = try #require(ToolAnswer.coded(answer))
-
-        #expect(coded.code == "SKILLS_UNAVAILABLE")
-        #expect(coded.message == CatalogItemFacts.noFactsFileText(noun: "skill", change: change))
-        #expect(
-            coded.correction
-                == "To change the skill, use `add` with the name `\(Self.marketplaceSkillID)` in a writable layer: "
-                + "that copy overrides it.")
+        #expect(try GraphQLTestSupport.codes(of: response) == ["SKILLS_UNAVAILABLE"])
+        #expect(error["message"] as? String == CatalogItemFacts.noFactsFileText(noun: "skill", change: change))
+        #expect(try GraphQLTestSupport.extensions(of: response).first?["correction"] as? String != nil)
     }
 
     // MARK: - The search
 
-    /// After `tag skill`, each spelling of the tag finds the skill in the
+    /// After `addTags`, each spelling of the tag finds the skill in the
     /// filter of the endpoint, by `TagKey`: a writable skill and a
     /// marketplace skill.
     @Test(arguments: [
@@ -319,23 +291,9 @@ struct SkillTagWriteTests {
         let fixture = try Fixture()
         defer { fixture.remove() }
 
-        _ = try await fixture.call("tag skill", id: id, tags: [Self.writtenTag])
+        _ = try await fixture.addTags(id, [Self.writtenTag])
 
         #expect(try await fixture.endpointIDs(filter: term) == [id])
-    }
-
-    /// After `tag skill`, `#tag` in the filter of `list skills` finds the
-    /// skill: a writable skill and a marketplace skill.
-    @Test(arguments: [localID, marketplaceSkillID])
-    func aTagFindsTheSkillInTheList(id: String) async throws {
-        let fixture = try Fixture()
-        defer { fixture.remove() }
-
-        _ = try await fixture.call("tag skill", id: id, tags: [Self.writtenTag])
-        let answer = try await fixture.tool.call(
-            arguments: GeneratedContent(properties: ["op": "list skills", "filter": "#\(Self.spellingVariant)"]))
-
-        #expect(SkillLineReader.ids(in: answer) == [id])
     }
 
     /// The effective tags join the tags of the `SKILL.md` and the tags of the
@@ -352,18 +310,6 @@ struct SkillTagWriteTests {
     }
 
     // MARK: - The facts file in the catalog
-
-    /// An entry of the facts file whose id names no skill gives
-    /// `FACTS_ORPHAN` in `list diagnostics`.
-    @Test func anOrphanEntryIsInListDiagnostics() async throws {
-        let fixture = try Fixture()
-        defer { fixture.remove() }
-        try fixture.writeFacts("\(Self.orphanID):\n  tags: [\(Self.otherTag)]\n")
-
-        let answer = try await fixture.tool.call(arguments: GeneratedContent(properties: ["op": "list diagnostics"]))
-
-        #expect(answer.contains("FACTS_ORPHAN"))
-    }
 
     /// An entry of the facts file whose id names no skill gives
     /// `FACTS_ORPHAN` in the `diagnostics` query.
@@ -397,45 +343,35 @@ struct SkillTagWriteTests {
 
     // MARK: - Enable and disable of a marketplace skill
 
-    /// `disable skill` of a marketplace skill turns it off.
-    @Test func disableSkillOfAMarketplaceSkillTurnsItOff() async throws {
-        let fixture = try Fixture()
-        defer { fixture.remove() }
-
-        _ = try await fixture.call("disable skill", id: Self.marketplaceSkillID)
-
-        #expect(fixture.record(of: Self.marketplaceSkillID)?.isEnabled == false)
-    }
-
-    /// `disable skill` of a marketplace skill leaves its `SKILL.md` as it
+    /// `enabled` false of a marketplace skill leaves its `SKILL.md` as it
     /// was.
-    @Test func disableSkillOfAMarketplaceSkillLeavesItsFileAsItWas() async throws {
+    @Test func turningOffAMarketplaceSkillLeavesItsFileAsItWas() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
         let before = try fixture.marketplaceText()
 
-        _ = try await fixture.call("disable skill", id: Self.marketplaceSkillID)
+        _ = try await fixture.update(Self.marketplaceSkillID, "enabled: false")
 
         #expect(try fixture.marketplaceText() == before)
     }
 
-    /// `disable skill` of a marketplace skill takes it out of the model list.
-    @Test func disableSkillOfAMarketplaceSkillTakesItOutOfTheModelList() async throws {
+    /// `enabled` false of a marketplace skill takes it out of the model list.
+    @Test func turningOffAMarketplaceSkillTakesItOutOfTheModelList() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
 
-        _ = try await fixture.call("disable skill", id: Self.marketplaceSkillID)
+        _ = try await fixture.update(Self.marketplaceSkillID, "enabled: false")
 
         #expect(!fixture.registry.metadata().contains { $0.id == Self.marketplaceSkillID })
     }
 
-    /// `enable skill` of a marketplace skill that is off turns it on again.
-    @Test func enableSkillOfAMarketplaceSkillTurnsItOnAgain() async throws {
+    /// `enabled` true of a marketplace skill that is off turns it on again.
+    @Test func turningOnAMarketplaceSkillThatIsOffTurnsItOnAgain() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
-        _ = try await fixture.call("disable skill", id: Self.marketplaceSkillID)
+        _ = try await fixture.update(Self.marketplaceSkillID, "enabled: false")
 
-        _ = try await fixture.call("enable skill", id: Self.marketplaceSkillID)
+        _ = try await fixture.update(Self.marketplaceSkillID, "enabled: true")
 
         #expect(fixture.record(of: Self.marketplaceSkillID)?.isEnabled == true)
     }
@@ -594,14 +530,15 @@ struct SkillTagWriteTests {
         #expect(reply.codes == ["INVALID_TAGS"])
     }
 
-    /// An empty tag gives a corrective in the tool, and no file changes.
-    @Test func anEmptyTagIsRefusedByTheTool() async throws {
+    /// A blank tag gives `INVALID_TAGS`, and no file changes.
+    @Test func aBlankTagChangesNoFile() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
         let before = try fixture.localText()
 
-        _ = try await fixture.call("tag skill", id: Self.localID, tags: [" "])
+        let reply = try await fixture.addTags(Self.localID, [" "])
 
+        #expect(reply.codes == ["INVALID_TAGS"])
         #expect(try fixture.localText() == before)
     }
 
@@ -618,28 +555,6 @@ struct SkillTagWriteTests {
     }
 
     // MARK: - The operations
-
-    /// A call with no tag gives a corrective.
-    @Test(arguments: ["tag skill", "untag skill"])
-    func aCallWithNoTagGivesACorrective(op: String) async throws {
-        let fixture = try Fixture()
-        defer { fixture.remove() }
-
-        let answer = try await fixture.call(op, id: Self.localID, tags: [])
-
-        #expect(answer == "The call changes nothing. Give one tag or more in `tags`.")
-    }
-
-    /// `label skill` is `tag skill`, and `unlabel skill` is `untag skill`.
-    @Test func theVerbAliasesRunTheTagOperations() async throws {
-        let fixture = try Fixture()
-        defer { fixture.remove() }
-
-        _ = try await fixture.call("label skill", id: Self.localID, tags: [Self.writtenTag, Self.otherTag])
-        _ = try await fixture.call("unlabel skill", id: Self.localID, tags: [Self.writtenTag])
-
-        #expect(fixture.record(of: Self.localID)?.tags == [Self.otherTag])
-    }
 
     /// Each operation decodes its own payload.
     @Test func theOperationsRoundTripThroughGeneratedContent() throws {
@@ -719,19 +634,35 @@ struct SkillTagWriteTests {
             registry.records().first { $0.id == id }
         }
 
-        /// Calls one operation of the tool for a skill.
+        /// Runs `updateSkill` of a skill with `addTags`.
         ///
         /// - Parameters:
-        ///   - op: The op string.
         ///   - id: The id of the skill.
-        ///   - tags: The `tags` field, or `nil` for a call with no such field.
-        /// - Returns: The answer.
-        /// - Throws: An error of the tool.
-        func call(_ op: String, id: String, tags: [String]? = nil) async throws -> String {
-            var properties: [(String, any ConvertibleToGeneratedContent)] = [("op", op), ("id", id)]
-            if let tags { properties.append(("tags", tags)) }
-            return try await tool.call(
-                arguments: GeneratedContent(properties: properties, uniquingKeysWith: { _, new in new }))
+        ///   - tags: The tags to add.
+        /// - Returns: The parsed response.
+        /// - Throws: An error of the endpoint, or of the encoder of a tag.
+        func addTags(_ id: String, _ tags: [String]) async throws -> GraphQLTestSupport.Reply {
+            try await update(id, "addTags: \(try Self.list(tags))")
+        }
+
+        /// Runs `updateSkill` of a skill with `removeTags`.
+        ///
+        /// - Parameters:
+        ///   - id: The id of the skill.
+        ///   - tags: The tags to remove.
+        /// - Returns: The parsed response.
+        /// - Throws: An error of the endpoint, or of the encoder of a tag.
+        func removeTags(_ id: String, _ tags: [String]) async throws -> GraphQLTestSupport.Reply {
+            try await update(id, "removeTags: \(try Self.list(tags))")
+        }
+
+        /// Gives `tags` as a GraphQL list of string literals.
+        ///
+        /// - Parameter tags: The tags.
+        /// - Returns: The list.
+        /// - Throws: An error of the encoder of a tag.
+        private static func list(_ tags: [String]) throws -> String {
+            "[" + (try tags.map(GraphQLTestSupport.literal).joined(separator: ", ")) + "]"
         }
 
         /// Runs one document on the endpoint.
