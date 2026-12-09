@@ -110,9 +110,8 @@ struct SkillTrashListing: Sendable {
     /// - Parameter cursor: The cursor of the next page.
     /// - Returns: The sentence.
     private func nextPageInstruction(cursor: String) -> String {
-        Self.moreSkillsSentence + " "
-            + SkillCatalogText.nextPageInstruction(
-                op: ListSkill.modelOp, sameAs: filter.map { _ in "filter" }, cursor: cursor)
+        SkillCatalogText.morePagesLine(
+            Self.moreSkillsSentence, op: ListSkill.modelOp, sameAs: filter.map { _ in "filter" }, cursor: cursor)
     }
 
     /// The `SKILL.md` of a trashed copy, as the list and the endpoint read it.

@@ -159,7 +159,6 @@ public struct ListDiagnostics: OperationDefinition {
     /// - Parameter cursor: The cursor of the next page.
     /// - Returns: The sentence.
     private func nextPageInstruction(_ cursor: String) -> String {
-        Self.moreSentence + " "
-            + SkillCatalogText.nextPageInstruction(op: Self.modelOp, sameAs: nil, cursor: cursor)
+        SkillCatalogText.morePagesLine(Self.moreSentence, op: Self.modelOp, sameAs: nil, cursor: cursor)
     }
 }

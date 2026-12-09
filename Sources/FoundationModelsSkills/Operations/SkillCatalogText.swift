@@ -195,6 +195,20 @@ internal enum SkillCatalogText {
         return "For the next page, call \(op) with\(same) this cursor: \(cursor)"
     }
 
+    /// Gives the last line of a page of a list that has more items: the
+    /// sentence that more items follow, and the call for the next page.
+    ///
+    /// - Parameters:
+    ///   - more: The sentence that more items follow, for example "More
+    ///     skills exist.".
+    ///   - op: The op of the list, in the form of the op choices.
+    ///   - sameAs: The argument that the next call repeats, or `nil`.
+    ///   - cursor: The cursor of the next page.
+    /// - Returns: The line.
+    internal static func morePagesLine(_ more: String, op: String, sameAs: String?, cursor: String) -> String {
+        more + " " + nextPageInstruction(op: op, sameAs: sameAs, cursor: cursor)
+    }
+
     /// Gives the answer of a search that matches no skill.
     ///
     /// - Parameters:
