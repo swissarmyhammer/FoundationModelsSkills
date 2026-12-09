@@ -196,7 +196,12 @@ struct MarketplaceEndToEndTests {
 
         let events = await fixture.store.update()
 
-        #expect(events == [.failed(id: marketplaceAID, error: failureText(ofFirst: events), keptVersion: keptCommit)])
+        #expect(
+            events == [
+                .failed(
+                    id: marketplaceAID, error: failureText(ofFirst: events), keptVersion: keptCommit,
+                    cause: .unreachable)
+            ])
         let movedDirectoryName = fixture.marketplaceA.directory.lastPathComponent
         #expect(
             failureText(ofFirst: events).contains(movedDirectoryName),
@@ -226,7 +231,7 @@ struct MarketplaceEndToEndTests {
     /// - Returns: The text, or the empty string when the first event is no
     ///   failure.
     private static func failureText(ofFirst events: [MarketplaceEvent]) -> String {
-        if case .failed(_, let error, _) = events.first {
+        if case .failed(_, let error, _, _) = events.first {
             return error
         }
         return ""

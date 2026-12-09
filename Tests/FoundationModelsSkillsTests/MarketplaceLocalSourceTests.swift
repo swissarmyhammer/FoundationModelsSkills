@@ -144,10 +144,8 @@ struct MarketplaceLocalSourceTests {
         #expect(seed.store.marketplaceLayers().first?.provenance.sha == seed.seededSha)
         #expect(try seed.installedSeedShas() == [seed.seededSha])
         #expect(try Self.entryCount(ofDirectory: seed.fixture.cacheDirectory) == 0)
-        #expect(
-            seed.store.diagnostics.contains {
-                $0.severity == .advisory && $0.message.contains("seed")
-            })
+        // A client matches on the code, never on the text of a finding.
+        #expect(seed.store.diagnostics.contains { $0.severity == .advisory && $0.code == .readOnlySeed })
     }
 
     // MARK: - Support
