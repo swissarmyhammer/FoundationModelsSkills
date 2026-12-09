@@ -2526,19 +2526,26 @@ public struct SkillsRegistry: Sendable {
         /// Starts the watch of each root, when there is a watcher, and when
         /// `stopWatching()` did not run.
         ///
-        /// The watch starts in a task, because `FolderWatcher.watch(_:)` is
-        /// async and the initializers of the registry are not. The first
-        /// read of the catalog came before; the first `.live` batch of each
-        /// root reads again.
+        /// The watch starts in a task, because `FolderWatcher.watch(folders:)`
+        /// is async and the initializers of the registry are not: a build of
+        /// a registry does not wait for its watch. ONE call watches all the
+        /// roots, thus the one actor of the watcher starts the stream one
+        /// time, not one time for each root. The call is all or nothing:
+        /// when FSEvents cannot start the stream, no root is watched, and the
+        /// registry follows no change of its folders. The first read of the
+        /// catalog came before; the first `.live` batch of each root reads
+        /// again.
         func start() {
             guard let folderWatcher, !watchedRoots.isEmpty else { return }
             following.withLock { isFollowing in
                 guard isFollowing else { return }
                 let task = Task { [weak self, watchedRoots, rebuilder, batchesRead] in
+                    // ONE call for all the roots: one start of the stream on
+                    // the one actor of the watcher, all or nothing.
+                    guard let watches = try? await folderWatcher.watch(folders: watchedRoots) else { return }
                     await withTaskGroup(of: Void.self) { group in
-                        for root in watchedRoots {
+                        for (root, watched) in zip(watchedRoots, watches) {
                             group.addTask {
-                                guard let watched = try? await folderWatcher.watch(root) else { return }
                                 await Self.beforeKeep.withLock { $0 }?(root)
                                 guard self?.keep(watched) == true else {
                                     // A late watch: the follow stopped while

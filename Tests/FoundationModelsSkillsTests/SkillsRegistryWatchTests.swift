@@ -184,4 +184,23 @@ struct SkillsRegistryWatchTests {
         #expect(registry.watchStates.isEmpty)
         #expect(!registry.isFollowingChanges)
     }
+
+    /// The watch of N roots is ONE call to the watcher: the stream starts
+    /// one time, with each root, not one time for each root (FolderWatch
+    /// `watch(folders:)`).
+    @Test
+    func theWatchOfThreeRootsStartsTheStreamOneTime() async throws {
+        let roots = try (0..<3).map { _ in try HotReloadTestSupport.makeTempDirectory() }
+        defer { LayerFixtureSupport.removeDirectories(roots) }
+        for (index, root) in roots.enumerated() {
+            try ReloadTestSupport.writeSkillFile(id: "skill-\(index)", in: root)
+        }
+        let watch = ReloadTestSupport.GivenWatch()
+
+        let registry = SkillsRegistry(roots: roots, mode: .open, folderWatcher: watch.watcher)
+        try await watch.makeLive(rootCount: roots.count, of: registry)
+
+        #expect(watch.events.startedPaths.count == 1)
+        #expect(watch.events.startedPaths.first?.count == roots.count)
+    }
 }
