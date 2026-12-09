@@ -47,8 +47,8 @@ comments:
     COMMITS: 1ca5fea feat(registry)!: watch the layers through the dotfolder watch of Extras; 2b6c7dd docs: the dotfolder watch says that a layer root changed.
     NOTE: ARCHITECTURE.md needs no change (it holds only the no-compatibility rule).
   timestamp: 2026-12-09T17:08:42.695709+00:00
-position_column: doing
-position_ordinal: '80'
+position_column: done
+position_ordinal: fff480
 title: 'Dotfolder watch break: drop FolderWatch, use the Extras DotfolderStackWatch'
 ---
 Extras branch `dotfolder-folderwatch` (head 94a2e71): Skills drops FolderWatch and uses `stack.watch(with: service) async -> DotfolderStackWatch` (one `DotfolderWatchService` that the HOST makes and gives Skills); read `watch.changes` (`DotfolderChange { layer, relativePaths, readsAll }`), `watch.states()`, `watch.stop()`. Tests: `import DotfolderWatchTestSupport`, `GivenDotfolderEvents()`. Reference: Extras docs/SHARED-SURFACES.md on that branch.
