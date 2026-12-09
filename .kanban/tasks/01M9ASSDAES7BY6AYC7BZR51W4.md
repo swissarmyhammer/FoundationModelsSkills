@@ -11,8 +11,17 @@ comments:
     - `.graphQL`: the other 12.
     At step 3b, decide with the coordinator whether the root fields `useSkill` and `runScript` of the package endpoint go, because a `.tool` operation has no field.
   timestamp: 2026-12-08T18:59:55.046635+00:00
-position_column: todo
-position_ordinal: '8180'
+- actor: claude-code
+  id: 01m9d879gtg9t2686fxb8pcxcs
+  text: |-
+    Implemented (commit 2f38aaf). Exposure statics on each hand-written OperationDefinition: `.tool` for UseSkill, SandboxedUseSkill (forwards UseSkill) and RunScript; `.both` for SearchSkill, ListResource, ReadResource; `.graphQL` for the other 12. Each states `statesExposure = true`. SkillsToolSchema fuses the model view (`operationTool.modelOperations`). Discovery: Extras `OperationTool.call` resolves only the model view and answers a `.graphQL` op with the corrective GRAPHQL_ONLY_OPERATION ("The operation `x` is in GraphQL only, in the group `skills`. Use the `graphql` tool."); `perform(_:)` still runs the full list. Extras' command line (AnyOperationTool) reads `modelOperations`, so the CLI would have lost the 12 operations: choice made — SkillCommand now wraps EACH operation (exposure `.both`, forwards isInferable/isReadOnly/facts) through a new `SkillsOperationEraser` seam on `SkillsTool.operations(for:erasing:)`, so `skills skill list/add/...` stay. Tests: SkillExposureTests (model view = 5 open / 4 sandboxed, field view = all but the tool-only, group check `diagnostics` == []), SkillsCatalogToolTests schema test now reads the model view.
+
+    ### implement — changed
+    - evidence: 2f38aaf; filter run SkillExposureTests|SkillsFieldMarkTests|SkillsGraphWorkTests|theGroupAndTheToolConform: 16 tests passed
+    - next: review
+  timestamp: 2026-12-09T11:15:06.906115+00:00
+position_column: doing
+position_ordinal: '80'
 title: 'Step 3: each skill operation states its exposure'
 ---
 ## Depends on
