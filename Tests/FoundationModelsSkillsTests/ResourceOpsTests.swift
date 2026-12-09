@@ -528,7 +528,8 @@ struct ResourceOpsTests {
                 properties: ["op": "read resource", "id": "deploy", "path": "SKILL.md"]))
 
         #expect(Self.isCorrective(json))
-        let usableIDsList = try #require(json.components(separatedBy: "Closest usable ids: ").last)
+        let correction = try #require(ToolAnswer.coded(json)?.correction)
+        let usableIDsList = try #require(correction.components(separatedBy: "Closest usable ids: ").last)
         #expect(usableIDsList.contains("lint"))
         #expect(!usableIDsList.contains("deploy"))
     }
@@ -544,7 +545,8 @@ struct ResourceOpsTests {
                 properties: ["op": "read resource", "id": "lint", "path": "SKILL.md"]))
 
         #expect(Self.isCorrective(json))
-        let usableIDsList = try #require(json.components(separatedBy: "Closest usable ids: ").last)
+        let correction = try #require(ToolAnswer.coded(json)?.correction)
+        let usableIDsList = try #require(correction.components(separatedBy: "Closest usable ids: ").last)
         #expect(usableIDsList.contains("deploy"))
         #expect(!usableIDsList.contains("lint"))
     }

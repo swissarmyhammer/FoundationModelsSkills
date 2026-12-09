@@ -97,7 +97,9 @@ struct SkillOperationsTests {
         // so its retry-state actor is shared across every call below.
         for _ in 1...5 {
             let json = try await tool.call(arguments: arguments)
-            #expect(json.hasPrefix("The skill id `totally-made-up` is not currently usable."))
+            #expect(
+                ToolAnswer.coded(json)?.correction?.hasPrefix("The skill id `totally-made-up` is not currently usable.")
+                    == true)
             #expect(!json.contains("Too many invalid operation attempts"))
         }
     }
@@ -140,7 +142,7 @@ struct SkillOperationsTests {
     @Test func searchSkillWithABlankQueryReturnsTheCorrectiveOfTheRegistry() async throws {
         let output = try await SearchSkill(query: "   ", limit: nil).execute(in: Self.makeFixtureContext())
 
-        #expect(output == .corrective("INVALID_QUERY: The query has no term."))
+        #expect(output.text.isToolAnswer(code: "INVALID_QUERY"))
     }
 
     /// The index has the skill that the model cannot see, and the search does
@@ -415,7 +417,7 @@ struct SkillOperationsTests {
         }
         let id = Self.widgetSkillID
         #expect(
-            message
+            ToolAnswer.coded(message)?.correction
                 == "The skill id `\(id)` is not currently usable. Closest usable ids: \(id). "
                 + #"To find a skill, call the `skills` tool with {"op": "search", "query": "<the kind of work>"}."#
         )
@@ -566,7 +568,8 @@ struct SkillOperationsTests {
 
     /// The layer of the fixture registry: `SkillsRegistry(roots:mode:)` labels
     /// each root `project`. Each case below names it, thus a write gives the
-    /// corrective of `SkillWriter` and the fixture library stays the same.
+    /// tool answer of a refusal of `SkillWriter` and the fixture library stays
+    /// the same.
     private static let fixtureLayer = "project"
 
     @Test(arguments: ["trash skill", "remove skill", "delete skill", "rm skill", "del skill"])
@@ -577,7 +580,8 @@ struct SkillOperationsTests {
 
         let answer = try await tool.call(arguments: arguments)
 
-        #expect(answer == "The skill `\(Self.missingSkillID)` is not in the project layer.")
+        #expect(answer.isToolAnswer(code: "NOT_FOUND"))
+        #expect(ToolAnswer.coded(answer)?.message == "There’s no skill named “\(Self.missingSkillID)”.")
     }
 
     @Test(arguments: ["add skill", "create skill", "new skill"])
@@ -588,7 +592,7 @@ struct SkillOperationsTests {
 
         let answer = try await tool.call(arguments: arguments)
 
-        #expect(answer.hasPrefix("The skill `commit` is already in the project layer."))
+        #expect(answer.toolAnswerCorrection?.hasPrefix("The skill `commit` is already in the project layer.") == true)
     }
 
     @Test(arguments: ["edit skill", "update skill"])
@@ -599,7 +603,9 @@ struct SkillOperationsTests {
 
         let answer = try await tool.call(arguments: arguments)
 
-        #expect(answer == "The skill `\(Self.missingSkillID)` is not in the project layer. Use `add` to make it.")
+        #expect(
+            answer.toolAnswerCorrection
+                == "The skill `\(Self.missingSkillID)` is not in the project layer. Use `add` to make it.")
     }
 
     @Test(arguments: ["list resource", "read resource", "run script"])

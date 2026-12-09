@@ -74,36 +74,46 @@ struct UpdateSkillInput: Codable, Sendable {
 
 // MARK: - Errors
 
-/// The errors of the skill mutations of the `skills` endpoint. A mutation
-/// for an id that no layer holds gives the `NOT_FOUND` of the toolkit.
+/// The errors that only the `skills` endpoint gives. A refused write gives
+/// the `SkillRefusal` of the writer, the same value that the tool answers
+/// with, and an id that no layer holds gives the `NOT_FOUND` of the toolkit
+/// or of the writer.
+///
+/// Each error has two texts (Extras `docs/SHARED-SURFACES.md`, "The two-part
+/// error"): ``message`` for a person, with no name of a field or an
+/// argument, and ``correction`` for a model.
 enum SkillsGraphError: CodedError, Equatable {
-    /// `SKILL_EXISTS`: `addSkill` of an id that the layer already holds.
-    case skillExists(id: String, layer: SkillWriteLayer)
-
-    /// `SKILL_READ_ONLY`: a change of a skill that only read-only layers
-    /// hold.
-    case skillReadOnly(id: String)
-
     /// `SKILL_READ_ONLY`: the input names a layer that no mutation can write.
     case readOnlyLayer(SkillsGraphLayerName)
 
-    /// `INVALID_SKILL`: the writer refused the skill. The message tells why.
-    case invalidSkill(message: String)
+    /// `INVALID_SKILL`: the `layer` text of an input names no layer.
+    case invalidLayerName(String)
+
+    /// `INVALID_SKILL`: a file of a skill cannot be read. The correction is
+    /// the corrective of `read resource`, which tells why.
+    case unreadableFile(correction: String)
+
+    /// `INVALID_SKILL`: a script of a skill cannot run: a path outside
+    /// `scripts/`, or a file with no execute bit or shebang. The correction
+    /// is the corrective of `run script`, which tells why.
+    case invalidScript(correction: String)
 
     /// `SCRIPT_REFUSED`: a gate of `run script` refused the run: the tool
-    /// mode or the grant of the skill. The message tells which.
-    case scriptRefused(message: String)
+    /// mode or the grant of the skill. The correction tells which.
+    case scriptRefused(correction: String)
 
-    /// The code and the message of a coded error of a write:
-    /// `UNEDITABLE_FILE` (a frontmatter that the line edit cannot change),
-    /// `INVALID_TAGS` (`TagEditError`: a tag in `addTags` and in
-    /// `removeTags`, or an empty tag) or `FILE_FAILED` (`TagWriteError` of
-    /// `CatalogTags.write(id:itemFile:changes:body:tags:facts:check:)`).
-    case coded(code: String, message: String)
+    /// `INVALID_SKILL`: a restored skill is back in its layer, but it does
+    /// not load.
+    case unloadedRestore(id: String)
 
-    /// Each code of this type, for rule 8 of EXTRAS-9. The endpoint gives
-    /// also ``toolkitCodes``.
-    static let codes = catalogCodes.all + [scriptRefusedCode, invalidTagsCode, fileFailedCode, uneditableFileCode]
+    /// Each code that the endpoint gives with its own errors and with the
+    /// coded errors of a write (`SkillRefusal`, `TagEditError`,
+    /// `TagWriteError`, `FrontmatterEditError`), for rule 8 of EXTRAS-9. The
+    /// endpoint gives also the codes of the toolkit.
+    static let codes =
+        catalogCodes.all + [
+            scriptRefusedCode, invalidTagsCode, fileFailedCode, uneditableFileCode, SkillRefusal.unavailableCode,
+        ]
 
     /// The code of `TagEditError` of Extras, the same for each noun of the
     /// catalog contract.
@@ -128,28 +138,42 @@ enum SkillsGraphError: CodedError, Equatable {
     /// The code of the error.
     var code: String {
         switch self {
-        case .skillExists: Self.catalogCodes.exists
-        case .skillReadOnly, .readOnlyLayer: Self.catalogCodes.readOnly
-        case .invalidSkill: Self.catalogCodes.invalid
+        case .readOnlyLayer: Self.catalogCodes.readOnly
+        case .invalidLayerName, .unreadableFile, .invalidScript, .unloadedRestore: Self.catalogCodes.invalid
         case .scriptRefused: Self.scriptRefusedCode
-        case .coded(let code, _): code
         }
     }
 
-    /// The message of the error: what is wrong, and how to correct the call.
+    /// The text for a person.
     var message: String {
         switch self {
-        case .skillExists(let id, let layer):
-            "The skill \"\(id)\" is already in the \(SkillsGraphLayerName(layer.source).rawValue) layer. "
-                + "Use updateSkill to change it, or give another id."
-        case .skillReadOnly(let id):
-            "The skill \"\(id)\" is only in a read-only layer. Only enabled, addTags and removeTags change it, in "
-                + "the facts file of the user layer. To change more, use addSkill with the id \"\(id)\" "
-                + "and the layer USER or PROJECT: that copy overrides it."
+        case .readOnlyLayer(let layer):
+            "The \(layer.rawValue.lowercased()) layer is read-only."
+        case .invalidLayerName(let text):
+            "“\(text)” isn’t a layer."
+        case .unreadableFile:
+            "This file can’t be read."
+        case .invalidScript:
+            "This script can’t be run."
+        case .scriptRefused:
+            "This script isn’t allowed to run."
+        case .unloadedRestore(let id):
+            "“\(id)” is back, but it can’t be loaded."
+        }
+    }
+
+    /// The text for a model: what is wrong, and how to correct the call.
+    var correction: String? {
+        switch self {
         case .readOnlyLayer(let layer):
             "The layer \(layer.rawValue) is read-only. Give the layer USER or PROJECT."
-        case .invalidSkill(let message), .scriptRefused(let message), .coded(_, let message):
-            message
+        case .invalidLayerName(let text):
+            "The layer \"\(text)\" is not valid. Give one of "
+                + "\(SkillsGraphLayerName.allCases.map(\.rawValue).joined(separator: ", "))."
+        case .unreadableFile(let correction), .invalidScript(let correction), .scriptRefused(let correction):
+            correction
+        case .unloadedRestore(let id):
+            "The skill \"\(id)\" is back in its layer, but it does not load. Read diagnostics to see why."
         }
     }
 }
@@ -157,20 +181,15 @@ enum SkillsGraphError: CodedError, Equatable {
 // MARK: - Resolvers
 
 extension SkillsGraphResolver {
-    /// The kind of the id in a `NOT_FOUND` error.
-    static let notFoundKind = "skill"
-
     /// Resolves `Mutation.addSkill`: makes the folder and the `SKILL.md` of
     /// a new skill.
     ///
     /// - Parameter arguments: The new skill.
     /// - Returns: The skill that the registry gives for the id after the
     ///   write. A copy of a layer with a higher precedence wins.
-    /// - Throws: ``SkillsGraphError/skillExists(id:layer:)`` when the layer
-    ///   holds the id, ``SkillsGraphError/readOnlyLayer(_:)`` for a read-only
-    ///   layer, ``SkillsGraphError/invalidSkill(message:)`` when the writer
-    ///   refuses the skill, ``SkillsGraphError/coded(code:message:)`` with
-    ///   `UNEDITABLE_FILE` when a field cannot be written by lines, or an
+    /// - Throws: ``SkillsGraphError/readOnlyLayer(_:)`` for a read-only
+    ///   layer, the `SkillRefusal` of the writer (`SKILL_EXISTS` when the
+    ///   layer holds the id, `INVALID_SKILL` when it refuses the skill), or an
     ///   error of the file system.
     func addSkill(
         context: SkillsGraphContext, arguments: SkillsGraphInputArguments<AddSkillInput>
@@ -178,15 +197,9 @@ extension SkillsGraphResolver {
         let input = arguments.input
         let id = input.id.text
         let layer = try input.layer.map(Self.writeLayer(of:)) ?? .default
-        let writer = SkillWriter(registry: registry)
-        if writer.holders(of: id).contains(layer.source) {
-            throw SkillsGraphError.skillExists(id: id, layer: layer)
-        }
         let fields = SkillWriteFields(
             description: input.description, body: input.body, enabled: input.enabled, content: input.content)
-        try Self.codingWriteErrors {
-            try Self.check(try writer.add(name: id, fields: fields, layer: layer))
-        }
+        _ = try SkillWriter(registry: registry).add(name: id, fields: fields, layer: layer)
         return skill(id: id)
     }
 
@@ -205,14 +218,12 @@ extension SkillsGraphResolver {
     /// - Parameter arguments: The skill and the changes.
     /// - Returns: The skill that the registry gives for the id after the
     ///   write.
-    /// - Throws: `NOT_FOUND` when no layer, or not the given layer, holds
-    ///   the id, ``SkillsGraphError/skillReadOnly(id:)`` when only read-only
-    ///   layers hold it and the input changes more than the facts,
-    ///   ``SkillsGraphError/invalidSkill(message:)`` when the writer refuses
-    ///   the new file or the removal of a tag of a read-only file,
-    ///   ``SkillsGraphError/coded(code:message:)`` with the code of a
-    ///   frontmatter that the line edit cannot change (`UNEDITABLE_FILE`), of
-    ///   `TagEditError` or of `TagWriteError`, or an error of the file system.
+    /// - Throws: The coded error of the write (`SkillWriter.codedWriteError(_:)`):
+    ///   a `SkillRefusal` (`NOT_FOUND` when no layer, or not the given layer,
+    ///   holds the id; `SKILL_READ_ONLY` when only read-only layers hold it
+    ///   and the input changes more than the facts; `INVALID_SKILL` when the
+    ///   writer refuses the new file; `UNEDITABLE_FILE`; `SKILLS_UNAVAILABLE`),
+    ///   `TagEditError` or `TagWriteError`; or an error of the file system.
     func updateSkill(
         context: SkillsGraphContext, arguments: SkillsGraphInputArguments<UpdateSkillInput>
     ) async throws -> SkillsGraphSkill? {
@@ -222,40 +233,16 @@ extension SkillsGraphResolver {
         let fields = SkillWriteFields(
             description: input.description, body: input.body, enabled: input.enabled, content: input.content,
             path: input.path, addTags: input.addTags, removeTags: input.removeTags)
-        do throws(TagEditError) {
-            _ = try fields.tagEdit()
-        } catch {
-            throw SkillsGraphError.coded(code: error.code, message: error.message)
-        }
-        return try Self.codingWriteErrors {
-            if input.layer == nil, let outcome = try writer.factsEdit(name: id, fields: fields) {
-                try Self.check(outcome)
-                return skill(id: id)
-            }
-            let layer = try writableLayer(holding: id, requested: input.layer)
-            guard !fields.isEmpty else {
-                return skill(id: id)
-            }
-            try Self.check(try writer.edit(name: id, fields: fields, layer: layer))
+        _ = try fields.tagEdit()
+        if input.layer == nil, try writer.factsEdit(name: id, fields: fields) != nil {
             return skill(id: id)
         }
-    }
-
-    /// Runs a write of a mutation, and throws each coded error of the write
-    /// (`SkillWriter.codedWriteError(_:)`) as ``SkillsGraphError/coded(code:message:)``
-    /// with its own code.
-    ///
-    /// - Parameter write: The write.
-    /// - Returns: The value of `write`.
-    /// - Throws: ``SkillsGraphError/coded(code:message:)`` for a coded error
-    ///   of the write, and each other error of `write` as it is.
-    private static func codingWriteErrors<Value>(_ write: () throws -> Value) throws -> Value {
-        do {
-            return try write()
-        } catch {
-            guard let coded = SkillWriter.codedWriteError(error) else { throw error }
-            throw SkillsGraphError.coded(code: coded.code, message: coded.message)
+        let layer = try writableLayer(holding: id, requested: input.layer, for: .edit)
+        guard !fields.isEmpty else {
+            return skill(id: id)
         }
+        _ = try writer.edit(name: id, fields: fields, layer: layer)
+        return skill(id: id)
     }
 
     // MARK: - Support
@@ -273,29 +260,29 @@ extension SkillsGraphResolver {
     /// - Parameters:
     ///   - id: The id of the skill.
     ///   - requested: The layer of the input, or `nil`.
+    ///   - operation: The write that needs the skill folder.
     /// - Returns: `requested` when it holds the skill, or else the writable
     ///   layer of the highest precedence that holds it.
-    /// - Throws: `NOT_FOUND` when no layer, or not `requested`, holds the
-    ///   id. ``SkillsGraphError/readOnlyLayer(_:)`` when `requested` is a
-    ///   read-only layer. ``SkillsGraphError/skillReadOnly(id:)`` when only
-    ///   read-only layers hold the id.
-    func writableLayer(holding id: String, requested: SkillsGraphLayerName?) throws -> SkillWriteLayer {
+    /// - Throws: ``SkillsGraphError/readOnlyLayer(_:)`` when `requested` is
+    ///   a read-only layer. Else the refusal of the writer that the tool
+    ///   gives too (`SkillWriter.folderRefusal(name:layer:for:)`):
+    ///   `NOT_FOUND` when no layer, or not `requested`, holds the id, and
+    ///   `SKILL_READ_ONLY` when only read-only layers hold it.
+    func writableLayer(
+        holding id: String, requested: SkillsGraphLayerName?, for operation: SkillWriter.FolderOperation
+    ) throws -> SkillWriteLayer {
         let writer = SkillWriter(registry: registry)
         if let requested {
             let layer = try Self.writeLayer(of: requested)
             guard writer.holders(of: id).contains(layer.source) else {
-                throw GraphQLToolkitError.notFound(
-                    kind: "\(Self.notFoundKind) in the \(requested.rawValue) layer", id: id)
+                throw writer.folderRefusal(name: id, layer: layer, for: operation)
             }
             return layer
         }
         if let layer = writer.writableLayer(holding: id) {
             return layer
         }
-        guard writer.holders(of: id).isEmpty else {
-            throw SkillsGraphError.skillReadOnly(id: id)
-        }
-        throw GraphQLToolkitError.notFound(kind: Self.notFoundKind, id: id)
+        throw writer.folderRefusal(name: id, layer: .default, for: operation)
     }
 
     /// The layer of `SkillWriter` that an input names.
@@ -309,16 +296,5 @@ extension SkillsGraphResolver {
             throw SkillsGraphError.readOnlyLayer(name)
         }
         return layer
-    }
-
-    /// Throws the corrective of a refused write.
-    ///
-    /// - Parameter outcome: The outcome of a write of `SkillWriter`.
-    /// - Throws: ``SkillsGraphError/invalidSkill(message:)`` with the
-    ///   corrective message.
-    static func check<Success: Encodable & Sendable & Equatable>(_ outcome: CorrectiveOutcome<Success>) throws {
-        if case .corrective(let message) = outcome {
-            throw SkillsGraphError.invalidSkill(message: message)
-        }
     }
 }

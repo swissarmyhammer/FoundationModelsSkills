@@ -165,7 +165,7 @@ public struct SearchSkill: OperationDefinition {
         } catch let error as any CodedError {
             // `SearchQueryError` (INVALID_QUERY) and `PageError`
             // (INVALID_PAGE_SIZE, INVALID_CURSOR): each one a coded error.
-            return .corrective(error.correctiveText)
+            return .corrective(error.toolAnswer)
         }
     }
 

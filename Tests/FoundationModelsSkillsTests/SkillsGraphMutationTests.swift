@@ -363,12 +363,9 @@ struct SkillsGraphMutationTests {
         defer { fixture.remove() }
         let writer = SkillWriter(registry: fixture.registry)
         let start = Date()
-        let older = try #require(
-            ResourceTestSupport.successResult(of: try writer.trash(name: Self.userSkillID, layer: .user, at: start)))
+        let older = try writer.trash(name: Self.userSkillID, layer: .user, at: start)
         _ = try await fixture.run(Self.addDocument(id: Self.userSkillID))
-        let newer = try #require(
-            ResourceTestSupport.successResult(
-                of: try writer.trash(name: Self.userSkillID, layer: .user, at: start.addingTimeInterval(Self.minute))))
+        let newer = try writer.trash(name: Self.userSkillID, layer: .user, at: start.addingTimeInterval(Self.minute))
 
         let reply = try await fixture.run(#"{ skills(filter: "is:trashed") { items { trashID } } }"#)
         let page = try #require(reply.data?["skills"] as? [String: Any])

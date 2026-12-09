@@ -45,7 +45,9 @@ struct SkillWriteTemplateTests {
 
         let answer = try await fixture.call(["op": "edit skill", "id": Self.skillID, "content": text])
 
-        #expect(answer.hasPrefix("The `SKILL.md` of `mine` was not written: `\(field)` does not render: "))
+        #expect(
+            answer.toolAnswerCorrection?.hasPrefix(
+                "The `SKILL.md` of `mine` was not written: `\(field)` does not render: ") == true)
         #expect(answer.contains("endif") || answer.contains("uppercase"), "the answer must have the cause: \(answer)")
         #expect(try fixture.storedText() == Self.skillText)
     }
@@ -59,7 +61,9 @@ struct SkillWriteTemplateTests {
         let answer = try await fixture.call(
             ["op": "add skill", "id": "fresh", "description": "Says it.", "body": Self.openTemplate])
 
-        #expect(answer.hasPrefix("The `SKILL.md` of `fresh` was not written: `body` does not render: "))
+        #expect(
+            answer.toolAnswerCorrection?.hasPrefix(
+                "The `SKILL.md` of `fresh` was not written: `body` does not render: ") == true)
         #expect(!FileManager.default.fileExists(atPath: fixture.root.appendingPathComponent("fresh").path))
     }
 

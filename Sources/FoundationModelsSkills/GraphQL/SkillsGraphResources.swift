@@ -158,7 +158,7 @@ extension SkillsGraphResolver {
         let id = arguments.id.text
         let overlay = try overlay(id: id)
         guard let relativePath = overlay.relativePath(for: arguments.path) else {
-            throw SkillsGraphError.invalidSkill(message: ResourcePathRules.deniedMessage(path: arguments.path))
+            throw SkillRefusal.deniedPath(arguments.path)
         }
         let read = ReadResource(id: id, path: arguments.path, start: arguments.start, end: arguments.end)
         switch read.read(relativePath, in: overlay) {
@@ -170,7 +170,7 @@ extension SkillsGraphResolver {
             guard overlay.resolve(relativePath) != nil || !overlay.confines(relativePath) else {
                 throw GraphQLToolkitError.notFound(kind: Self.fileNotFoundKind, id: relativePath)
             }
-            throw SkillsGraphError.invalidSkill(message: message)
+            throw SkillsGraphError.unreadableFile(correction: message)
         }
     }
 

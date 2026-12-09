@@ -3,11 +3,11 @@ import FoundationModels
 import FoundationModelsSkills
 import Testing
 
-/// Tests for the corrective that the `skills` tool gives for a skill id that
-/// is not usable.
+/// Tests for the `NOT_FOUND` tool answer that the `skills` tool gives for a
+/// skill id that is not usable: its correction for a model.
 ///
 /// The `id` field of the schema is a plain string, thus a small model can
-/// guess an id. The corrective names the closest usable ids, at most five,
+/// guess an id. The correction names the closest usable ids, at most five,
 /// by edit distance and then by id. It then gives the exact `search skills`
 /// call. `use skill` and each resource operation give the same text.
 struct UnusableSkillIDCorrectiveTests {
@@ -40,7 +40,7 @@ struct UnusableSkillIDCorrectiveTests {
             op: "use skill", id: Self.nearMissID, skillIDs: Self.nearMissSkillIDs)
 
         #expect(
-            answer
+            ToolAnswer.coded(answer)?.correction
                 == "The skill id `explor` is not currently usable. "
                 + "Closest usable ids: explore, explain, lint. " + Self.searchSentence)
     }
@@ -49,7 +49,7 @@ struct UnusableSkillIDCorrectiveTests {
         let answer = try await Self.answer(op: "use skill", id: Self.limitID, skillIDs: Self.limitSkillIDs)
 
         #expect(
-            answer
+            ToolAnswer.coded(answer)?.correction
                 == "The skill id `lint` is not currently usable. "
                 + "Closest usable ids: flint, line, lints, list, mint. " + Self.searchSentence)
     }

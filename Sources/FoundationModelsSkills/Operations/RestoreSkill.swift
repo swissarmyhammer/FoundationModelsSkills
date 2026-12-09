@@ -97,18 +97,16 @@ public struct RestoreSkill: OperationDefinition {
     ///
     /// - Parameter context: The shared context that gives the registry.
     /// - Returns: `.success(_:)` with the sentence; `.corrective(_:)` for a
-    ///   bad layer, or with the corrective of `SkillWriter`.
+    ///   bad layer, or with the tool answer of a refusal of `SkillWriter`.
     /// - Throws: A `TrashError` of the file system.
     public func execute(in context: SkillsToolContext) async throws -> SkillWriteAnswer {
         if let layer, SkillWriteSupport.writeLayer(named: layer) == nil {
             return .corrective(SkillWriteSupport.invalidLayerMessage(layer, absentSummary: Self.eachLayerSummary))
         }
         let writeLayer = layer.flatMap(SkillWriteSupport.writeLayer(named:))
-        switch try SkillWriter(registry: context.registry).restore(name: id, trashID: trashID, layer: writeLayer) {
-        case .success(let result):
+        return try SkillWriteSupport.answeringCodedErrors {
+            let result = try SkillWriter(registry: context.registry).restore(name: id, trashID: trashID, layer: writeLayer)
             return .success(Self.sentence(for: result))
-        case .corrective(let message):
-            return .corrective(message)
         }
     }
 

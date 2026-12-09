@@ -204,8 +204,8 @@ struct SkillTagWriteTests {
         let answer = try await fixture.call("untag skill", id: Self.marketplaceSkillID, tags: [Self.spellingVariant])
 
         #expect(
-            answer.hasPrefix(
-                "The tag `\(Self.spellingVariant)` is in the read-only file of `\(Self.marketplaceSkillID)`"))
+            answer.toolAnswerCorrection?.hasPrefix(
+                "The tag `\(Self.spellingVariant)` is in the read-only file of `\(Self.marketplaceSkillID)`") == true)
     }
 
     /// A refused `removeTags` of a read-only file refuses the `addTags` of the
@@ -229,7 +229,7 @@ struct SkillTagWriteTests {
 
         let answer = try await fixture.call("untag skill", id: Self.marketplaceSkillID, tags: [Self.writtenTag])
 
-        #expect(answer.hasPrefix("The tag `\(Self.writtenTag)` is in the read-only file"))
+        #expect(answer.toolAnswerCorrection?.hasPrefix("The tag `\(Self.writtenTag)` is in the read-only file") == true)
     }
 
     /// The refused call leaves the facts entry as it was.
@@ -251,7 +251,7 @@ struct SkillTagWriteTests {
 
         let answer = try await fixture.call("untag skill", id: Self.localID, tags: [Self.writtenTag])
 
-        #expect(answer.hasSuffix("to the top-level key tags."))
+        #expect(answer.toolAnswerCorrection?.hasSuffix("to the top-level key tags.") == true)
     }
 
     /// Tags in the `metadata` map are read, with an advisory `INVALID_TAGS`.
@@ -296,10 +296,13 @@ struct SkillTagWriteTests {
             }
         let answer = try await tool.call(arguments: arguments)
 
+        let coded = try #require(ToolAnswer.coded(answer))
+
+        #expect(coded.code == "SKILLS_UNAVAILABLE")
+        #expect(coded.message == CatalogItemFacts.noFactsFileText(noun: "skill", change: change))
         #expect(
-            answer
-                == "SKILLS_UNAVAILABLE: " + CatalogItemFacts.noFactsFileText(noun: "skill", change: change)
-                + " To change the skill, use `add` with the name `\(Self.marketplaceSkillID)` in a writable layer: "
+            coded.correction
+                == "To change the skill, use `add` with the name `\(Self.marketplaceSkillID)` in a writable layer: "
                 + "that copy overrides it.")
     }
 

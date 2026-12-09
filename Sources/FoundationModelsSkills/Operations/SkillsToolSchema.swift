@@ -10,7 +10,7 @@ import Operations
 /// It is not an enum of the visible skill ids. A skill that a hot reload
 /// adds is then loadable in the same session, and the schema stays the
 /// same for the whole session. The live registry checks the id at call
-/// time, and an unusable id gets the corrective of `UnusableSkillIDText`.
+/// time, and an unusable id gets the `NOT_FOUND` answer of `UnusableSkillID`.
 ///
 /// The root schema has no description. The tool description already holds
 /// the catalog, thus the catalog is not in the prompt two times.

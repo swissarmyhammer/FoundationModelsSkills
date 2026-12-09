@@ -50,15 +50,16 @@ struct ShowSkillTests {
             answer.trimmingCharacters(in: .newlines) == fixture.expectedAnswer(id: Self.offSkillID, isEnabled: false))
     }
 
-    /// `show skill` of an id that no skill has gives the corrective of an
-    /// unusable id, as plain text.
-    @Test func showSkillOfAMissingIDGivesACorrective() async throws {
+    /// `show skill` of an id that no skill has gives the same tool answer as
+    /// `use skill`: the `NOT_FOUND` of an unusable id.
+    @Test func showSkillOfAMissingIDGivesTheAnswerOfUseSkill() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
 
         let answer = try await fixture.call(op: "show skill", id: Self.missingSkillID)
+        let useAnswer = try await fixture.call(op: "use skill", id: Self.missingSkillID)
 
-        #expect(answer.hasPrefix("NOT_FOUND: The skill id `\(Self.missingSkillID)` is not currently usable."))
+        #expect(answer.isToolAnswer(code: "NOT_FOUND") && answer == useAnswer)
     }
 
     /// A payload with only an `id` still loads the skill: `defaultOp` settles

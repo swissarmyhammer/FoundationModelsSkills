@@ -84,15 +84,12 @@ public struct ShowSkill: OperationDefinition {
     /// - Parameter context: The shared context that gives the registry.
     /// - Returns: `.success(_:)` with one line for each field, an empty line,
     ///   and the body;
-    ///   `.corrective(_:)` with the code `NOT_FOUND` for an id that no skill
-    ///   has.
+    ///   `.corrective(_:)` with the tool answer of `UnusableSkillID`
+    ///   (`NOT_FOUND`) for an id that no skill has.
     /// - Throws: Nothing. `OperationDefinition` gives the throwing form.
     public func execute(in context: SkillsToolContext) async throws -> CorrectiveOutcome<String> {
         guard let content = context.registry.skillContents()[id] else {
-            let code = GraphQLToolkitError.notFound(kind: skillOperationNoun, id: id).code
-            let message = UnusableSkillIDText.message(
-                id: id, catalog: context.registry.metadata(), visibilityPredicate: context.visibilityPredicate)
-            return .corrective("\(code): \(message)")
+            return .corrective(UnusableSkillID(id: id, in: context).toolAnswer)
         }
         return .success(Self.fieldLines(of: content).joined(separator: "\n") + "\n\n" + content.body)
     }

@@ -96,10 +96,6 @@ public struct SkillTrashResult: Sendable, Equatable, Encodable {
     }
 }
 
-/// The outcome of one `trash` of `SkillWriter`: what the trash changed, or a
-/// corrective message for the model when nothing moved.
-public typealias SkillTrashOutcome = CorrectiveOutcome<SkillTrashResult>
-
 /// What one successful `restore` of `SkillWriter` changed.
 public struct SkillRestoreResult: Sendable, Equatable, Encodable {
     /// The trashed copy that the restore put back.
@@ -124,10 +120,6 @@ public struct SkillRestoreResult: Sendable, Equatable, Encodable {
         self.otherTrashIDs = otherTrashIDs
     }
 }
-
-/// The outcome of one `restore` of `SkillWriter`: what the restore changed,
-/// or a corrective message for the model when nothing moved.
-public typealias SkillRestoreOutcome = CorrectiveOutcome<SkillRestoreResult>
 
 /// What one successful `emptyTrash` of `SkillWriter` deleted.
 public struct SkillEmptyTrashResult: Sendable, Equatable, Encodable {
@@ -160,10 +152,6 @@ public struct SkillEmptyTrashResult: Sendable, Equatable, Encodable {
     }
 }
 
-/// The outcome of one `emptyTrash` of `SkillWriter`: what the empty deleted,
-/// or a corrective message for the model when nothing was deleted.
-public typealias SkillEmptyTrashOutcome = CorrectiveOutcome<SkillEmptyTrashResult>
-
 extension SkillWriter {
     /// The noun of the Trash of a skill: the folder `.trash/skills/` of a
     /// layer.
@@ -189,9 +177,10 @@ extension SkillWriter {
     /// - Parameters:
     ///   - name: The name of the skill.
     ///   - layer: The layer to write. The default is ``SkillWriteLayer/default``.
-    /// - Returns: The skill in the Trash, or a corrective message.
-    /// - Throws: A `TrashError` of the file system.
-    public func trash(name: String, layer: SkillWriteLayer = .default) throws -> SkillTrashOutcome {
+    /// - Returns: The skill in the Trash.
+    /// - Throws: `SkillRefusal` for a refused trash, or a `TrashError` of the
+    ///   file system.
+    public func trash(name: String, layer: SkillWriteLayer = .default) throws -> SkillTrashResult {
         try trash(name: name, layer: layer, at: Date())
     }
 
@@ -208,25 +197,24 @@ extension SkillWriter {
     ///   - name: The name of the skill.
     ///   - layer: The layer to write.
     ///   - date: The time of the trash.
-    /// - Returns: The skill in the Trash, or a corrective message: for a bad
-    ///   name, a layer that the registry does not have, or a layer that does
-    ///   not hold the skill. A skill that only read-only layers hold cannot go
-    ///   to the Trash.
-    /// - Throws: A `TrashError` of the file system.
-    public func trash(name: String, layer: SkillWriteLayer, at date: Date) throws -> SkillTrashOutcome {
-        let outcome: SkillTrashOutcome = try write(name: name, layer: layer) { target in
+    /// - Returns: The skill in the Trash.
+    /// - Throws: `SkillRefusal` for a bad name, a layer that the registry
+    ///   does not have, or a layer that does not hold the skill. A skill that
+    ///   only read-only layers hold cannot go to the Trash. A `TrashError` of
+    ///   the file system.
+    public func trash(name: String, layer: SkillWriteLayer, at date: Date) throws -> SkillTrashResult {
+        let trashed: TrashedSkill = try write(name: name, layer: layer) { target in
             guard target.holdsFolder else {
-                return .corrective(missingFolderMessage(target, for: .trash))
+                throw folderRefusal(target, for: .trash)
             }
             let entry = try Self.layerTrash(at: target.layer.root).trash(name, at: date)
             guard let trashed = TrashedSkill(entry: entry, layer: target.writeLayer, root: target.layer.root) else {
                 throw TrashError.io("The Trash gave no skill folder for `\(name)`.")
             }
-            return .success(SkillTrashResult(trashed: trashed, visibleCopyLayer: nil))
+            return trashed
         }
-        guard case .success(var result) = outcome else { return outcome }
-        result.visibleCopyLayer = uncoveredSource(of: name, below: layer.source).map(Self.layerName(of:))
-        return .success(result)
+        let visibleCopyLayer = uncoveredSource(of: name, below: layer.source).map(Self.layerName(of:))
+        return SkillTrashResult(trashed: trashed, visibleCopyLayer: visibleCopyLayer)
     }
 
     /// The source of the layer of the live skill `name`, when that layer is
@@ -264,9 +252,10 @@ extension SkillWriter {
     /// - Parameters:
     ///   - name: The name of the skill.
     ///   - trashID: The trash id of the copy, or `nil` for the newest copy.
-    /// - Returns: The copy that came back, or a corrective message.
-    /// - Throws: A `TrashError` of the file system.
-    public func restore(name: String, trashID: String? = nil) throws -> SkillRestoreOutcome {
+    /// - Returns: The copy that came back.
+    /// - Throws: `SkillRefusal` for a refused restore, or a `TrashError` of
+    ///   the file system.
+    public func restore(name: String, trashID: String? = nil) throws -> SkillRestoreResult {
         try restore(name: name, trashID: trashID, layer: nil)
     }
 
@@ -282,38 +271,36 @@ extension SkillWriter {
     ///   - trashID: The trash id of the copy, or `nil` for the newest copy.
     ///   - layer: The one layer whose Trash to read, or `nil` for each
     ///     writable layer.
-    /// - Returns: The copy that came back, or a corrective message: for a bad
-    ///   name, a layer that the registry does not have, a name or a trash id
-    ///   that the Trash does not hold, or a live skill of that name in the
-    ///   layer of the copy.
-    /// - Throws: A `TrashError` of the file system.
-    public func restore(name: String, trashID: String?, layer: SkillWriteLayer?) throws -> SkillRestoreOutcome {
-        guard Self.isSinglePathComponent(name) else {
-            return .corrective(Self.badNameMessage(name))
-        }
-        if let layer, !registry.layers.contains(where: { $0.source == layer.source }) {
-            return .corrective(missingLayerMessage(layer))
+    /// - Returns: The copy that came back.
+    /// - Throws: `SkillRefusal` for a bad name, a layer that the registry
+    ///   does not have, a name or a trash id that the Trash does not hold, or
+    ///   a live skill of that name in the layer of the copy. A `TrashError` of
+    ///   the file system.
+    public func restore(name: String, trashID: String?, layer: SkillWriteLayer?) throws -> SkillRestoreResult {
+        try Self.checkName(name)
+        if let layer {
+            _ = try layerIndex(of: layer)
         }
         let copies = try trashCopies(in: layer).filter { $0.skill.name == name }
         guard let chosen = Self.copy(in: copies.map(\.skill), trashID: trashID),
             let copy = copies.first(where: { $0.skill == chosen })
         else {
-            return .corrective(Self.missingCopyMessage(name: name, trashID: trashID, copies: copies.map(\.skill)))
+            throw SkillRefusal.missingCopy(name: name, trashID: trashID, trashIDs: copies.map(\.skill.trashID))
         }
         if holders(of: name).contains(chosen.layer.source) {
-            return .corrective(Self.occupiedLayerMessage(name: name, layer: chosen.layer))
+            throw SkillRefusal.occupiedLayer(name: name, layer: chosen.layer)
         }
         let restored: URL
         do {
             restored = try Self.layerTrash(at: copy.root).restore(copy.entry)
         } catch TrashError.exists {
-            return .corrective(Self.occupiedLayerMessage(name: name, layer: chosen.layer))
+            throw SkillRefusal.occupiedLayer(name: name, layer: chosen.layer)
         } catch TrashError.notFound {
-            return .corrective(Self.missingCopyMessage(name: name, trashID: chosen.trashID, copies: []))
+            throw SkillRefusal.missingCopy(name: name, trashID: chosen.trashID, trashIDs: [])
         }
         registry.reload()
         let others = copies.map(\.skill.trashID).filter { $0 != chosen.trashID }
-        return .success(SkillRestoreResult(restored: chosen, path: restored.path, otherTrashIDs: others))
+        return SkillRestoreResult(restored: chosen, path: restored.path, otherTrashIDs: others)
     }
 
     /// Deletes trashed skills for good. It is the only write that deletes a
@@ -329,13 +316,13 @@ extension SkillWriter {
     ///     selects one copy.
     ///   - layer: The one layer whose Trash to empty, or `nil` for each
     ///     writable layer.
-    /// - Returns: The deleted skills, or a corrective message: for a layer
-    ///   that the registry does not have, an empty list of ids, or ids that no
-    ///   Trash holds.
-    /// - Throws: A `TrashError` of the file system.
-    public func emptyTrash(ids: [String]?, layer: SkillWriteLayer?) throws -> SkillEmptyTrashOutcome {
-        if let layer, !registry.layers.contains(where: { $0.source == layer.source }) {
-            return .corrective(missingLayerMessage(layer))
+    /// - Returns: The deleted skills.
+    /// - Throws: `SkillRefusal` for a layer that the registry does not have,
+    ///   an empty list of ids, or ids that no Trash holds. A `TrashError` of
+    ///   the file system.
+    public func emptyTrash(ids: [String]?, layer: SkillWriteLayer?) throws -> SkillEmptyTrashResult {
+        if let layer {
+            _ = try layerIndex(of: layer)
         }
         guard let ids else {
             let results = try trashLayers(in: layer).map { root, writeLayer in
@@ -343,16 +330,16 @@ extension SkillWriter {
                     TrashedSkill(entry: entry, layer: writeLayer, root: root)
                 }
             }
-            return .success(Self.merged(results, missingIDs: []))
+            return Self.merged(results, missingIDs: [])
         }
         guard !ids.isEmpty else {
-            return .corrective(Self.noIDsMessage)
+            throw SkillRefusal.noIDs
         }
         let copies = try trashCopies(in: layer)
         let chosen = copies.filter { copy in ids.contains { Self.selects($0, copy.skill) } }
         let missing = ids.filter { id in !copies.contains { Self.selects(id, $0.skill) } }
         guard !chosen.isEmpty else {
-            return .corrective(Self.notInTrashMessage(missing))
+            throw SkillRefusal.notInTrash(ids: missing)
         }
         let groups = Dictionary(grouping: chosen) { $0.root }
         let results = try groups.keys.sorted { $0.path < $1.path }.map { root in
@@ -361,7 +348,7 @@ extension SkillWriter {
                 group.first { $0.entry == entry }?.skill
             }
         }
-        return .success(Self.merged(results, missingIDs: missing))
+        return Self.merged(results, missingIDs: missing)
     }
 
     /// The result of the empty of the Trash of one layer.
@@ -475,52 +462,4 @@ extension SkillWriter {
     private static func layerTrash(at root: URL) -> LayerTrash {
         LayerTrash(root: root, noun: trashNoun)
     }
-
-    // MARK: - Corrective messages
-
-    /// The corrective message for an `emptyTrash` with an empty list of ids.
-    private static let noIDsMessage =
-        "The list of ids is empty, thus nothing was deleted. Give one id or more, or leave the ids out "
-        + "to delete each skill in the Trash."
-
-    /// The corrective message for an `emptyTrash` of ids that select no
-    /// trashed copy.
-    ///
-    /// - Parameter ids: The ids of the call.
-    /// - Returns: The corrective message.
-    private static func notInTrashMessage(_ ids: [String]) -> String {
-        "No skill with the id or the trash id \(quotedList(ids)) is in the Trash, thus nothing was deleted. "
-            + listTrashAdvice
-    }
-
-    /// The corrective message for a restore that finds no copy.
-    ///
-    /// - Parameters:
-    ///   - name: The name of the skill.
-    ///   - trashID: The trash id of the call, or `nil`.
-    ///   - copies: The copies of the name in the Trash.
-    /// - Returns: The corrective message.
-    private static func missingCopyMessage(name: String, trashID: String?, copies: [TrashedSkill]) -> String {
-        guard let trashID, !copies.isEmpty else {
-            return "The skill `\(name)` is not in the Trash. " + listTrashAdvice
-        }
-        return "No copy of `\(name)` in the Trash has the trash id `\(trashID)`. "
-            + "Give the trash id \(quotedList(copies.map(\.trashID))), or leave it out for the newest copy."
-    }
-
-    /// The corrective message for a restore of a name that a writable layer
-    /// holds live. Nothing changed.
-    ///
-    /// - Parameters:
-    ///   - name: The name of the skill.
-    ///   - layer: The writable layer that holds the live skill.
-    /// - Returns: The corrective message.
-    private static func occupiedLayerMessage(name: String, layer: SkillWriteLayer) -> String {
-        "The skill `\(name)` is already in the \(layer.rawValue) layer, thus the restore changed nothing. "
-            + "Move that skill to the Trash first, or give it another name, and then restore again."
-    }
-
-    /// The advice that tells how to see the Trash.
-    private static let listTrashAdvice =
-        "Call `\(ListSkill.modelOp)` with the filter `is:\(Trash.metadataKey)` to see the Trash."
 }

@@ -101,7 +101,7 @@ struct SkillWriterTests {
         let expected = SkillWriteResult(
             name: Self.skillName, layer: .user,
             path: fixture.url(of: Self.skillFileName, of: Self.skillName, in: .user).path)
-        #expect(outcome == .success(expected))
+        #expect(outcome == expected)
     }
 
     @Test func addRefusesAFolderThatIsAlreadyInThatLayer() throws {
@@ -109,9 +109,9 @@ struct SkillWriterTests {
         defer { fixture.remove() }
         try fixture.writeSkill(Self.skillName, in: .user, descriptionSuffix: "first")
 
-        let outcome = try fixture.writer.add(name: Self.skillName, skillMarkdown: Self.markdown())
+        let refusal = Self.refusal { try fixture.writer.add(name: Self.skillName, skillMarkdown: Self.markdown()) }
 
-        #expect(ResourceTestSupport.correctiveMessage(of: outcome) != nil)
+        #expect(refusal != nil)
     }
 
     @Test func addOfAFolderThatIsAlreadyInThatLayerKeepsTheOldFile() throws {
@@ -119,7 +119,7 @@ struct SkillWriterTests {
         defer { fixture.remove() }
         try fixture.writeSkill(Self.skillName, in: .user, descriptionSuffix: "first")
 
-        _ = try fixture.writer.add(name: Self.skillName, skillMarkdown: Self.markdown(descriptionSuffix: "second"))
+        _ = try? fixture.writer.add(name: Self.skillName, skillMarkdown: Self.markdown(descriptionSuffix: "second"))
 
         #expect(
             try fixture.text(of: Self.skillFileName, of: Self.skillName, in: .user)
@@ -144,9 +144,9 @@ struct SkillWriterTests {
         let fixture = try WriterFixture()
         defer { fixture.remove() }
 
-        let outcome = try fixture.writer.add(name: name, skillMarkdown: Self.markdown())
+        let refusal = Self.refusal { try fixture.writer.add(name: name, skillMarkdown: Self.markdown()) }
 
-        #expect(ResourceTestSupport.correctiveMessage(of: outcome) != nil)
+        #expect(refusal != nil)
     }
 
     @Test(arguments: SkillWriterTests.badNames)
@@ -154,7 +154,7 @@ struct SkillWriterTests {
         let fixture = try WriterFixture()
         defer { fixture.remove() }
 
-        _ = try fixture.writer.add(name: name, skillMarkdown: Self.markdown())
+        _ = try? fixture.writer.add(name: name, skillMarkdown: Self.markdown())
 
         #expect(fixture.allFiles() == [])
     }
@@ -163,16 +163,18 @@ struct SkillWriterTests {
         let fixture = try WriterFixture()
         defer { fixture.remove() }
 
-        let outcome = try fixture.writer.add(name: Self.skillName, skillMarkdown: Self.unparseableMarkdown)
+        let refusal = Self.refusal {
+            try fixture.writer.add(name: Self.skillName, skillMarkdown: Self.unparseableMarkdown)
+        }
 
-        #expect(ResourceTestSupport.correctiveMessage(of: outcome) != nil)
+        #expect(refusal != nil)
     }
 
     @Test func addOfMarkdownWhoseFrontmatterDoesNotParseWritesNothing() throws {
         let fixture = try WriterFixture()
         defer { fixture.remove() }
 
-        _ = try fixture.writer.add(name: Self.skillName, skillMarkdown: Self.unparseableMarkdown)
+        _ = try? fixture.writer.add(name: Self.skillName, skillMarkdown: Self.unparseableMarkdown)
 
         #expect(!fixture.folderExists(Self.skillName, in: .user))
     }
@@ -183,16 +185,18 @@ struct SkillWriterTests {
         let fixture = try WriterFixture()
         defer { fixture.remove() }
 
-        let outcome = try fixture.writer.add(name: Self.skillName, skillMarkdown: Self.noDescriptionMarkdown)
+        let refusal = Self.refusal {
+            try fixture.writer.add(name: Self.skillName, skillMarkdown: Self.noDescriptionMarkdown)
+        }
 
-        #expect(ResourceTestSupport.correctiveMessage(of: outcome)?.contains("description") == true)
+        #expect(refusal?.correction?.contains("description") == true)
     }
 
     @Test func addOfMarkdownThatTheValidatorWarnsAboutWritesNothing() throws {
         let fixture = try WriterFixture()
         defer { fixture.remove() }
 
-        _ = try fixture.writer.add(name: Self.skillName, skillMarkdown: Self.noDescriptionMarkdown)
+        _ = try? fixture.writer.add(name: Self.skillName, skillMarkdown: Self.noDescriptionMarkdown)
 
         #expect(!fixture.folderExists(Self.skillName, in: .user))
     }
@@ -203,7 +207,7 @@ struct SkillWriterTests {
         let fixture = try WriterFixture()
         defer { fixture.remove() }
 
-        _ = try fixture.writer.add(name: Self.skillName, skillMarkdown: Self.badEnabledMarkdown)
+        _ = try? fixture.writer.add(name: Self.skillName, skillMarkdown: Self.badEnabledMarkdown)
 
         #expect(!fixture.folderExists(Self.skillName, in: .user))
     }
@@ -212,16 +216,16 @@ struct SkillWriterTests {
         let fixture = try WriterFixture(sources: [.defaults, .project])
         defer { fixture.remove() }
 
-        let outcome = try fixture.writer.add(name: Self.skillName, skillMarkdown: Self.markdown())
+        let refusal = Self.refusal { try fixture.writer.add(name: Self.skillName, skillMarkdown: Self.markdown()) }
 
-        #expect(ResourceTestSupport.correctiveMessage(of: outcome)?.contains("user") == true)
+        #expect(refusal?.correction?.contains("user") == true)
     }
 
     @Test func addToALayerThatTheRegistryDoesNotHaveWritesNothing() throws {
         let fixture = try WriterFixture(sources: [.defaults, .project])
         defer { fixture.remove() }
 
-        _ = try fixture.writer.add(name: Self.skillName, skillMarkdown: Self.markdown())
+        _ = try? fixture.writer.add(name: Self.skillName, skillMarkdown: Self.markdown())
 
         #expect(fixture.allFiles() == [])
     }
@@ -233,9 +237,9 @@ struct SkillWriterTests {
         defer { LayerFixtureSupport.removeDirectories([root]) }
         let writer = SkillWriter(registry: SkillsRegistry(roots: [root], mode: .open))
 
-        let outcome = try writer.add(name: Self.skillName, skillMarkdown: Self.markdown())
+        let refusal = Self.refusal { try writer.add(name: Self.skillName, skillMarkdown: Self.markdown()) }
 
-        #expect(ResourceTestSupport.correctiveMessage(of: outcome) != nil)
+        #expect(refusal != nil)
     }
 
     @Test func addPutsTheNewSkillIntoMetadata() throws {
@@ -322,7 +326,7 @@ struct SkillWriterTests {
         let expected = SkillWriteResult(
             name: Self.skillName, layer: .project,
             path: fixture.url(of: Self.referencePath, of: Self.skillName, in: .project).path)
-        #expect(outcome == .success(expected))
+        #expect(outcome == expected)
     }
 
     @Test(arguments: SkillWriterTests.escapingPaths)
@@ -331,9 +335,11 @@ struct SkillWriterTests {
         defer { fixture.remove() }
         try fixture.writeSkill(Self.skillName, in: .user)
 
-        let outcome = try fixture.writer.edit(name: Self.skillName, path: path, content: Self.referenceText)
+        let refusal = Self.refusal {
+            try fixture.writer.edit(name: Self.skillName, path: path, content: Self.referenceText)
+        }
 
-        #expect(ResourceTestSupport.correctiveMessage(of: outcome) != nil)
+        #expect(refusal != nil)
     }
 
     @Test(arguments: SkillWriterTests.escapingPaths)
@@ -343,7 +349,7 @@ struct SkillWriterTests {
         try fixture.writeSkill(Self.skillName, in: .user)
         let before = fixture.allFiles()
 
-        _ = try fixture.writer.edit(name: Self.skillName, path: path, content: Self.referenceText)
+        _ = try? fixture.writer.edit(name: Self.skillName, path: path, content: Self.referenceText)
 
         #expect(fixture.allFiles() == before)
     }
@@ -353,10 +359,10 @@ struct SkillWriterTests {
         defer { fixture.remove() }
         try fixture.writeSkill(Self.skillName, in: .defaults)
 
-        let outcome = try fixture.writer.edit(
-            name: Self.skillName, path: Self.skillFileName, content: Self.markdown(descriptionSuffix: "after"))
+        let refusal = Self.refusal { try fixture.writer.edit(
+            name: Self.skillName, path: Self.skillFileName, content: Self.markdown(descriptionSuffix: "after")) }
 
-        #expect(ResourceTestSupport.correctiveMessage(of: outcome)?.contains("defaults") == true)
+        #expect(refusal?.correction?.contains("defaults") == true)
     }
 
     @Test func editOfASkillThatIsOnlyInAReadOnlyLayerTellsTheModelToUseAdd() throws {
@@ -364,10 +370,10 @@ struct SkillWriterTests {
         defer { fixture.remove() }
         try fixture.writeSkill(Self.skillName, in: .defaults)
 
-        let outcome = try fixture.writer.edit(
-            name: Self.skillName, path: Self.skillFileName, content: Self.markdown(descriptionSuffix: "after"))
+        let refusal = Self.refusal { try fixture.writer.edit(
+            name: Self.skillName, path: Self.skillFileName, content: Self.markdown(descriptionSuffix: "after")) }
 
-        #expect(ResourceTestSupport.correctiveMessage(of: outcome)?.contains("`add`") == true)
+        #expect(refusal?.correction?.contains("`add`") == true)
     }
 
     @Test func editRefusesASkillThatIsOnlyInAMarketplaceLayerWithACorrectiveThatNamesTheLayer() throws {
@@ -375,10 +381,10 @@ struct SkillWriterTests {
         defer { fixture.remove() }
         try fixture.writeSkill(Self.skillName, in: .marketplace)
 
-        let outcome = try fixture.writer.edit(
-            name: Self.skillName, path: Self.skillFileName, content: Self.markdown(descriptionSuffix: "after"))
+        let refusal = Self.refusal { try fixture.writer.edit(
+            name: Self.skillName, path: Self.skillFileName, content: Self.markdown(descriptionSuffix: "after")) }
 
-        #expect(ResourceTestSupport.correctiveMessage(of: outcome)?.contains("marketplace") == true)
+        #expect(refusal?.correction?.contains("marketplace") == true)
     }
 
     @Test func editOfASkillThatIsOnlyInAMarketplaceLayerWritesNothing() throws {
@@ -387,7 +393,7 @@ struct SkillWriterTests {
         try fixture.writeSkill(Self.skillName, in: .marketplace)
         let before = fixture.allFiles()
 
-        _ = try fixture.writer.edit(
+        _ = try? fixture.writer.edit(
             name: Self.skillName, path: Self.skillFileName, content: Self.markdown(descriptionSuffix: "after"))
 
         #expect(fixture.allFiles() == before)
@@ -400,10 +406,10 @@ struct SkillWriterTests {
         defer { fixture.remove() }
         try fixture.writeSkill(Self.skillName, in: .project)
 
-        let outcome = try fixture.writer.edit(
-            name: Self.skillName, path: Self.skillFileName, content: Self.markdown(descriptionSuffix: "after"))
+        let refusal = Self.refusal { try fixture.writer.edit(
+            name: Self.skillName, path: Self.skillFileName, content: Self.markdown(descriptionSuffix: "after")) }
 
-        #expect(ResourceTestSupport.correctiveMessage(of: outcome)?.contains("project") == true)
+        #expect(refusal?.correction?.contains("project") == true)
     }
 
     @Test func editOfASkillThatIsOnlyInTheOtherWritableLayerWritesNothing() throws {
@@ -411,7 +417,7 @@ struct SkillWriterTests {
         defer { fixture.remove() }
         try fixture.writeSkill(Self.skillName, in: .project)
 
-        _ = try fixture.writer.edit(
+        _ = try? fixture.writer.edit(
             name: Self.skillName, path: Self.skillFileName, content: Self.markdown(descriptionSuffix: "after"))
 
         #expect(!fixture.folderExists(Self.skillName, in: .user))
@@ -422,7 +428,8 @@ struct SkillWriterTests {
         defer { fixture.remove() }
         try fixture.writeSkill(Self.skillName, in: .user, descriptionSuffix: "before")
 
-        _ = try fixture.writer.edit(name: Self.skillName, path: Self.skillFileName, content: Self.noDescriptionMarkdown)
+        _ = try? fixture.writer.edit(
+            name: Self.skillName, path: Self.skillFileName, content: Self.noDescriptionMarkdown)
 
         #expect(
             try fixture.text(of: Self.skillFileName, of: Self.skillName, in: .user)
@@ -434,19 +441,21 @@ struct SkillWriterTests {
         let fixture = try WriterFixture()
         defer { fixture.remove() }
 
-        let outcome = try fixture.writer.edit(name: name, path: Self.referencePath, content: Self.referenceText)
+        let refusal = Self.refusal {
+            try fixture.writer.edit(name: name, path: Self.referencePath, content: Self.referenceText)
+        }
 
-        #expect(ResourceTestSupport.correctiveMessage(of: outcome) != nil)
+        #expect(refusal != nil)
     }
 
     @Test func editOfALayerThatTheRegistryDoesNotHaveGivesACorrectiveThatNamesIt() throws {
         let fixture = try WriterFixture(sources: [.defaults, .user])
         defer { fixture.remove() }
 
-        let outcome = try fixture.writer.edit(
-            name: Self.skillName, path: Self.skillFileName, content: Self.markdown(), layer: .project)
+        let refusal = Self.refusal { try fixture.writer.edit(
+            name: Self.skillName, path: Self.skillFileName, content: Self.markdown(), layer: .project) }
 
-        #expect(ResourceTestSupport.correctiveMessage(of: outcome)?.contains("project") == true)
+        #expect(refusal?.correction?.contains("project") == true)
     }
 
     @Test func editPutsTheChangeIntoMetadata() throws {
@@ -494,7 +503,7 @@ struct SkillWriterTests {
 
         let outcome = try fixture.writer.trash(name: Self.skillName)
 
-        let trashed = try #require(ResourceTestSupport.successResult(of: outcome)).trashed
+        let trashed = outcome.trashed
         let fileURL = URL(fileURLWithPath: trashed.path).appendingPathComponent(Self.skillFileName)
         #expect(try String(contentsOf: fileURL, encoding: .utf8) == before)
     }
@@ -506,7 +515,7 @@ struct SkillWriterTests {
 
         let outcome = try fixture.writer.trash(name: Self.skillName, layer: .project)
 
-        let trashed = try #require(ResourceTestSupport.successResult(of: outcome)).trashed
+        let trashed = outcome.trashed
         let trashFolder = fixture.root(of: .project).appendingPathComponent(Trash.folderName).path
         #expect(trashed.layer == .project && trashed.path.hasPrefix(trashFolder))
     }
@@ -519,7 +528,7 @@ struct SkillWriterTests {
 
         let outcome = try fixture.writer.trash(name: Self.skillName, layer: .user, at: date)
 
-        let trashed = try #require(ResourceTestSupport.successResult(of: outcome)).trashed
+        let trashed = outcome.trashed
         #expect(trashed.name == Self.skillName && trashed.trashedAt == date)
     }
 
@@ -532,7 +541,7 @@ struct SkillWriterTests {
 
         let outcome = try fixture.writer.trash(name: Self.skillName, layer: .project)
 
-        #expect(ResourceTestSupport.successResult(of: outcome)?.visibleCopyLayer == "user")
+        #expect(outcome.visibleCopyLayer == "user")
     }
 
     @Test func trashOfTheOnlyCopyNamesNoCopy() throws {
@@ -542,7 +551,7 @@ struct SkillWriterTests {
 
         let outcome = try fixture.writer.trash(name: Self.skillName)
 
-        let result = try #require(ResourceTestSupport.successResult(of: outcome))
+        let result = outcome
         #expect(result.visibleCopyLayer == nil)
     }
 
@@ -550,9 +559,9 @@ struct SkillWriterTests {
         let fixture = try WriterFixture()
         defer { fixture.remove() }
 
-        let outcome = try fixture.writer.trash(name: Self.skillName)
+        let refusal = Self.refusal { try fixture.writer.trash(name: Self.skillName) }
 
-        #expect(ResourceTestSupport.correctiveMessage(of: outcome) != nil)
+        #expect(refusal != nil)
     }
 
     @Test func trashOfASkillThatIsOnlyInTheDefaultsLayerGivesTheReadOnlyCorrectiveOfTheTrash() throws {
@@ -560,10 +569,10 @@ struct SkillWriterTests {
         defer { fixture.remove() }
         try fixture.writeSkill(Self.skillName, in: .defaults)
 
-        let outcome = try fixture.writer.trash(name: Self.skillName)
+        let refusal = Self.refusal { try fixture.writer.trash(name: Self.skillName) }
 
         let corrective = Trash.readOnlyCorrective(id: Self.skillName, noun: "skill")
-        #expect(ResourceTestSupport.correctiveMessage(of: outcome)?.hasSuffix(corrective) == true)
+        #expect(refusal?.correction?.hasSuffix(corrective) == true)
     }
 
     @Test(arguments: SkillWriterTests.badNames)
@@ -571,9 +580,9 @@ struct SkillWriterTests {
         let fixture = try WriterFixture()
         defer { fixture.remove() }
 
-        let outcome = try fixture.writer.trash(name: name)
+        let refusal = Self.refusal { try fixture.writer.trash(name: name) }
 
-        #expect(ResourceTestSupport.correctiveMessage(of: outcome) != nil)
+        #expect(refusal != nil)
     }
 
     /// A name of `.` names the layer root itself, thus a writer that did not
@@ -583,7 +592,7 @@ struct SkillWriterTests {
         defer { fixture.remove() }
         try fixture.writeSkill(Self.skillName, in: .user)
 
-        _ = try fixture.writer.trash(name: ".")
+        _ = try? fixture.writer.trash(name: ".")
 
         #expect(fixture.folderExists(Self.skillName, in: .user))
     }
@@ -592,9 +601,9 @@ struct SkillWriterTests {
         let fixture = try WriterFixture(sources: [.defaults, .project])
         defer { fixture.remove() }
 
-        let outcome = try fixture.writer.trash(name: Self.skillName)
+        let refusal = Self.refusal { try fixture.writer.trash(name: Self.skillName) }
 
-        #expect(ResourceTestSupport.correctiveMessage(of: outcome)?.contains("user") == true)
+        #expect(refusal?.correction?.contains("user") == true)
     }
 
     @Test func trashTakesTheSkillOutOfMetadata() throws {
@@ -695,9 +704,9 @@ struct SkillWriterTests {
         try fixture.writeSkill(Self.skillName, in: .user)
         _ = try fixture.writer.trash(name: Self.skillName, layer: .user)
 
-        let outcome = try fixture.writer.restore(name: Self.skillName, trashID: nil, layer: .project)
+        let refusal = Self.refusal { try fixture.writer.restore(name: Self.skillName, trashID: nil, layer: .project) }
 
-        #expect(ResourceTestSupport.correctiveMessage(of: outcome)?.contains("is not in the Trash") == true)
+        #expect(refusal?.correction?.contains("is not in the Trash") == true)
     }
 
     @Test func restoreNamesTheCopiesThatStayInTheTrash() throws {
@@ -708,7 +717,7 @@ struct SkillWriterTests {
 
         let outcome = try fixture.writer.restore(name: Self.skillName)
 
-        #expect(ResourceTestSupport.successResult(of: outcome)?.otherTrashIDs == [oldest.trashID])
+        #expect(outcome.otherTrashIDs == [oldest.trashID])
     }
 
     @Test func restoreOfANameThatAWritableLayerHoldsLiveChangesNothing() throws {
@@ -719,9 +728,9 @@ struct SkillWriterTests {
         try fixture.writeSkill(Self.skillName, in: .user, descriptionSuffix: "live")
         let before = try fixture.contents(of: .user)
 
-        let outcome = try fixture.writer.restore(name: Self.skillName)
+        let refusal = Self.refusal { try fixture.writer.restore(name: Self.skillName) }
 
-        #expect(ResourceTestSupport.correctiveMessage(of: outcome)?.contains("already in the user layer") == true)
+        #expect(refusal?.correction?.contains("already in the user layer") == true)
         #expect(try fixture.contents(of: .user) == before)
     }
 
@@ -748,7 +757,7 @@ struct SkillWriterTests {
 
         let outcome = try fixture.writer.trash(name: Self.skillName, layer: .user)
 
-        #expect(try #require(ResourceTestSupport.successResult(of: outcome)).visibleCopyLayer == nil)
+        #expect(outcome.visibleCopyLayer == nil)
     }
 
     @Test func emptyTrashCountsEachDeletedCopy() throws {
@@ -758,7 +767,7 @@ struct SkillWriterTests {
 
         let outcome = try fixture.writer.emptyTrash(ids: nil, layer: nil)
 
-        #expect(ResourceTestSupport.successResult(of: outcome)?.count == 2)
+        #expect(outcome.count == 2)
     }
 
     /// A read-only copy of the same name does not refuse a restore: the
@@ -779,20 +788,20 @@ struct SkillWriterTests {
         let fixture = try WriterFixture()
         defer { fixture.remove() }
 
-        let outcome = try fixture.writer.restore(name: Self.skillName)
+        let refusal = Self.refusal { try fixture.writer.restore(name: Self.skillName) }
 
-        #expect(ResourceTestSupport.correctiveMessage(of: outcome)?.contains("is not in the Trash") == true)
+        #expect(refusal?.correction?.contains("is not in the Trash") == true)
     }
 
     @Test func restoreWithAnUnknownTrashIDNamesTheTrashIDsOfTheName() throws {
         let fixture = try WriterFixture()
         defer { fixture.remove() }
         try fixture.writeSkill(Self.skillName, in: .user)
-        let trashed = try #require(ResourceTestSupport.successResult(of: try fixture.writer.trash(name: Self.skillName)))
+        let trashed = try fixture.writer.trash(name: Self.skillName)
 
-        let outcome = try fixture.writer.restore(name: Self.skillName, trashID: Self.unknownTrashID)
+        let refusal = Self.refusal { try fixture.writer.restore(name: Self.skillName, trashID: Self.unknownTrashID) }
 
-        #expect(ResourceTestSupport.correctiveMessage(of: outcome)?.contains(trashed.trashed.trashID) == true)
+        #expect(refusal?.correction?.contains(trashed.trashed.trashID) == true)
     }
 
     // MARK: - emptyTrash
@@ -815,7 +824,7 @@ struct SkillWriterTests {
 
         let outcome = try fixture.writer.emptyTrash(ids: nil, layer: nil)
 
-        #expect(ResourceTestSupport.successResult(of: outcome)?.deleted == trashed)
+        #expect(outcome.deleted == trashed)
     }
 
     @Test func emptyTrashWithTheIDOfASkillKeepsTheOtherTrashedSkills() throws {
@@ -864,7 +873,7 @@ struct SkillWriterTests {
 
         let outcome = try fixture.writer.emptyTrash(ids: [Self.skillName, Self.otherSkillName], layer: nil)
 
-        #expect(ResourceTestSupport.successResult(of: outcome)?.missingIDs == [Self.otherSkillName])
+        #expect(outcome.missingIDs == [Self.otherSkillName])
     }
 
     @Test func emptyTrashWithAnEmptyListOfIDsDeletesNothing() throws {
@@ -873,9 +882,9 @@ struct SkillWriterTests {
         try fixture.writeSkill(Self.skillName, in: .user)
         _ = try fixture.writer.trash(name: Self.skillName)
 
-        let outcome = try fixture.writer.emptyTrash(ids: [], layer: nil)
+        let refusal = Self.refusal { try fixture.writer.emptyTrash(ids: [], layer: nil) }
 
-        #expect(ResourceTestSupport.correctiveMessage(of: outcome) != nil)
+        #expect(refusal != nil)
         #expect(try fixture.writer.trashedSkills().count == 1)
     }
 
@@ -883,9 +892,9 @@ struct SkillWriterTests {
         let fixture = try WriterFixture()
         defer { fixture.remove() }
 
-        let outcome = try fixture.writer.emptyTrash(ids: [Self.skillName], layer: nil)
+        let refusal = Self.refusal { try fixture.writer.emptyTrash(ids: [Self.skillName], layer: nil) }
 
-        #expect(ResourceTestSupport.correctiveMessage(of: outcome)?.contains(Self.skillName) == true)
+        #expect(refusal?.correction?.contains(Self.skillName) == true)
     }
 
     @Test func emptyTrashDoesNotChangeTheLiveSkills() throws {
@@ -946,6 +955,18 @@ struct SkillWriterTests {
     ///   skill.
     private static func description(of id: String, in registry: SkillsRegistry) -> String? {
         registry.metadata().first { $0.id == id }?.description
+    }
+    /// The refusal of a write, or `nil` when the write returns.
+    ///
+    /// - Parameter write: The write.
+    /// - Returns: The `SkillRefusal` that the write threw, or `nil`.
+    private static func refusal<Result>(of write: () throws -> Result) -> SkillRefusal? {
+        do {
+            _ = try write()
+            return nil
+        } catch {
+            return error as? SkillRefusal
+        }
     }
 }
 

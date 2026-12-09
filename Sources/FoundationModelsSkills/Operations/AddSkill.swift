@@ -144,7 +144,7 @@ public struct AddSkill: OperationDefinition {
     ///
     /// - Parameter context: The shared context that gives the registry.
     /// - Returns: `.success(_:)` with the sentence; `.corrective(_:)` for a
-    ///   bad layer, or with the corrective of `SkillWriter`.
+    ///   bad layer, or with the tool answer of a refusal of `SkillWriter`.
     /// - Throws: Whatever the file system throws when it writes the skill.
     public func execute(in context: SkillsToolContext) async throws -> SkillWriteAnswer {
         try SkillWriteSupport.answer(

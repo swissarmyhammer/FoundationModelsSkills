@@ -77,7 +77,7 @@ description of each operation with no mark names its worst effect.
 | `search skills` | `query` (req), `filter?`, `limit?`, `cursor?` | Finds the skills for the kind of work that the model will do next. A `filter` keeps only the skills that pass it, with the syntax of the `filter` of `list skills`. Search by the kind of work, not by the topic of the task. The answer is plain text: one line for each match of the model-visible catalog, in rank order, and the instruction that names the exact `use skill` call. See [The `search skills` and `list skills` answers](#the-search-skills-and-list-skills-answers). |
 | `list skills` | `filter?`, `limit?`, `cursor?` | Lists one page of the skills with their descriptions: the model-visible catalog, in catalog order. With a `filter`, it gives only the skills that pass it, in the same order. The answer is the same plain lines and the same instruction as `search skills`. The filter `is:trashed` lists the Trash. See [The pages](#the-pages) and [The Trash](#the-trash). |
 | `use skill` | `id` (req), `arguments?` | Loads the instructions of a skill for the model to follow: renders the pipeline with `arguments`. The answer is the rendered body as plain text. When the skill has files other than `SKILL.md`, the list of the files and the calls that read them follow the body. An unknown or hidden `id` returns a corrective sentence that names the closest usable ids and the `search skills` call. See [The `use skill` answer](#the-use-skill-answer). |
-| `show skill` | `id` | Gives the fields of one skill as plain text, one line each: `id`, `name`, `description`, `path`, `layer` (the name and the root folder), `enabled` and `diagnostics`. The body follows after an empty line. The body is the text of the `SKILL.md`, not rendered, thus no shell command runs. It also shows a skill that is off, and a skill that the model surface hides. An unknown `id` returns the same corrective as `use skill`, after the code `NOT_FOUND: `; the query `skill(id:)` gives null. With no `id`, the shared tool of FoundationModelsExtras gives the first page of `list skills` in its place; a blank `id` is an error. `get skill` is the same operation. |
+| `show skill` | `id` | Gives the fields of one skill as plain text, one line each: `id`, `name`, `description`, `path`, `layer` (the name and the root folder), `enabled` and `diagnostics`. The body follows after an empty line. The body is the text of the `SKILL.md`, not rendered, thus no shell command runs. It also shows a skill that is off, and a skill that the model surface hides. An unknown `id` returns the same `NOT_FOUND` tool answer as `use skill`; the query `skill(id:)` gives null. With no `id`, the shared tool of FoundationModelsExtras gives the first page of `list skills` in its place; a blank `id` is an error. `get skill` is the same operation. |
 | `list resource` | `id` (req), `limit?`, `cursor?` | Lists one page of the files of the combined view of the skill, except `SKILL.md`, sorted by path. `total` gives the count of all the files, and `nextCursor` gives the next page. See [The pages](#the-pages). |
 | `read resource` | `id` (req), `path` (req), `start?`, `end?` | Returns the winning copy of a file verbatim, from the line `start` to the line `end`. With no `start` and no `end` it returns the whole file. When the result does not fit in the context of the model, the content ends with a mark that gives the `start` of the next call, and `end` is the last full line. The tool never renders the file. `totalLines` is exact. See [development.md](development.md) for the rules of the cut. `path` is relative to the skill directory. The tool also accepts an absolute path in a layer directory of the skill, and the result gives the relative path; each other absolute path is refused. A file that is not UTF-8 text is binary, and a binary file gives its absolute path and its size, not its content: the result has `binary: true`, `absolutePath` (the winning copy) and `byteSize`, and `start`, `end` and `totalLines` are `0`. Give that absolute path to a different tool, or to `read resource` again. A text read gives `binary: false`. |
 | `run script` | `id` (req), `path` (req, in `scripts/`), `arguments?`, `timeout?` | Runs the winning copy of the file directly, in the layer directory that gave the winning copy. The file must have the executable bit and a shebang. Three gates apply: the tool mode, the skill's `allowed-tools: Script(<glob>)` grant, and the host trust posture. The process runs in its own process group. There is no timeout unless the call gives `timeout`, in seconds. The timeout, and a cancel of the call, send `SIGKILL` to the group. The result has each line of the output. When the output does not fit in the context of the model, it ends with a mark that names a temporary file with the full output. The host removes that file with its output folder, or the release of the tool deletes it (see [security.md](security.md)). The call ends when the script ends: a process that the script left in the background continues, and its later output is not in the result. The tool also accepts an absolute path in a layer directory of the skill, and the result gives the relative path; each other absolute path is refused. The tool mode gate applies before the path check. The tool has this operation only in the `.open` tool mode. |
@@ -184,8 +184,8 @@ The rules of a search:
   search of the app. The `noun` of a row is `skill`, the singular noun, and its `title` is the
   `name` key of the skill, which is its id.
 
-In the tool, the text of a wrong search starts with the same code as the error
-of the endpoint.
+In the tool, a wrong search gives the tool answer of the same coded error as
+the endpoint (see [The two-part error](#the-two-part-error)).
 
 ### The pages
 
@@ -217,16 +217,31 @@ the same way.
   When the list changed so that the finding at that position is not the
   same, the call gives `INVALID_CURSOR`, and the caller starts again.
 
+### The two-part error
+
+Each coded error has two texts (FoundationModelsExtras
+`docs/SHARED-SURFACES.md`, "The two-part error"). The `message` is for a
+PERSON: it is in Apple's style, and it names no operation, field or argument.
+The `correction` is for a MODEL: it tells what is wrong and names the
+operation of the tool to use next, or it is absent when there is no next
+step. The endpoint gives the code in `extensions.code` and the correction in
+`extensions.correction`. The tool answers with one JSON object of the same
+value, `{"code", "message", "correction"}` (`CodedError.toolAnswer`). Each
+error is stated one time: a refused write is a `SkillRefusal` of the writer,
+and an unusable id is an `UnusableSkillID`, thus the tool and the endpoint give
+the same code and the same two texts.
+
 ### The error codes of the endpoint
 
 | code | when |
 |---|---|
-| `NOT_FOUND` | `updateSkill` or `trashSkill` of an id that no layer, or not the given layer, holds. `restoreSkill` or `emptyTrash` of an id or a trash id that the Trash does not hold. `listResources` or `readResource` of an id that no skill has, or `readResource` of a path that no layer of the skill holds. |
+| `NOT_FOUND` | `updateSkill` or `trashSkill` of an id that no layer, or not the given layer, holds. `restoreSkill` or `emptyTrash` of an id or a trash id that the Trash does not hold. `useSkill` of an id that the tool cannot use. `listResources` or `readResource` of an id that no skill has, or `readResource` of a path that no layer of the skill holds. |
 | `SKILL_EXISTS` | `addSkill` of an id that the layer already holds. `restoreSkill` of an id that the layer of the copy holds live. |
 | `SKILL_READ_ONLY` | A write to a read-only layer, or a change of a skill that only read-only layers hold, other than `enabled`, `addTags` and `removeTags`. |
 | `INVALID_SKILL` | The fields or the new file are not valid, or `readResource` or `runScript` has a path outside the skill (or outside `scripts/`), or a file that cannot be read or run. The message tells why. |
 | `INVALID_TAGS` | `updateSkill` with a tag in `addTags` and in `removeTags`, or an empty tag (`TagEditError` of Extras). |
 | `UNEDITABLE_FILE` | `addSkill` or `updateSkill` of a field of a frontmatter that the line edit cannot change, for example one flow mapping (`FrontmatterEditError` of Extras). Nothing is written. Give the full text with `content`, or change the file by hand. |
+| `SKILLS_UNAVAILABLE` | `updateSkill` of `enabled` or of the tags of a read-only skill in a registry with no user layer, thus with no facts file. |
 | `FILE_FAILED` | A write of tags could not write a file (`TagWriteError` of Extras). The message names the file, and says when the facts file changed and the `SKILL.md` did not. |
 | `SCRIPT_REFUSED` | A gate of `run script` refused `runScript`: the tool mode or the grant of the skill. The message tells which. |
 | `INVALID_PAGE_SIZE` | `skills`, `searchSkills` or `listResources` with a `first` below 1. |
@@ -345,7 +360,8 @@ Optional. Where to write: user (the user folder, for all projects) or project (t
   holds the skill.`` The call writes nothing.
 - The root of a layer is the root of the highest-precedence layer of that
   source in the registry. The host gives the roots. A registry with no layer
-  of that source gives a corrective that names the writable layers it has.
+  of that source gives `INVALID_SKILL`, whose correction names the writable
+  layers it has.
 - The `defaults` and `marketplace` layers are read-only. To change a skill
   that only a read-only layer holds, use `add skill` with the same id in a
   writable layer. The new copy overrides it. The tags and `enabled` of such a
@@ -355,12 +371,14 @@ Optional. Where to write: user (the user folder, for all projects) or project (t
   `enabled` value that is not a bool. A write of only `enabled` does not check
   the other parts of the file, thus a skill that loads with a warning can be
   turned off and on again.
-- Each refused write changes no file and gives a corrective sentence.
+- Each refused write changes no file. The writer throws a `SkillRefusal`: the
+  tool gives its tool answer, and the endpoint gives the same coded error (see
+  [The two-part error](#the-two-part-error)).
 - A frontmatter that the line edit cannot change, for example one flow
-  mapping, gives `UNEDITABLE_FILE` in the endpoint, and a corrective that
-  starts with `UNEDITABLE_FILE: ` in the tool: in `edit skill`, `enable
-  skill`, `disable skill`, `tag skill`, `untag skill`, `addSkill` and
-  `updateSkill`. `INVALID_SKILL` is only for a skill whose content is wrong.
+  mapping, gives `UNEDITABLE_FILE` in the tool and in the endpoint: in `edit
+  skill`, `enable skill`, `disable skill`, `tag skill`, `untag skill`,
+  `addSkill` and `updateSkill`. `INVALID_SKILL` is only for a skill whose
+  content is wrong.
 - After each write, the registry reloads one time. Thus one write gives one
   catalog-change notice when the listed catalog changes, and one change event
   on the `skills` GraphQL endpoint.
@@ -431,21 +449,20 @@ tags. The tags design of `FoundationModelsExtras` gives the rules:
   it is absent. The `enabled` value of the file replaces the `enabled` key of
   the `SKILL.md` of a read-only skill; it has no effect on a writable skill.
 - `untag` of a tag that the read-only file of a skill has refuses the whole
-  call, also when the facts entry has the same tag: the tool gives a
-  corrective, and the endpoint gives `INVALID_SKILL`. Nothing changes. Copy
+  call, also when the facts entry has the same tag: the tool and the endpoint
+  give `INVALID_SKILL`. Nothing changes. Copy
   the skill to a writable layer to change its file.
 - Facts follow the id. A facts tag tags the skill that shows for that id, also
   when a user copy of a read-only skill wins.
 - A registry with no user layer has no facts file: a change of the tags or of
-  `enabled` of a read-only skill gives a corrective.
+  `enabled` of a read-only skill gives `SKILLS_UNAVAILABLE`.
 - A change of the facts file is a change of the catalog. The `changes`
   subscription gives each id of `CatalogItemFacts.changedIDs(_:_:)` in
   `changed`.
 - An entry of the facts file whose id names no skill gives the advisory
   `FACTS_ORPHAN` in `list diagnostics` and in the `diagnostics` query.
 - A tag in the two lists (also in another spelling), and an empty tag, are
-  refused: the tool gives a corrective that starts with `INVALID_TAGS: `,
-  and the endpoint gives `INVALID_TAGS`.
+  refused with `INVALID_TAGS` in the tool and in the endpoint.
   No file changes.
 - `updateSkill` of a read-only skill with no `layer` takes `enabled`,
   `addTags` and `removeTags`. With any other field it gives `SKILL_READ_ONLY`.

@@ -31,8 +31,9 @@ struct UseSkillPlainTextTests {
     /// An id that no fixture skill has.
     private static let unknownSkillID = "totally-made-up"
 
-    /// The answer for `unknownSkillID`: the five model-visible fixture ids
-    /// closest to it, then the `search skills` call.
+    /// The correction of the answer for `unknownSkillID`: the five
+    /// model-visible fixture ids closest to it, then the `search skills`
+    /// call.
     ///
     /// `commit`, `git-context`, `release-notes`, and `spec-clean` are 13
     /// edits from it, and `env-report` and `lint` are 14. Thus `lint` is the
@@ -95,7 +96,7 @@ struct UseSkillPlainTextTests {
         let answer = try await tool.call(
             arguments: GeneratedContent(properties: ["op": op, "id": Self.unknownSkillID]))
 
-        #expect(answer == Self.unknownSkillIDAnswer)
+        #expect(ToolAnswer.coded(answer)?.correction == Self.unknownSkillIDAnswer)
     }
 
     @Test(arguments: useSkillOps)

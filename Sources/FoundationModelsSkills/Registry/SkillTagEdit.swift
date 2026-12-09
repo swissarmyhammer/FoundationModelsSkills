@@ -33,15 +33,4 @@ struct SkillTagEdit: Sendable {
         self.add = add
         self.remove = remove
     }
-
-    /// The corrective of a change that `CatalogTags.edit(add:remove:)`
-    /// refused, in the tool. No file changes. The endpoint gives the code of
-    /// the error, `INVALID_TAGS`.
-    ///
-    /// - Parameter error: Why the change was refused.
-    /// - Returns: The one text of a coded error (`correctiveText`): the code
-    ///   and the message of Extras, which names the tag.
-    static func refusalMessage(_ error: TagEditError) -> String {
-        error.correctiveText
-    }
 }

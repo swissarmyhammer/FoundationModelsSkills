@@ -37,15 +37,17 @@ struct ResourceIDLookupTests {
     }
 
     /// Runs `operate` against a context whose registry holds no skill, and
-    /// returns the corrective message the operation drew.
+    /// returns the correction of the `NOT_FOUND` tool answer that the
+    /// operation drew.
     ///
     /// The registry is built over a fresh, empty temp root, so the catalog
     /// holds nothing for any visibility predicate to accept.
     ///
     /// - Parameter operate: Runs one resource operation in the empty-catalog
     ///   context.
-    /// - Returns: The corrective message.
-    /// - Throws: `UnexpectedSuccess` when the operation succeeded; otherwise
+    /// - Returns: The correction of the tool answer.
+    /// - Throws: `UnexpectedSuccess` when the operation succeeded, a failure
+    ///   of `#require` when the corrective is not a tool answer; otherwise
     ///   whatever the temp-root creation or `operate` throws.
     private static func correctiveMessage<Success>(
         fromEmptyCatalog operate: (SkillsToolContext) async throws -> CorrectiveOutcome<Success>
@@ -56,7 +58,7 @@ struct ResourceIDLookupTests {
         guard case .corrective(let message) = try await operate(context) else {
             throw UnexpectedSuccess()
         }
-        return message
+        return try #require(ToolAnswer.coded(message)?.correction)
     }
 
     @Test func listResourceOnAnEmptyCatalogDrawsTheNoUsableSkillsCorrective() async throws {

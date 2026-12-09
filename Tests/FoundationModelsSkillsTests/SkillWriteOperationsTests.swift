@@ -119,7 +119,7 @@ struct SkillWriteOperationsTests {
 
         let answer = try await fixture.call(Self.addArguments())
 
-        #expect(answer.hasPrefix("The skill `\(Self.skillName)` is already in the user layer."))
+        #expect(answer.toolAnswerCorrection?.hasPrefix("The skill `\(Self.skillName)` is already in the user layer.") == true)
     }
 
     @Test func useSkillAfterAddSkillGivesTheBodyOfTheNewSkill() async throws {
@@ -243,7 +243,7 @@ struct SkillWriteOperationsTests {
 
         let answer = try await fixture.call(Self.payload(op: "add skill", fields: [("body", "Text.")], layer: nil))
 
-        #expect(answer.hasPrefix("A new skill needs a description."))
+        #expect(answer.toolAnswerCorrection?.hasPrefix("A new skill needs a description.") == true)
         #expect(fixture.allFiles().isEmpty)
     }
 
@@ -545,13 +545,17 @@ struct SkillWriteOperationsTests {
         #expect(!fixture.folderExists(in: .project) && fixture.folderExists(in: .user))
     }
 
-    @Test func trashSkillWithNoLayerOfAMissingSkillGivesTheCorrectiveOfTheWriter() async throws {
+    /// A trash of a name that no layer holds has no next step, thus no
+    /// correction.
+    @Test func trashSkillWithNoLayerOfAMissingSkillGivesTheRefusalOfTheWriter() async throws {
         let fixture = try WriteFixture()
         defer { fixture.remove() }
 
         let answer = try await fixture.call(Self.trashArguments())
+        let coded = try #require(ToolAnswer.coded(answer))
 
-        #expect(answer == "The skill `\(Self.skillName)` is not in the user layer.")
+        #expect(coded.code == "NOT_FOUND" && coded.message == "There’s no skill named “\(Self.skillName)”.")
+        #expect(coded.correction == nil)
     }
 
     // MARK: - The schema

@@ -121,7 +121,7 @@ public struct ListDiagnostics: OperationDefinition {
         do throws(PageError) {
             page = try CatalogDiagnostic.page(of: diagnostics, request: PageRequest(size: limit, cursor: cursor))
         } catch {
-            return error.correctiveText
+            return error.toolAnswer
         }
         guard !page.items.isEmpty else { return Self.noMoreMessage }
         // A finding has no id, thus only the page knows the cursor after a

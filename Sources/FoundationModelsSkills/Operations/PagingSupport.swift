@@ -1,18 +1,6 @@
 import FoundationModelsExtras
 import Operations
 
-extension CodedError {
-    /// The text of the error for a model: the code, then the message.
-    ///
-    /// Each operation of the tool answers a coded error with this one text:
-    /// a wrong `limit` or `cursor` (`PageError`), a query that does not
-    /// parse (`SearchQueryError`), and each other coded error. Thus no two
-    /// operations can differ on its form.
-    internal var correctiveText: String {
-        "\(code): \(message)"
-    }
-}
-
 /// The lists of the pages of a skill: the name and the parts of each
 /// `PageList`. A cursor holds the key of its list, thus a cursor of one list
 /// gives `INVALID_CURSOR` in another. The tool and the endpoint of one list

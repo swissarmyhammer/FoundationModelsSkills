@@ -81,7 +81,8 @@ extension SkillsGraphResolver {
     ///   - arguments: The id and the arguments of the skill.
     /// - Returns: The text of `use skill`: the rendered body and the files of
     ///   the skill.
-    /// - Throws: `NOT_FOUND` for an id that the tool cannot use.
+    /// - Throws: `UnusableSkillID` (`NOT_FOUND`) for an id that the tool
+    ///   cannot use: the same value that the tool answers with.
     func useSkill(
         context: SkillsGraphContext, arguments: SkillsGraphInputArguments<UseSkillInput>
     ) async throws -> String {
@@ -91,7 +92,7 @@ extension SkillsGraphResolver {
         case .success(let text):
             return text
         case .corrective:
-            throw GraphQLToolkitError.notFound(kind: "skill", id: id)
+            throw UnusableSkillID(id: id, in: toolContext)
         }
     }
 
@@ -119,9 +120,9 @@ extension SkillsGraphResolver {
         case .failure(.notFound):
             throw GraphQLToolkitError.notFound(kind: Self.scriptNotFoundKind, id: "\(id)/\(input.path)")
         case .failure(.invalid(let message)):
-            throw SkillsGraphError.invalidSkill(message: message)
+            throw SkillsGraphError.invalidScript(correction: message)
         case .failure(.refused(let message)):
-            throw SkillsGraphError.scriptRefused(message: message)
+            throw SkillsGraphError.scriptRefused(correction: message)
         }
     }
 

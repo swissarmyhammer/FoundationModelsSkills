@@ -114,7 +114,7 @@ internal enum SkillWriteSupport {
         /// - Parameter writer: The writer of the registry.
         /// - Returns: The layer. When no writable layer holds the skill, it is
         ///   ``SkillWriteLayer/default``, and the writer then refuses the
-        ///   write with its corrective for a layer that does not hold it.
+        ///   write with its refusal for a layer that does not hold it.
         internal func layer(with writer: SkillWriter) -> SkillWriteLayer {
             switch self {
             case .userLayer: .default
@@ -142,13 +142,12 @@ internal enum SkillWriteSupport {
     ///   - sentence: The sentence of a successful write.
     ///   - write: The write, with the writer and the layer to write.
     /// - Returns: `.success(_:)` with the sentence; `.corrective(_:)` for a
-    ///   layer name that is not a writable layer, or with the corrective of
-    ///   the writer.
-    /// - Throws: Whatever `write` throws: a failure of the file system. A
-    ///   coded error of a write is a corrective (``answeringCodedErrors(_:)``).
+    ///   layer name that is not a writable layer, or with the tool answer of
+    ///   a coded error of the write (``answeringCodedErrors(_:)``).
+    /// - Throws: Each other error of `write`: a failure of the file system.
     internal static func answer(
         layerName: String?, absentLayer: AbsentLayer, context: SkillsToolContext, sentence: Sentence,
-        write: (SkillWriter, SkillWriteLayer) throws -> SkillWriteOutcome
+        write: (SkillWriter, SkillWriteLayer) throws -> SkillWriteResult
     ) throws -> SkillWriteAnswer {
         try answer(layerName: layerName, absentLayer: absentLayer, context: context, write: write) { result in
             sentence.text(for: result)
@@ -166,13 +165,12 @@ internal enum SkillWriteSupport {
     ///   - write: The write, with the writer and the layer to write.
     ///   - text: Gives the answer of a successful write.
     /// - Returns: `.success(_:)` with the text of the result; `.corrective(_:)`
-    ///   for a layer name that is not a writable layer, or with the
-    ///   corrective of the writer.
-    /// - Throws: Whatever `write` throws: a failure of the file system. A
-    ///   coded error of a write is a corrective (``answeringCodedErrors(_:)``).
+    ///   for a layer name that is not a writable layer, or with the tool
+    ///   answer of a coded error of the write (``answeringCodedErrors(_:)``).
+    /// - Throws: Each other error of `write`: a failure of the file system.
     internal static func answer<Success>(
         layerName: String?, absentLayer: AbsentLayer, context: SkillsToolContext,
-        write: (SkillWriter, SkillWriteLayer) throws -> CorrectiveOutcome<Success>,
+        write: (SkillWriter, SkillWriteLayer) throws -> Success,
         text: (Success) -> String
     ) throws -> SkillWriteAnswer {
         let writer = SkillWriter(registry: context.registry)
@@ -185,19 +183,12 @@ internal enum SkillWriteSupport {
         } else {
             layer = absentLayer.layer(with: writer)
         }
-        return try answeringCodedErrors {
-            switch try write(writer, layer) {
-            case .success(let result):
-                .success(text(result))
-            case .corrective(let message):
-                .corrective(message)
-            }
-        }
+        return try answeringCodedErrors { .success(text(try write(writer, layer))) }
     }
 
     /// Runs a write of the tool, and gives its answer: the sentence of a
-    /// success, the corrective of the writer, or the corrective of a coded
-    /// error of the write (``answeringCodedErrors(_:)``).
+    /// success, or the tool answer of a coded error of the write
+    /// (``answeringCodedErrors(_:)``).
     ///
     /// - Parameters:
     ///   - sentence: The sentence of a successful write.
@@ -205,39 +196,24 @@ internal enum SkillWriteSupport {
     /// - Returns: The answer of the tool.
     /// - Throws: Each error of `write` that is not a coded error: a failure
     ///   of the file system.
-    internal static func answer(sentence: Sentence, write: () throws -> SkillWriteOutcome) throws -> SkillWriteAnswer {
-        try answeringCodedErrors { answer(sentence: sentence, outcome: try write()) }
+    internal static func answer(sentence: Sentence, write: () throws -> SkillWriteResult) throws -> SkillWriteAnswer {
+        try answeringCodedErrors { .success(sentence.text(for: try write())) }
     }
 
     /// Runs a write of the tool, and gives each coded error of a write
-    /// (`SkillWriter.codedWriteError(_:)`) as a corrective, with the one text
-    /// of a coded error (`correctiveText`).
+    /// (`SkillWriter.codedWriteError(_:)`) as a corrective with its tool
+    /// answer: the code, the message for a person and the correction for a
+    /// model, the same texts that the endpoint gives (`CodedError.toolAnswer`).
     ///
     /// - Parameter write: The write, which gives the answer of the tool.
-    /// - Returns: The answer of `write`, or the corrective of its coded error.
+    /// - Returns: The answer of `write`, or the tool answer of its coded error.
     /// - Throws: Each other error of `write`: a failure of the file system.
     internal static func answeringCodedErrors(_ write: () throws -> SkillWriteAnswer) throws -> SkillWriteAnswer {
         do {
             return try write()
         } catch {
             guard let coded = SkillWriter.codedWriteError(error) else { throw error }
-            return .corrective(coded.correctiveText)
-        }
-    }
-
-    /// The answer of the tool for the outcome of a write.
-    ///
-    /// - Parameters:
-    ///   - sentence: The sentence of a successful write.
-    ///   - outcome: The outcome of the writer.
-    /// - Returns: `.success(_:)` with the sentence, or `.corrective(_:)` with
-    ///   the corrective of the writer.
-    internal static func answer(sentence: Sentence, outcome: SkillWriteOutcome) -> SkillWriteAnswer {
-        switch outcome {
-        case .success(let result):
-            .success(sentence.text(for: result))
-        case .corrective(let message):
-            .corrective(message)
+            return .corrective(coded.toolAnswer)
         }
     }
 

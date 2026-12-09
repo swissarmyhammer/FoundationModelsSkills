@@ -146,7 +146,8 @@ struct SkillsCLITests {
 
         let result = await driver.run(arguments: ["skill", "use", "--id", "lint"])
         #expect(result.output.hasPrefix("\""))
-        let usableIDsList = try #require(result.output.components(separatedBy: "Closest usable ids: ").last)
+        let correction = try #require(ToolAnswer.coded(result.output)?.correction)
+        let usableIDsList = try #require(correction.components(separatedBy: "Closest usable ids: ").last)
 
         // The corrective's "closest usable ids" list is this surface's own
         // (user-facing) visible set, not the model-facing one: it must

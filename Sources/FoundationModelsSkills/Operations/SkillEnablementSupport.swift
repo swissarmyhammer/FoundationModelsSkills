@@ -19,7 +19,7 @@ internal enum SkillEnablementSupport {
     /// writable layer of the highest precedence that holds the skill. A
     /// read-only skill, which only a `defaults` or a `marketplace` layer
     /// holds, gets the `enabled` value in the facts file of the user layer.
-    /// When no layer holds the skill, the corrective of the writer tells the
+    /// When no layer holds the skill, the refusal of the writer tells the
     /// model what to do.
     ///
     /// - Parameters:
@@ -28,8 +28,8 @@ internal enum SkillEnablementSupport {
     ///   - context: The shared context that gives the registry.
     ///   - sentence: The sentence of a successful write.
     /// - Returns: `.success(_:)` with the sentence, or `.corrective(_:)` with
-    ///   the corrective of the writer, or with the code and the message of a
-    ///   coded error of the write, for example `UNEDITABLE_FILE`.
+    ///   the tool answer of a coded error of the write, for example
+    ///   `UNEDITABLE_FILE`.
     /// - Throws: Whatever the YAML emitter or the file system throws.
     internal static func write(
         _ isEnabled: Bool, id: String, context: SkillsToolContext, sentence: SkillWriteSupport.Sentence

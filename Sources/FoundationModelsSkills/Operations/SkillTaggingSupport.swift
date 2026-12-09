@@ -62,9 +62,8 @@ internal enum SkillTaggingSupport {
     ///   - context: The shared context that gives the registry.
     ///   - sentence: The sentence of a successful write.
     /// - Returns: `.success(_:)` with the sentence, or `.corrective(_:)` for
-    ///   a call with no tag, with the corrective of the writer, or with the
-    ///   code and the message of a coded error of the write
-    ///   (`SkillWriteSupport.answeringCodedErrors(_:)`).
+    ///   a call with no tag, or with the tool answer of a coded error of the
+    ///   write (`SkillWriteSupport.answeringCodedErrors(_:)`).
     /// - Throws: Whatever the YAML emitter or the file system throws.
     internal static func write(
         add: [String], remove: [String], id: String, context: SkillsToolContext,

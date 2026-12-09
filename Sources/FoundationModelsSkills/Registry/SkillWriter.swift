@@ -69,10 +69,6 @@ public struct SkillWriteResult: Sendable, Equatable, Encodable {
     }
 }
 
-/// The outcome of one write of `SkillWriter`: what the write changed, or a
-/// corrective message for the model when the write did not occur.
-public typealias SkillWriteOutcome = CorrectiveOutcome<SkillWriteResult>
-
 /// Adds, edits and updates the files of a skill in the `.user` or `.project`
 /// layer of a `SkillsRegistry`, moves a skill to the Trash of its layer and
 /// back, and then reloads the registry. The functions of the Trash are in
@@ -83,7 +79,7 @@ public typealias SkillWriteOutcome = CorrectiveOutcome<SkillWriteResult>
 /// The host gives these roots through its `DotfolderStack`; this type never
 /// computes a path of its own. A registry from `init(roots:)` labels each root
 /// `.project` (`untrustedLayers(for:)`), thus such a registry has no `.user`
-/// layer, and a write to `.user` gives a corrective.
+/// layer, and a write to `.user` is refused.
 ///
 /// The `.defaults` and `.marketplace` layers are read-only. A write never
 /// changes them. To change a skill that only a read-only layer holds, the
@@ -92,8 +88,8 @@ public typealias SkillWriteOutcome = CorrectiveOutcome<SkillWriteResult>
 /// they go to the facts file of the user layer (`SkillFactsFile`), thus a
 /// person can tag, enable and disable a marketplace skill.
 ///
-/// Each refusal is a corrective message, and the refused write changes no
-/// file:
+/// Each refusal throws a `SkillRefusal`, a coded error with a text for a
+/// person and a text for a model, and the refused write changes no file:
 ///
 /// - a name that is not one path component;
 /// - a layer that the registry does not have;
@@ -102,9 +98,11 @@ public typealias SkillWriteOutcome = CorrectiveOutcome<SkillWriteResult>
 /// - `edit` of a path that leaves the skill folder (the path rules of
 ///   `ReadResource`);
 /// - a `SKILL.md` that `SkillValidator` gives a warning or a skip for;
-/// - a `SKILL.md` with a template whose syntax is wrong.
+/// - a `SKILL.md` with a template whose syntax is wrong;
+/// - a frontmatter that the line edit cannot change (`UNEDITABLE_FILE`).
 ///
-/// A failure of the file system is not a refusal: it throws. After each
+/// A failure of the file system is not a refusal, and it throws its own
+/// error. After each
 /// successful write the writer calls `registry.reload()`, thus
 /// `registry.metadata()` shows the change when the call returns, and
 /// `onReload` gives one value. No gate stands in front of a write (D78, D87).
@@ -125,22 +123,21 @@ public struct SkillWriter: Sendable {
     ///   - name: The name of the new skill, which is the name of its folder.
     ///   - skillMarkdown: The full text of the `SKILL.md`.
     ///   - layer: The layer to write. The default is ``SkillWriteLayer/default``.
-    /// - Returns: The file that the write made, or a corrective message.
-    /// - Throws: Whatever the file system throws when it makes the folder or
-    ///   writes the file. The writer then removes the folder that it made.
+    /// - Returns: The file that the write made.
+    /// - Throws: `SkillRefusal` for a refused write, or whatever the file
+    ///   system throws when it makes the folder or writes the file. The
+    ///   writer then removes the folder that it made.
     public func add(
         name: String, skillMarkdown: String, layer: SkillWriteLayer = .default
-    ) throws -> SkillWriteOutcome {
+    ) throws -> SkillWriteResult {
         try write(name: name, layer: layer) { target in
             guard !target.holdsFolder else {
-                return .corrective(Self.existingFolderMessage(target))
+                throw SkillRefusal.skillExists(name: target.name, layer: target.writeLayer)
             }
             let fileURL = target.folder.appendingPathComponent(Self.skillFileName)
-            if let message = invalidSkillFileMessage(skillMarkdown, at: fileURL, of: target) {
-                return .corrective(message)
-            }
+            try checkSkillFile(skillMarkdown, at: fileURL, of: target)
             try Self.makeFolder(target.folder, thenWrite: skillMarkdown, to: fileURL)
-            return .success(target.result(path: fileURL))
+            return target.result(path: fileURL)
         }
     }
 
@@ -158,31 +155,29 @@ public struct SkillWriter: Sendable {
     ///   - path: The path of the file, relative to the skill folder.
     ///   - content: The full new text of the file.
     ///   - layer: The layer to write. The default is ``SkillWriteLayer/default``.
-    /// - Returns: The file that the write changed, or a corrective message.
-    /// - Throws: Whatever the file system throws when it makes a folder or
-    ///   writes the file.
+    /// - Returns: The file that the write changed.
+    /// - Throws: `SkillRefusal` for a refused write, or whatever the file
+    ///   system throws when it makes a folder or writes the file.
     public func edit(
         name: String, path: String, content: String, layer: SkillWriteLayer = .default
-    ) throws -> SkillWriteOutcome {
+    ) throws -> SkillWriteResult {
         try write(name: name, layer: layer) { target in
             guard target.holdsFolder else {
-                return .corrective(missingFolderMessage(target, for: .edit))
+                throw folderRefusal(target, for: .edit)
             }
             let fileURL = target.folder.appendingPathComponent(path)
             guard ResourcePathRules.isWellFormedRelativePath(path),
                 let relativePath = PathConfinement.relativePath(of: fileURL, in: target.folder)
             else {
-                return .corrective(ResourcePathRules.deniedMessage(path: path))
+                throw SkillRefusal.deniedPath(path)
             }
-            if relativePath == Self.skillFileName,
-                let message = invalidSkillFileMessage(content, at: fileURL, of: target)
-            {
-                return .corrective(message)
+            if relativePath == Self.skillFileName {
+                try checkSkillFile(content, at: fileURL, of: target)
             }
             try FileManager.default.createDirectory(
                 at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             try content.write(to: fileURL, atomically: true, encoding: .utf8)
-            return .success(target.result(path: fileURL))
+            return target.result(path: fileURL)
         }
     }
 
@@ -200,11 +195,12 @@ public struct SkillWriter: Sendable {
     ///   - description: The new description, or `nil` for no change.
     ///   - body: The new body, or `nil` for no change.
     ///   - layer: The layer to write. The default is ``SkillWriteLayer/default``.
-    /// - Returns: The file that the write changed, or a corrective message.
-    /// - Throws: Whatever the YAML emitter or the file system throws.
+    /// - Returns: The file that the write changed.
+    /// - Throws: `SkillRefusal` for a refused write, or whatever the YAML
+    ///   emitter or the file system throws.
     public func update(
         name: String, description: String?, body: String?, layer: SkillWriteLayer = .default
-    ) throws -> SkillWriteOutcome {
+    ) throws -> SkillWriteResult {
         try update(name: name, description: description, body: body, enabled: nil, layer: layer)
     }
 
@@ -223,11 +219,12 @@ public struct SkillWriter: Sendable {
     ///   - enabled: Whether the skill is on, or `nil` for no change. It
     ///     replaces each current value, also one that is not a bool.
     ///   - layer: The layer to write. The default is ``SkillWriteLayer/default``.
-    /// - Returns: The file that the write changed, or a corrective message.
-    /// - Throws: Whatever the YAML emitter or the file system throws.
+    /// - Returns: The file that the write changed.
+    /// - Throws: `SkillRefusal` for a refused write, or whatever the YAML
+    ///   emitter or the file system throws.
     public func update(
         name: String, description: String?, body: String?, enabled: Bool?, layer: SkillWriteLayer = .default
-    ) throws -> SkillWriteOutcome {
+    ) throws -> SkillWriteResult {
         try update(name: name, description: description, body: body, enabled: enabled, tagEdit: nil, layer: layer)
     }
 
@@ -248,7 +245,8 @@ public struct SkillWriter: Sendable {
     ///
     /// A refused call writes nothing: a new description or body must give a
     /// valid file, the same as for `edit`; a frontmatter that cannot be edited
-    /// by lines throws ``UneditableSkillFile`` (`UNEDITABLE_FILE`);
+    /// by lines throws ``SkillRefusal/uneditableFile(name:reason:changesContent:)``
+    /// (`UNEDITABLE_FILE`);
     /// and a removal of a tag that only `metadata.tags` has is refused,
     /// because the line edit cannot change a nested key. A write of only
     /// `enabled`, only tags, or the two does not check the other parts of the
@@ -261,32 +259,32 @@ public struct SkillWriter: Sendable {
     ///   - enabled: Whether the skill is on, or `nil` for no change.
     ///   - tagEdit: The tags to add and to remove, or `nil` for no change.
     ///   - layer: The layer to write.
-    /// - Returns: The file that the write changed, or a corrective message.
-    /// - Throws: ``UneditableSkillFile`` (`UNEDITABLE_FILE`) for a frontmatter
-    ///   that cannot be edited by lines, whatever the YAML emitter or the file
-    ///   system throws, and `TagWriteError` (`FILE_FAILED`) or `TagEditError`
-    ///   (`INVALID_TAGS`) of the shared call; the tool and the endpoint map
-    ///   each one to its code.
+    /// - Returns: The file that the write changed.
+    /// - Throws: `SkillRefusal` for a refused write (also `UNEDITABLE_FILE`
+    ///   for a frontmatter that cannot be edited by lines), whatever the YAML
+    ///   emitter or the file system throws, and `TagWriteError` (`FILE_FAILED`)
+    ///   or `TagEditError` (`INVALID_TAGS`) of the shared call; the tool and
+    ///   the endpoint give each one with its code (``codedWriteError(_:)``).
     func update(
         name: String, description: String?, body: String?, enabled: Bool?, tagEdit: SkillTagEdit?,
         layer: SkillWriteLayer
-    ) throws -> SkillWriteOutcome {
+    ) throws -> SkillWriteResult {
         try write(name: name, layer: layer) { target in
             let relativePath = "\(name)/\(Self.skillFileName)"
             guard target.holdsFolder, let current = DotfolderStack(layers: [target.layer]).content(relativePath) else {
-                return .corrective(missingFolderMessage(target, for: .edit))
+                throw folderRefusal(target, for: .edit)
             }
             let changesContent = description != nil || body != nil
             let fileURL = target.folder.appendingPathComponent(Self.skillFileName)
             let check = { (text: String) throws -> Void in
-                if changesContent, let message = invalidSkillFileMessage(text, at: fileURL, of: target) {
-                    throw InvalidSkillFile(message: message)
+                if changesContent {
+                    try checkSkillFile(text, at: fileURL, of: target)
                 }
             }
+            if let tagEdit, let tag = SkillFileText.nestedOnlyTag(in: tagEdit.remove, of: current) {
+                throw SkillRefusal.nestedTag(tag: tag, filePath: fileURL.path)
+            }
             do {
-                if let tagEdit, let tag = SkillFileText.nestedOnlyTag(in: tagEdit.remove, of: current) {
-                    return .corrective(Self.nestedTagMessage(tag, file: fileURL))
-                }
                 // A write with no tag change gives an empty `TagEdit`: each
                 // write of a writable skill is the one shared call (rule w).
                 let edit = try tagEdit?.edit ?? CatalogTags.edit(add: [], remove: [])
@@ -295,12 +293,9 @@ public struct SkillWriter: Sendable {
                     changes: SkillFileText.fieldChanges(description: description, enabled: enabled),
                     body: body.map(SkillFileText.bodyText), tags: edit,
                     facts: SkillFactsFile.facts(in: registry.layers), check: check)
-                return .success(target.result(path: fileURL))
-            } catch let error as InvalidSkillFile {
-                return .corrective(error.message)
+                return target.result(path: fileURL)
             } catch let error as FrontmatterEditError {
-                throw UneditableSkillFile(
-                    code: error.code, message: Self.lineEditMessage(error, name: name, changesContent: changesContent))
+                throw SkillRefusal.uneditableFile(name: name, reason: error.message, changesContent: changesContent)
             }
         }
     }
@@ -322,84 +317,25 @@ public struct SkillWriter: Sendable {
         return decoded
     }
 
-    /// A frontmatter that the line edit cannot change: the `FrontmatterEditError`
-    /// of Extras, with its code `UNEDITABLE_FILE`, and a message that names
-    /// the skill and says what to do.
-    ///
-    /// Nothing failed to write, thus the code is not `FILE_FAILED`, and the
-    /// content of the skill is not wrong, thus the code is not
-    /// `INVALID_SKILL`. The tool gives it as a corrective that starts with the
-    /// code, and the endpoint gives the code.
-    struct UneditableSkillFile: CodedError {
-        /// The code of the `FrontmatterEditError`: `UNEDITABLE_FILE`.
-        let code: String
-
-        /// What is wrong, and what the person can do.
-        let message: String
-    }
-
     /// The coded error of a write that the tool and the endpoint give with its
-    /// own code: a frontmatter that the line edit cannot change
-    /// (``UneditableSkillFile`` and `FrontmatterEditError`, `UNEDITABLE_FILE`),
-    /// a refused tag change (`TagEditError`, `INVALID_TAGS`) and a failed write
-    /// (`TagWriteError`, `FILE_FAILED`). This is the one list of these errors:
-    /// the tool makes a corrective of each one, and the endpoint an error with
-    /// its code.
+    /// own code: a refusal of the writer (``SkillRefusal``), a frontmatter
+    /// that the line edit cannot change (`FrontmatterEditError`,
+    /// `UNEDITABLE_FILE`), a refused tag change (`TagEditError`,
+    /// `INVALID_TAGS`) and a failed write (`TagWriteError`, `FILE_FAILED`).
+    /// This is the one list of these errors: the tool answers each one with
+    /// its `toolAnswer`, and the endpoint gives each one as its error.
     ///
     /// - Parameter error: An error that a write threw.
     /// - Returns: The coded error, or `nil` for each other error, which is a
     ///   failure of the file system.
     static func codedWriteError(_ error: any Error) -> (any CodedError)? {
         switch error {
-        case let error as UneditableSkillFile: return error
+        case let error as SkillRefusal: return error
         case let error as FrontmatterEditError: return error
         case let error as TagEditError: return error
         case let error as TagWriteError: return error
         default: return nil
         }
-    }
-
-    /// The refusal of `invalidSkillFileMessage(_:at:of:)`, thrown by the
-    /// `check` of a write so that the write stops before it changes a file.
-    private struct InvalidSkillFile: Error {
-        /// The corrective message.
-        let message: String
-    }
-
-    /// The corrective of an `untag` of a tag that only `metadata.tags` of a
-    /// writable `SKILL.md` has (rule d2 of the tags design). No file changes.
-    ///
-    /// - Parameters:
-    ///   - tag: The tag, as the call writes it.
-    ///   - file: The `SKILL.md`.
-    /// - Returns: The message, with the text of the shared surface.
-    private static func nestedTagMessage(_ tag: String, file: URL) -> String {
-        "The tag `\(tag)` is only in `metadata.tags`, and that nested key cannot be edited by lines. "
-            + "Move the tags of \(file.path) to the top-level key tags."
-    }
-
-    /// The message of ``UneditableSkillFile`` for an edit of a key that the
-    /// line edit refused. The file does not change.
-    ///
-    /// An edit of the description or the body comes from `edit skill`, which
-    /// takes `content`. A change of `enabled` alone comes from `enable skill`
-    /// or `disable skill`, and a change of the tags alone comes from `tag
-    /// skill` or `untag skill`. These take no `content`, thus their advice
-    /// names `edit skill`.
-    ///
-    /// - Parameters:
-    ///   - error: Why the line edit refused.
-    ///   - name: The name of the skill.
-    ///   - changesContent: `true` when the edit changes the description or
-    ///     the body.
-    /// - Returns: The message: what is wrong, and what the person can do.
-    private static func lineEditMessage(_ error: FrontmatterEditError, name: String, changesContent: Bool) -> String {
-        let reason = error.message
-        let advice =
-            changesContent
-            ? "Give the full text of the file with `content`, or change the file by hand."
-            : "Change the file by hand, or give its full text with `\(EditSkill.modelOp)` and `content`."
-        return "The `\(skillFileName)` of `\(name)` did not change. \(reason) \(advice)"
     }
 
     // MARK: - The target of a write
@@ -446,25 +382,47 @@ public struct SkillWriter: Sendable {
     ///   - name: The name of the skill.
     ///   - layer: The writable layer that the model named.
     ///   - body: The write of the target.
-    /// - Returns: The outcome of `body`, or a corrective message for a bad
-    ///   name or for a layer that the registry does not have.
-    /// - Throws: Whatever `body` throws.
-    func write<Success: Encodable & Sendable & Equatable>(
-        name: String, layer: SkillWriteLayer, _ body: (Target) throws -> CorrectiveOutcome<Success>
-    ) throws -> CorrectiveOutcome<Success> {
-        guard Self.isSinglePathComponent(name) else {
-            return .corrective(Self.badNameMessage(name))
-        }
-        guard let layerIndex = registry.layers.lastIndex(where: { $0.source == layer.source }) else {
-            return .corrective(missingLayerMessage(layer))
-        }
+    /// - Returns: The result of `body`.
+    /// - Throws: ``SkillRefusal/invalidName(_:)`` for a bad name,
+    ///   ``SkillRefusal/missingLayer(_:available:)`` for a layer that the
+    ///   registry does not have, and whatever `body` throws. The registry
+    ///   reloads only when `body` returns.
+    func write<Success>(name: String, layer: SkillWriteLayer, _ body: (Target) throws -> Success) throws -> Success {
+        try Self.checkName(name)
+        let layerIndex = try layerIndex(of: layer)
         let target = Target(
             name: name, writeLayer: layer, layer: registry.layers[layerIndex], layerIndex: layerIndex)
-        let outcome = try body(target)
-        if case .success = outcome {
-            registry.reload()
+        let result = try body(target)
+        registry.reload()
+        return result
+    }
+
+    /// Refuses a name that is not one folder name.
+    ///
+    /// - Parameter name: The name of a skill.
+    /// - Throws: ``SkillRefusal/invalidName(_:)`` for a name that
+    ///   ``isSinglePathComponent(_:)`` refuses.
+    static func checkName(_ name: String) throws {
+        guard isSinglePathComponent(name) else {
+            throw SkillRefusal.invalidName(name)
         }
-        return outcome
+    }
+
+    /// The position of the registry layer of `layer`: the highest layer of
+    /// its source.
+    ///
+    /// - Parameter layer: The writable layer that the call named.
+    /// - Returns: The position in `registry.layers`.
+    /// - Throws: ``SkillRefusal/missingLayer(_:available:)`` when the
+    ///   registry has no layer of that source.
+    func layerIndex(of layer: SkillWriteLayer) throws -> Int {
+        guard let index = registry.layers.lastIndex(where: { $0.source == layer.source }) else {
+            let available = SkillWriteLayer.allCases.filter { candidate in
+                registry.layers.contains { $0.source == candidate.source }
+            }
+            throw SkillRefusal.missingLayer(layer, available: available)
+        }
+        return index
     }
 
     /// The file name of the skill file of a skill folder.
@@ -512,8 +470,7 @@ public struct SkillWriter: Sendable {
     /// warning or a skip changes how the skill loads; an advisory does not.
     private static let refusingSeverities: Set<SkillDiagnostic.Severity> = [.warning, .skip]
 
-    /// The corrective message for a skill file that must not be written, or
-    /// `nil` for a skill file that is valid.
+    /// Refuses a skill file that must not be written.
     ///
     /// The check is the check of a load: the frontmatter split of Extras,
     /// the decode of `FrontmatterDecoder`, the `enabled` rule of Extras, and
@@ -524,8 +481,9 @@ public struct SkillWriter: Sendable {
     ///   - text: The full text of the skill file.
     ///   - fileURL: The skill file that the write would change.
     ///   - target: The target of the write.
-    /// - Returns: The corrective message, or `nil`.
-    private func invalidSkillFileMessage(_ text: String, at fileURL: URL, of target: Target) -> String? {
+    /// - Throws: ``SkillRefusal/invalidFile(name:problems:)`` with each
+    ///   problem of the file.
+    private func checkSkillFile(_ text: String, at fileURL: URL, of target: Target) throws {
         let split = FrontmatterDocument.split(text: text)
         let outcome = FrontmatterDecoder.Outcome(
             metadata: split.frontmatter.map { FrontmatterDecoder.decode(frontmatter: $0) }, body: split.body)
@@ -539,9 +497,9 @@ public struct SkillWriter: Sendable {
             registry.templateProblems(of: $0, in: target.folder, layer: target.layer)
         }
         let problems = Self.enablementProblems(of: split.frontmatter) + validatorProblems + (templateProblems ?? [])
-        guard !problems.isEmpty else { return nil }
-        return "The `\(Self.skillFileName)` of `\(target.name)` was not written: \(problems.joined(separator: "; ")). "
-            + "Correct the file and write it again."
+        guard problems.isEmpty else {
+            throw SkillRefusal.invalidFile(name: target.name, problems: problems)
+        }
     }
 
     /// The problem of the `enabled` key of `frontmatter`, when its value is
@@ -557,79 +515,52 @@ public struct SkillWriter: Sendable {
         return [message]
     }
 
-    // MARK: - Corrective messages
+    // MARK: - Refusals
 
     /// A write that needs a skill folder that the layer already holds.
-    enum FolderOperation {
+    enum FolderOperation: Sendable, Equatable {
         /// `edit`, which writes a file of the folder.
         case edit
         /// `trash`, which moves the folder to the Trash of the layer.
         case trash
     }
 
-    /// The corrective message for a name that is not one path component.
-    ///
-    /// - Parameter name: The refused name.
-    /// - Returns: The corrective message.
-    static func badNameMessage(_ name: String) -> String {
-        "The skill name `\(name)` is not valid. Give one folder name: not empty, with no `/`, and not `.` or `..`."
-    }
-
-    /// The corrective message for a layer that the registry does not have.
-    ///
-    /// - Parameter layer: The layer that the model named.
-    /// - Returns: The corrective message, which names the writable layers
-    ///   that the registry has.
-    func missingLayerMessage(_ layer: SkillWriteLayer) -> String {
-        let available = SkillWriteLayer.allCases.filter { candidate in
-            registry.layers.contains { $0.source == candidate.source }
-        }
-        let advice =
-            available.isEmpty
-            ? "This registry has no writable layer."
-            : "Use the layer \(Self.quotedList(available.map(\.rawValue)))."
-        return "This registry has no \(layer.rawValue) layer. \(advice)"
-    }
-
-    /// The corrective message for `add` of a folder that the layer already
-    /// holds.
-    ///
-    /// - Parameter target: The target of the write.
-    /// - Returns: The corrective message.
-    private static func existingFolderMessage(_ target: Target) -> String {
-        "The skill `\(target.name)` is already in the \(target.writeLayer.rawValue) layer. "
-            + "Use `edit` to change it, or `remove` and then `add`."
-    }
-
-    /// The corrective message for `edit` or `trash` of a folder that the
-    /// layer does not hold.
-    ///
-    /// The message names the layers that hold the folder. When only
-    /// read-only layers hold it, an `edit` message tells the model to use
-    /// `add` with the same name in a writable layer to override it, and a
-    /// `trash` message tells the model to turn the skill off: only a writable
-    /// layer has a Trash.
+    /// The refusal of an `edit` or a `trash` of a folder that the layer of
+    /// `target` does not hold.
     ///
     /// - Parameters:
     ///   - target: The target of the write.
     ///   - operation: The write that needs the folder.
-    /// - Returns: The corrective message.
-    func missingFolderMessage(_ target: Target, for operation: FolderOperation) -> String {
-        let holders = DotfolderStack(layers: registry.layers).layerDirectories(target.name).map(\.source)
-        let start = "The skill `\(target.name)` is not in the \(target.writeLayer.rawValue) layer."
-        guard !holders.isEmpty else {
-            return start + (operation == .edit ? " Use `add` to make it." : "")
+    /// - Returns: The refusal of ``folderRefusal(name:layer:for:)``.
+    func folderRefusal(_ target: Target, for operation: FolderOperation) -> SkillRefusal {
+        folderRefusal(name: target.name, layer: target.writeLayer, for: operation)
+    }
+
+    /// The refusal of an `edit` or a `trash` of the skill `name` in a layer
+    /// that does not hold its folder. The tool and the endpoint give this one
+    /// refusal.
+    ///
+    /// When only read-only layers hold the folder, it is
+    /// ``SkillRefusal/readOnly(name:holders:operation:)`` (`SKILL_READ_ONLY`):
+    /// an edit can override the skill with an add in a writable layer, and a
+    /// trash cannot, because only a writable layer has a Trash. Else it is
+    /// ``SkillRefusal/notInLayer(name:layer:holders:writableHolder:operation:)``
+    /// (`NOT_FOUND`), with the writable layer that holds the folder.
+    ///
+    /// - Parameters:
+    ///   - name: The name of the skill.
+    ///   - layer: The writable layer that the call named.
+    ///   - operation: The write that needs the folder.
+    /// - Returns: The refusal.
+    func folderRefusal(name: String, layer: SkillWriteLayer, for operation: FolderOperation) -> SkillRefusal {
+        let holders = DotfolderStack(layers: registry.layers).layerDirectories(name).map(\.source)
+        let holderNames = Self.uniqueNames(of: holders)
+        let writableHolder = holders.compactMap(SkillWriteLayer.init(source:)).last
+        guard writableHolder != nil || holders.isEmpty else {
+            return .readOnly(name: name, holders: holderNames, operation: operation)
         }
-        let holderNames = Self.quotedList(Self.uniqueNames(of: holders))
-        let writableHolders = holders.compactMap(SkillWriteLayer.init(source:))
-        if let writable = writableHolders.last {
-            return start + " It is in the layer \(holderNames). Give the layer `\(writable.rawValue)`."
-        }
-        let readOnly = start + " It is only in the read-only layer \(holderNames)."
-        return operation == .edit
-            ? readOnly + " To override it, use `add` with the name `\(target.name)` and the layer "
-                + "\(Self.quotedList(SkillWriteLayer.allCases.map(\.rawValue)))."
-            : readOnly + " " + Trash.readOnlyCorrective(id: target.name, noun: skillOperationNoun)
+        return .notInLayer(
+            name: name, layer: layer, holders: holderNames, writableHolder: writableHolder, operation: operation)
     }
 
     /// The name of each source in `sources`, each name one time, in the
@@ -642,7 +573,7 @@ public struct SkillWriter: Sendable {
         return sources.map(layerName(of:)).filter { seen.insert($0).inserted }
     }
 
-    /// The name of a layer of `source` in a corrective message and in the
+    /// The name of a layer of `source` in a refusal and in the
     /// answer of `show skill`.
     ///
     /// - Parameter source: The source of a layer.

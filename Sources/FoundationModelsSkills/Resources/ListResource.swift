@@ -153,7 +153,7 @@ public struct ListResource: OperationDefinition {
         do {
             request = try PageRequest(size: limit, cursor: cursor)
         } catch {
-            return .corrective(error.correctiveText)
+            return .corrective(error.toolAnswer)
         }
         return try await ResourceIDLookup.withResolvedOverlay(id: id, context: context) { overlay in
             let rows = Self.listedRows(in: overlay)
@@ -161,7 +161,7 @@ public struct ListResource: OperationDefinition {
             do throws(PageError) {
                 page = try Self.page(of: rows, id: id, request: request)
             } catch {
-                return .corrective(error.correctiveText)
+                return .corrective(error.toolAnswer)
             }
             return .success(try await Self.fitted(page, id: id, total: rows.count))
         }

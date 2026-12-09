@@ -168,7 +168,7 @@ struct SkillEnablementWriteTests {
 
         let answer = try await fixture.call(op: "enable skill")
 
-        #expect(answer.hasPrefix("The skill `\(Self.skillID)` is not in the user layer."))
+        #expect(answer.toolAnswerCorrection?.hasPrefix("The skill `\(Self.skillID)` is not in the user layer.") == true)
     }
 
     /// Each operation decodes its own payload.

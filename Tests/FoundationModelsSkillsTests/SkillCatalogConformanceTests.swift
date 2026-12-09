@@ -61,7 +61,7 @@ struct SkillCatalogConformanceTests {
             SkillsGraphError.codes
                 == [
                     "SKILL_EXISTS", "SKILL_READ_ONLY", "INVALID_SKILL", "SCRIPT_REFUSED", CatalogTags.Code.invalidTags,
-                    CatalogTags.Code.fileFailed, CatalogTags.Code.uneditableFile,
+                    CatalogTags.Code.fileFailed, CatalogTags.Code.uneditableFile, "SKILLS_UNAVAILABLE",
                 ])
     }
 
@@ -157,7 +157,7 @@ struct SkillCatalogConformanceTests {
         let answer = try await fixture.call(op: "show skill", ["id": Self.missingSkillID])
         let reply = try await fixture.run("{ skill(id: \"\(Self.missingSkillID)\") { id } }")
 
-        #expect(answer.hasPrefix("NOT_FOUND: "))
+        #expect(answer.isToolAnswer(code: "NOT_FOUND"))
         #expect(reply.data?["skill"] is NSNull && reply.codes.isEmpty)
     }
 

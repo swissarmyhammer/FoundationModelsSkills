@@ -127,9 +127,9 @@ internal enum ResourceIDLookup {
     ///   - context: The shared context supplying the registry.
     ///   - whenGranted: Runs with the overlay of the skill once `id`
     ///     resolves; never runs at all when it does not.
-    /// - Returns: `whenGranted`'s result, or the corrective message for an
-    ///   id that did not resolve. `UnusableSkillIDText` writes that message,
-    ///   thus `use skill` gives the same text: the closest usable ids and the
+    /// - Returns: `whenGranted`'s result, or the tool answer of
+    ///   `UnusableSkillID` (`NOT_FOUND`) for an id that did not resolve, thus
+    ///   `use skill` gives the same answer: the closest usable ids and the
     ///   `search skills` call.
     /// - Throws: Whatever `whenGranted` throws.
     internal static func withResolvedOverlay<Success: Encodable & Sendable & Equatable>(
@@ -141,16 +141,16 @@ internal enum ResourceIDLookup {
         return try await whenGranted(Self.overlay(id: id, context: context))
     }
 
-    /// The corrective message of an id that is not usable: the closest
-    /// usable ids and the `search skills` call.
+    /// The tool answer of an id that is not usable: the `NOT_FOUND` of
+    /// `UnusableSkillID`, with the closest usable ids and the `search
+    /// skills` call.
     ///
     /// - Parameters:
     ///   - id: The skill id that did not resolve.
     ///   - context: The shared context supplying the registry.
-    /// - Returns: The message.
+    /// - Returns: The tool answer.
     internal static func unusableMessage(id: String, context: SkillsToolContext) -> String {
-        UnusableSkillIDText.message(
-            id: id, catalog: context.registry.metadata(), visibilityPredicate: context.visibilityPredicate)
+        UnusableSkillID(id: id, in: context).toolAnswer
     }
 
     /// Resolves `id`, then finds the path of `path` relative to a layer

@@ -128,7 +128,7 @@ struct PageTests {
         #expect(shown == listed)
         #expect(SkillLineReader.ids(in: shown) == Array(Self.ids.prefix(ListPaging.defaultSize)))
         #expect(SkillLineReader.cursor(in: shown) != nil)
-        #expect(blank.hasPrefix("NOT_FOUND: "))
+        #expect(blank.isToolAnswer(code: "NOT_FOUND"))
     }
 
     // MARK: - A wrong limit or cursor
@@ -138,15 +138,15 @@ struct PageTests {
         defer { fixture.remove() }
 
         #expect(try await ListSkill(filter: nil, limit: 0, cursor: nil).execute(in: fixture.context)
-            .hasPrefix("INVALID_PAGE_SIZE: "))
+            .isToolAnswer(code: "INVALID_PAGE_SIZE"))
         #expect(try await ListSkill(filter: nil, limit: nil, cursor: "no").execute(in: fixture.context)
-            .hasPrefix("INVALID_CURSOR: "))
+            .isToolAnswer(code: "INVALID_CURSOR"))
         #expect(try await SearchSkill(query: "#paged", limit: 0, cursor: nil).execute(in: fixture.context).text
-            .hasPrefix("INVALID_PAGE_SIZE: "))
+            .isToolAnswer(code: "INVALID_PAGE_SIZE"))
         guard case .corrective(let text) = try await ListResource(id: "skill-01", limit: nil, cursor: "no")
             .execute(in: fixture.context)
         else { Issue.record("a wrong cursor must be a corrective"); return }
-        #expect(text.hasPrefix("INVALID_CURSOR: "))
+        #expect(text.isToolAnswer(code: "INVALID_CURSOR"))
     }
 
     /// The cursor names the last item. When that item is gone, the cursor is
@@ -165,7 +165,7 @@ struct PageTests {
         try FileManager.default.removeItem(at: fixture.root.appendingPathComponent(Self.ids[9]))
         fixture.context.registry.reload()
         let gone = try await ListSkill(filter: nil, limit: nil, cursor: cursor).execute(in: fixture.context)
-        #expect(gone.hasPrefix("INVALID_CURSOR: "))
+        #expect(gone.isToolAnswer(code: "INVALID_CURSOR"))
     }
 
     // MARK: - The text budget
@@ -275,7 +275,7 @@ struct PageTests {
         #expect(
             await GraphQLPageConformance.problems(
                 ofList: "diagnostics", on: endpoint, otherLists: Self.otherLists(resourceID: Self.liveSkillID)) == [])
-        #expect(try await ListDiagnostics(limit: 0, cursor: nil).execute(in: context).hasPrefix("INVALID_PAGE_SIZE: "))
-        #expect(try await ListDiagnostics(limit: nil, cursor: "no").execute(in: context).hasPrefix("INVALID_CURSOR: "))
+        #expect(try await ListDiagnostics(limit: 0, cursor: nil).execute(in: context).isToolAnswer(code: "INVALID_PAGE_SIZE"))
+        #expect(try await ListDiagnostics(limit: nil, cursor: "no").execute(in: context).isToolAnswer(code: "INVALID_CURSOR"))
     }
 }

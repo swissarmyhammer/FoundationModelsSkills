@@ -133,9 +133,9 @@ public struct ListSkill: OperationDefinition {
             guard !items.isEmpty else { return SkillCatalogText.emptyCatalogMessage }
             return try await answer(over: items, live: context.visibleSkills)
         } catch let error as SearchQueryError {
-            return error.correctiveText
+            return error.toolAnswer
         } catch let error as PageError {
-            return error.correctiveText
+            return error.toolAnswer
         }
     }
 

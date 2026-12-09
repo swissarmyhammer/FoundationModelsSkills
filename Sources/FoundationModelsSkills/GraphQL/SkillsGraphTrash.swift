@@ -116,77 +116,27 @@ extension SkillsGraphSkill {
     }
 }
 
-// MARK: - Errors
-
-/// The errors of the mutations of the Trash that have a message of their own.
-/// Their codes are codes of the catalog contract, which `SkillsGraphError`
-/// already gives.
-enum SkillsGraphTrashError: CodedError, Equatable {
-    /// `SKILL_EXISTS`: `restoreSkill` of an id that the layer of the copy
-    /// holds live. Nothing changed.
-    case skillExists(id: String, layer: SkillWriteLayer)
-
-    /// `SKILL_READ_ONLY`: `trashSkill` of a skill that only read-only layers
-    /// hold. Only a writable layer has a Trash.
-    case skillReadOnly(id: String)
-
-    /// The codes of the catalog contract for the noun `skill`.
-    private static let catalogCodes = NounAliasTable.skill.errorCodes
-
-    /// The code of the error.
-    var code: String {
-        switch self {
-        case .skillExists: Self.catalogCodes.exists
-        case .skillReadOnly: Self.catalogCodes.readOnly
-        }
-    }
-
-    /// The message of the error: what is wrong, and how to correct the call.
-    var message: String {
-        switch self {
-        case .skillExists(let id, let layer):
-            "The skill \"\(id)\" is already in the \(SkillsGraphLayerName(layer.source).rawValue) layer, thus the "
-                + "restore changed nothing. Move that skill to the Trash first, or give it another id, and then "
-                + "restore again."
-        case .skillReadOnly(let id):
-            Trash.readOnlyCorrective(id: id, noun: skillOperationNoun)
-        }
-    }
-}
-
 // MARK: - Resolvers
 
 extension SkillsGraphResolver {
-    /// The kind of the id in a `NOT_FOUND` error of the Trash.
-    private static let trashNotFoundKind = "skill in the Trash"
-
     /// Resolves `Mutation.trashSkill`: moves the folder of a skill from one
     /// layer to the Trash of that layer.
     ///
     /// - Parameter arguments: The skill and the layer.
     /// - Returns: The trashed copy, with its trash id, the time of the trash,
     ///   and the copy of a lower layer that applies now.
-    /// - Throws: `INVALID_SKILL` for an unknown layer name or a refused move,
-    ///   `NOT_FOUND` when no layer, or not the given layer, holds the id,
-    ///   `SKILL_READ_ONLY` when only read-only layers hold it, or a
-    ///   `TrashError` of the file system.
+    /// - Throws: `INVALID_SKILL` for an unknown layer name, or the
+    ///   `SkillRefusal` of the writer that the tool gives too: `NOT_FOUND`
+    ///   when no layer, or not the given layer, holds the id,
+    ///   `SKILL_READ_ONLY` when only read-only layers hold it. A `TrashError`
+    ///   of the file system.
     func trashSkill(
         context: SkillsGraphContext, arguments: SkillsGraphInputArguments<TrashSkillInput>
     ) async throws -> SkillsGraphSkill {
         let input = arguments.input
         let id = input.id.text
-        let layer: SkillWriteLayer
-        do {
-            layer = try writableLayer(holding: id, requested: try input.layer.map(Self.layerName(of:)))
-        } catch SkillsGraphError.skillReadOnly(let readOnlyID) {
-            throw SkillsGraphTrashError.skillReadOnly(id: readOnlyID)
-        }
-        switch try SkillWriter(registry: registry).trash(name: id, layer: layer) {
-        case .success(let result):
-            return trashedItem(result.trashed)
-        case .corrective(let message):
-            throw SkillsGraphError.invalidSkill(message: message)
-        }
+        let layer = try writableLayer(holding: id, requested: try input.layer.map(Self.layerName(of:)), for: .trash)
+        return trashedItem(try SkillWriter(registry: registry).trash(name: id, layer: layer).trashed)
     }
 
     /// Resolves `Mutation.restoreSkill`: puts a trashed copy of a skill back
@@ -196,9 +146,10 @@ extension SkillsGraphResolver {
     /// - Returns: The skill that the registry gives for the id after the
     ///   restore.
     /// - Throws: `INVALID_SKILL` for an unknown layer name or a restored skill that
-    ///   does not load, `SKILL_READ_ONLY` for a read-only layer, `NOT_FOUND`
+    ///   does not load, `SKILL_READ_ONLY` for a read-only layer, or the
+    ///   `SkillRefusal` of the writer that the tool gives too: `NOT_FOUND`
     ///   when the Trash holds no copy of the id, or no copy with the trash id,
-    ///   `SKILL_EXISTS` when the layer of the copy holds the id live, or a
+    ///   `SKILL_EXISTS` when the layer of the copy holds the id live. A
     ///   `TrashError` of the file system.
     func restoreSkill(
         context: SkillsGraphContext, arguments: SkillsGraphInputArguments<RestoreSkillInput>
@@ -206,28 +157,11 @@ extension SkillsGraphResolver {
         let input = arguments.input
         let id = input.id.text
         let layer = try input.layer.map { try Self.writeLayer(of: try Self.layerName(of: $0)) }
-        let writer = SkillWriter(registry: registry)
-        let copies = try writer.trashedSkills(in: layer).filter { $0.name == id }
-        guard let copy = SkillWriter.copy(in: copies, trashID: input.trashID?.text) else {
-            throw GraphQLToolkitError.notFound(kind: Self.trashNotFoundKind, id: input.trashID?.text ?? id)
-        }
-        if writer.holders(of: id).contains(copy.layer.source) {
-            throw SkillsGraphTrashError.skillExists(id: id, layer: copy.layer)
-        }
-        try Self.check(try writer.restore(name: id, trashID: copy.trashID, layer: copy.layer))
+        _ = try SkillWriter(registry: registry).restore(name: id, trashID: input.trashID?.text, layer: layer)
         guard let restored = skill(id: id) else {
-            throw SkillsGraphError.invalidSkill(message: Self.unloadedRestoreMessage(id: id))
+            throw SkillsGraphError.unloadedRestore(id: id)
         }
         return restored
-    }
-
-    /// The message of a restore whose skill is back in its layer and does not
-    /// load.
-    ///
-    /// - Parameter id: The id of the skill.
-    /// - Returns: The message.
-    private static func unloadedRestoreMessage(id: String) -> String {
-        "The skill \"\(id)\" is back in its layer, but it does not load. Read diagnostics to see why."
     }
 
     /// Resolves `Mutation.emptyTrash`: deletes trashed skills for good. It is
@@ -238,32 +172,23 @@ extension SkillsGraphResolver {
     ///   of EXTRAS-9 asks for the form `emptyTrash(input: EmptyTrashSkillsInput!)`,
     ///   thus the input itself is required.
     /// - Returns: The count and the ids of the deleted copies.
-    /// - Throws: `INVALID_SKILL` for an unknown layer name or an empty list of ids,
-    ///   `SKILL_READ_ONLY` for a read-only layer, `NOT_FOUND` when the ids
-    ///   select no trashed copy, or a `TrashError` of the file system.
+    /// - Throws: `INVALID_SKILL` for an unknown layer name,
+    ///   `SKILL_READ_ONLY` for a read-only layer, or the `SkillRefusal` of
+    ///   the writer that the tool gives too: `INVALID_SKILL` for an empty
+    ///   list of ids, `NOT_FOUND` when the ids select no trashed copy. A
+    ///   `TrashError` of the file system.
     func emptyTrash(
         context: SkillsGraphContext, arguments: SkillsGraphInputArguments<EmptyTrashSkillsInput>
     ) async throws -> EmptyTrashPayload {
         let input = arguments.input
         let layer = try input.layer.map { try Self.writeLayer(of: try Self.layerName(of: $0)) }
         let ids = input.ids?.map(\.text)
-        let writer = SkillWriter(registry: registry)
-        if let ids, let first = ids.first {
-            let trashed = try writer.trashedSkills(in: layer)
-            if !ids.contains(where: { id in trashed.contains { SkillWriter.selects(id, $0) } }) {
-                throw GraphQLToolkitError.notFound(kind: Self.trashNotFoundKind, id: first)
-            }
-        }
-        switch try writer.emptyTrash(ids: ids, layer: layer) {
-        case .success(let result):
-            // The payload is the shared one of the contract (Extras
-            // `emptyTrashPayloadFields`): `count` and `ids` only, thus each
-            // group gives the same type. The ids that select no copy are in
-            // the answer of the tool.
-            return EmptyTrashPayload(count: result.count, ids: result.deleted.map { ToolkitID($0.name) })
-        case .corrective(let message):
-            throw SkillsGraphError.invalidSkill(message: message)
-        }
+        let result = try SkillWriter(registry: registry).emptyTrash(ids: ids, layer: layer)
+        // The payload is the shared one of the contract (Extras
+        // `emptyTrashPayloadFields`): `count` and `ids` only, thus each group
+        // gives the same type. The ids that select no copy are in the answer
+        // of the tool.
+        return EmptyTrashPayload(count: result.count, ids: result.deleted.map { ToolkitID($0.name) })
     }
 
     /// One page of `Query.skills`: the live skills and the trashed copies that
@@ -313,12 +238,11 @@ extension SkillsGraphResolver {
     ///
     /// - Parameter text: The `layer` text of the input.
     /// - Returns: The layer.
-    /// - Throws: ``SkillsGraphError/invalidSkill(message:)`` for a text that
+    /// - Throws: ``SkillsGraphError/invalidLayerName(_:)`` for a text that
     ///   names no layer.
     private static func layerName(of text: String) throws -> SkillsGraphLayerName {
         guard let name = SkillsGraphLayerName(rawValue: text.uppercased()) else {
-            let names = SkillsGraphLayerName.allCases.map(\.rawValue).joined(separator: ", ")
-            throw SkillsGraphError.invalidSkill(message: "The layer \"\(text)\" is not valid. Give one of \(names).")
+            throw SkillsGraphError.invalidLayerName(text)
         }
         return name
     }

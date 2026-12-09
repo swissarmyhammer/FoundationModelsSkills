@@ -20,7 +20,7 @@ import Operations
 /// operation reads the live registry at call time, thus a skill that a hot
 /// reload adds is found by `search skills` and loads with `use skill` in the
 /// same session. An id that is not usable gets a corrective that names the
-/// closest usable ids and the `search skills` call (`UnusableSkillIDText`).
+/// closest usable ids and the `search skills` call (`UnusableSkillID`).
 ///
 /// Each call goes to `operationTool`, the `OperationTool` of the
 /// `Operations` runtime. It resolves the payload, dispatches the operation,

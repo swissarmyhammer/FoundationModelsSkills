@@ -62,17 +62,41 @@ struct SkillWriteFields: Sendable, Equatable {
         return try SkillTagEdit(add: addTags ?? [], remove: removeTags ?? [])
     }
 
-    /// The corrective of a combination that is not permitted, or `nil`.
-    fileprivate var conflictMessage: String? {
+    /// A combination of fields that is not permitted.
+    enum Conflict: Sendable, Equatable {
+        /// `content` with `addTags` or `removeTags`.
+        case contentWithTags
+
+        /// `content` with a separate field.
+        case contentWithSeparateFields
+
+        /// `path` with no `content`.
+        case pathWithoutContent
+
+        /// The text for a model: what is wrong, and how to correct the call.
+        var correction: String {
+            switch self {
+            case .contentWithTags:
+                "The new content holds the key tags; give the tags there, or change them in a call of their own."
+            case .contentWithSeparateFields:
+                "`content` is the full text of the file. Give `content`, or give the separate fields "
+                    + "(`description`, `body`, `enabled`, the tags), and not the two."
+            case .pathWithoutContent:
+                "`path` names the file that `content` goes to. Give `content`, or leave `path` out."
+            }
+        }
+    }
+
+    /// The combination of the call that is not permitted, or `nil`.
+    fileprivate var conflict: Conflict? {
         if content != nil, hasTagField {
-            return "The new content holds the key tags; give the tags there, or change them in a call of their own."
+            return .contentWithTags
         }
         if content != nil, hasSeparateField {
-            return "`content` is the full text of the file. Give `content`, or give the separate fields "
-                + "(`description`, `body`, `enabled`, the tags), and not the two."
+            return .contentWithSeparateFields
         }
         if path != nil, content == nil {
-            return "`path` names the file that `content` goes to. Give `content`, or leave `path` out."
+            return .pathWithoutContent
         }
         return nil
     }
@@ -87,19 +111,18 @@ extension SkillWriter {
     ///   - fields: `content`, or `description` with an optional `body` and an
     ///     optional `enabled`.
     ///   - layer: The layer to write.
-    /// - Returns: The file that the write made, or a corrective message.
-    /// - Throws: Whatever the YAML emitter or the file system throws.
-    func add(name: String, fields: SkillWriteFields, layer: SkillWriteLayer) throws -> SkillWriteOutcome {
-        if let message = fields.conflictMessage {
-            return .corrective(message)
+    /// - Returns: The file that the write made.
+    /// - Throws: `SkillRefusal` for a refused write, or whatever the YAML
+    ///   emitter or the file system throws.
+    func add(name: String, fields: SkillWriteFields, layer: SkillWriteLayer) throws -> SkillWriteResult {
+        if let conflict = fields.conflict {
+            throw SkillRefusal.fieldConflict(conflict)
         }
         if let content = fields.content {
             return try add(name: name, skillMarkdown: content, layer: layer)
         }
         guard let description = fields.description else {
-            return .corrective(
-                "A new skill needs a description. Give `description` and `body`, or give `content`: the full text "
-                    + "of the `\(SkillDiscovery.skillFileName)`.")
+            throw SkillRefusal.missingDescription
         }
         let text = try SkillFileText.make(
             name: name, description: description, body: fields.body ?? "", enabled: fields.enabled)
@@ -109,35 +132,28 @@ extension SkillWriter {
     /// Changes a skill with `fields`. The tool and the endpoint both write
     /// through this function, thus the two obey the same rules. One case is
     /// different: the endpoint does not call it with no field, and gives the
-    /// skill as it is. The tool gives the model a corrective.
+    /// skill as it is. The tool refuses the call.
     ///
     /// - Parameters:
     ///   - name: The name of the skill.
     ///   - fields: `content` with an optional `path`, or the separate fields.
     ///   - layer: The layer to write.
-    /// - Returns: The file that the write changed, or a corrective message.
-    /// - Throws: Whatever the YAML emitter or the file system throws.
-    func edit(name: String, fields: SkillWriteFields, layer: SkillWriteLayer) throws -> SkillWriteOutcome {
-        if let message = fields.conflictMessage {
-            return .corrective(message)
+    /// - Returns: The file that the write changed.
+    /// - Throws: `SkillRefusal` or `TagEditError` for a refused write, or
+    ///   whatever the YAML emitter or the file system throws.
+    func edit(name: String, fields: SkillWriteFields, layer: SkillWriteLayer) throws -> SkillWriteResult {
+        if let conflict = fields.conflict {
+            throw SkillRefusal.fieldConflict(conflict)
         }
         if let content = fields.content {
             return try edit(
                 name: name, path: fields.path ?? SkillDiscovery.skillFileName, content: content, layer: layer)
         }
         guard fields.hasSeparateField else {
-            return .corrective(
-                "The call changes nothing. Give `description` or `body`, or give `content`: the full new text of "
-                    + "the file.")
-        }
-        let tagEdit: SkillTagEdit?
-        do throws(TagEditError) {
-            tagEdit = try fields.tagEdit()
-        } catch {
-            return .corrective(SkillTagEdit.refusalMessage(error))
+            throw SkillRefusal.noChange
         }
         return try update(
             name: name, description: fields.description, body: fields.body, enabled: fields.enabled,
-            tagEdit: tagEdit, layer: layer)
+            tagEdit: try fields.tagEdit(), layer: layer)
     }
 }

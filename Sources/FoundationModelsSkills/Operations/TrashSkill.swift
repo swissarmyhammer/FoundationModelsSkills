@@ -88,7 +88,7 @@ public struct TrashSkill: OperationDefinition {
     ///
     /// - Parameter context: The shared context that gives the registry.
     /// - Returns: `.success(_:)` with the sentence; `.corrective(_:)` for a
-    ///   bad layer, or with the corrective of `SkillWriter`.
+    ///   bad layer, or with the tool answer of a refusal of `SkillWriter`.
     /// - Throws: A `TrashError` of the file system.
     public func execute(in context: SkillsToolContext) async throws -> SkillWriteAnswer {
         try SkillWriteSupport.answer(

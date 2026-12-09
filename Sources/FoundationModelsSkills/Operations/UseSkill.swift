@@ -153,7 +153,7 @@ public struct UseSkill: OperationDefinition {
 
     /// The corrective for an `id` that is unknown, stale, or not visible on
     /// the surface of the call: the closest usable ids and the
-    /// `search skills` call (`UnusableSkillIDText`).
+    /// `search skills` call: the tool answer of `UnusableSkillID`.
     ///
     /// - Parameters:
     ///   - catalog: The catalog snapshot to take the usable ids from.
@@ -161,7 +161,7 @@ public struct UseSkill: OperationDefinition {
     /// - Returns: `.corrective(_:)` with the text.
     private func unusableIDCorrective(catalog: [SkillMetadata], context: SkillsToolContext) -> UseSkillOutput {
         .corrective(
-            UnusableSkillIDText.message(id: id, catalog: catalog, visibilityPredicate: context.visibilityPredicate))
+            UnusableSkillID(id: id, catalog: catalog, visibilityPredicate: context.visibilityPredicate).toolAnswer)
     }
 
     // MARK: - The files of the skill
