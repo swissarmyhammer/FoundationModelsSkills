@@ -138,17 +138,12 @@ public final class SkillsGraph: GraphQLEndpoint {
     private static let ownMarkFields = ["Mutation.useSkill", "Mutation.runScript", "Query.listResources"]
 
     /// The mutation fields of the group, by their names in the group, that
-    /// only a person can select, and that a child run cannot select. Each one
-    /// adds, changes or removes a skill: the rule of the model change table
-    /// (the coordinator, 2026-12-09) makes such a change person only.
-    static let personOnlyGroupFields: Set<String> = ["add", "update", "trash", "restore", "emptyTrash"]
-
-    /// The mutation root fields that a model and a child run can select:
-    /// `useSkill` loads a skill for the task that a person gave the model,
-    /// and `runScript` runs a script that the skill grants in its
-    /// `allowed-tools`, with the sandbox of the host. The two are the work of
-    /// the `skills` tool. Each other mutation is person only.
-    static let modelMutationFields: Set<String> = ["Mutation.useSkill", "Mutation.runScript"]
+    /// only a person can select, and that a child run cannot select: none.
+    /// The user's decision D100 (a) (TestudoApp/features/decisions.md): the
+    /// agent can do each thing that the user can do in the UI. A model and a
+    /// child run could add, change and remove a skill before 2026-12-09,
+    /// with the rule gate of the host, thus the marks state that.
+    static let personOnlyGroupFields: Set<String> = []
 
     /// The root field that gives the cursor of the newest change. It only
     /// reads and runs no operation of the tool, thus its mark names none, as
@@ -271,9 +266,8 @@ public final class SkillsGraph: GraphQLEndpoint {
             let operation = GraphQLFieldOperation(
                 tool: SkillsTool.toolName, descriptor: descriptor, renamedParameters: field.renamed)
             if field.coordinate.hasPrefix("Mutation.") {
-                let isPersonOnly = !modelMutationFields.contains(field.coordinate)
-                marks[field.coordinate] = GraphQLFieldMark(
-                    operation: operation, parentOnly: isPersonOnly, personOnly: isPersonOnly)
+                // D100 (a): a model and a child run can run each mutation of the skills tool.
+                marks[field.coordinate] = GraphQLFieldMark(operation: operation, parentOnly: false, personOnly: false)
             } else {
                 marks[field.coordinate] = GraphQLFieldMark(operation: operation)
             }

@@ -76,8 +76,8 @@ struct SkillsFieldMarkTests {
     /// The rule gate sees the operation of each mutation of the endpoint:
     /// a GraphQL-only operation stays behind its field, and a tool-only
     /// operation keeps the mark of its root field. The call is the call of a
-    /// person, because this test is about the view of the gate on an
-    /// operation: a model gets `PERSON_ONLY` for a write, before any check.
+    /// person: this test is about the view of the gate on an operation, and
+    /// a viewer has no other rule of a mark.
     @Test(arguments: mutations)
     func theGateSeesTheOperationOfEachMutation(document: String, op: String) async throws {
         let fixture = try Self.makeFixture()
@@ -93,21 +93,24 @@ struct SkillsFieldMarkTests {
         #expect(check.ops.recorded.first == op)
     }
 
-    /// The report of what a model may change in the group names exactly two
-    /// mutations: `useSkill` and `runScript`. A child run can select both.
-    /// A mutation that adds, changes or removes a skill is person only, thus
-    /// no line names it.
-    @Test func aModelMayChangeOnlyUseSkillAndRunScript() throws {
+    /// The report of what a model may change in the group names each
+    /// mutation of the group, and a child run can select each one: the
+    /// user's decision D100 (a), and the behavior of the endpoint before the
+    /// marks stated it.
+    @Test func aModelMayChangeEachMutation() throws {
         let fixture = try Self.makeFixture()
         defer { fixture.remove() }
+        let group = fixture.graph.catalogGroup
+        let mutations = fixture.graph.fieldMarks.coordinates.filter { $0.hasPrefix("Mutation.") }
 
-        let lines = GraphQLCatalogGroupConformance.modelChanges(of: fixture.graph.catalogGroup)
+        let lines = GraphQLCatalogGroupConformance.modelChanges(of: group)
 
-        #expect(
-            lines == [
-                "A model may change Mutation.runScript in the group skills (run script); a child run can too.",
-                "A model may change Mutation.useSkill in the group skills (use skill); a child run can too.",
-            ], "\(lines)")
+        #expect(lines.count == mutations.count, "\(lines)")
+        for coordinate in mutations {
+            #expect(
+                lines.contains { $0.hasPrefix("A model may change \(coordinate) ") && $0.hasSuffix("a child run can too.") },
+                "\(coordinate): \(lines)")
+        }
     }
 
     /// The mark of each field of the group names only operations of the

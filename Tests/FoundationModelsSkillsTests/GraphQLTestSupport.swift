@@ -19,10 +19,11 @@ enum GraphQLTestSupport {
     /// The person that makes each write of the tests that are about the write
     /// itself: a client with a viewer.
     ///
-    /// A mutation that adds, changes or removes a skill is person only: a call
-    /// of a model, with no viewer, gets `PERSON_ONLY`. A test of a write thus
-    /// runs it with this viewer. A test of a call of a model uses
-    /// ``asModel(_:)``, and no viewer.
+    /// A person and a model can each write a skill. A test of a write runs it
+    /// with this viewer, so that the test is about the write and not about
+    /// the origin of the call. A test of a call of a model uses
+    /// ``asModel(_:)``, and no viewer; `DirectEndpointGateTests` tests each
+    /// origin.
     static let person = GraphQLViewer(clientId: "phone")
 
     /// Makes the context of one tool call of the model of a root session.

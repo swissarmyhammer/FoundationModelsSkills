@@ -228,9 +228,8 @@ struct TwoPartErrorTests {
         }
 
         /// Runs the preparation and the refused call of `row` on the
-        /// endpoint, as a person, and reads its one error. A write of a
-        /// skill is person only, and the row is about the error of the work,
-        /// not about the refusal of a model (`PERSON_ONLY`).
+        /// endpoint, as a person, and reads its one error. The row is about
+        /// the error of the work, not about the origin of the call.
         ///
         /// - Parameter row: The row.
         /// - Returns: The texts of the error.

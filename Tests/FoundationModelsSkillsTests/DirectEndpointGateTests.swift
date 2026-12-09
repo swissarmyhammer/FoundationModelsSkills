@@ -11,8 +11,8 @@ import ULID
 /// (`GraphQLGate.check(..., refusesUnknownCaller: true)`) makes the refusal.
 /// `SkillsGraph.execute` runs that gate, so a mutation of a call with no
 /// viewer and no `ToolContext` gets `UNKNOWN_CALLER`, and its resolver does
-/// no work. A mutation that adds, changes or removes a skill is person only:
-/// the call of a model and of a child run gets `PERSON_ONLY`.
+/// no work. A person, a model and a child run can each add, change and
+/// remove a skill (the user's decision D100 (a)), thus their calls pass.
 @Suite("The gate of a direct call of the skills endpoint")
 struct DirectEndpointGateTests {
     /// The origin of a direct call.
@@ -31,14 +31,12 @@ struct DirectEndpointGateTests {
         case unknown
 
         /// The code that a mutation that removes a skill (`trashSkill`) gets
-        /// from the gate at the direct door, or `nil` when it passes. Only a
-        /// person can remove a skill: a model and a child run get
-        /// `PERSON_ONLY`, and a call of an unknown origin gets
-        /// `UNKNOWN_CALLER`.
+        /// from the gate at the direct door, or `nil` when it passes. A
+        /// person, a model and a child run can remove a skill; a call of an
+        /// unknown origin gets `UNKNOWN_CALLER`.
         var trashCode: String? {
             switch self {
-            case .person: nil
-            case .rootModel, .childRun: GraphQLFieldDenial.personOnlyCode
+            case .person, .rootModel, .childRun: nil
             case .unknown: GraphQLFieldDenial.unknownCallerCode
             }
         }
@@ -100,7 +98,7 @@ struct DirectEndpointGateTests {
     }
 
     @Test(
-        "a direct trashSkill trashes for a person only: a model and a child run get PERSON_ONLY, an unknown caller gets UNKNOWN_CALLER",
+        "a direct trashSkill trashes for a person, a model and a child run; an unknown caller gets UNKNOWN_CALLER",
         arguments: Origin.allCases)
     func trashSkillIsDecidedByTheOriginOnTheDirectPath(origin: Origin) async throws {
         let root = try LayerFixtureSupport.makeLayerDirectories(count: 1)[0]
@@ -112,7 +110,7 @@ struct DirectEndpointGateTests {
         let isTrashed = !FileManager.default.fileExists(atPath: root.appendingPathComponent(Self.documentPath).path)
 
         #expect(reply.codes == origin.trashCode.map { [$0] } ?? [], "\(reply.codes)")
-        #expect(isTrashed == (origin == .person), "\(reply.codes)")
+        #expect(isTrashed == (origin != .unknown), "\(reply.codes)")
     }
 
     /// `useSkill` is open to a model and to a child run: the call of each of
