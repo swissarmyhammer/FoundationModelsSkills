@@ -332,9 +332,7 @@ struct SkillTagWriteTests {
         let start = try await GraphQLTestSupport.cursor(of: graph)
 
         try fixture.writeFacts("\(Self.localID):\n  tags: [\(Self.spellingVariant)]\n")
-        let event = try GraphQLTestSupport.changeEvent(
-            in: try await GraphQLTestSupport.firstResponse(
-                of: "subscription { changes(after: \"\(start)\") { changed } }", in: graph))
+        let event = try await GraphQLTestSupport.firstChangeEvent(after: start, in: graph)
 
         #expect(event["changed"] as? [String] == [Self.localID])
     }

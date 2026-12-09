@@ -125,9 +125,7 @@ struct SkillEnablementWriteTests {
         let start = try await GraphQLTestSupport.cursor(of: graph)
 
         _ = try await fixture.update("enabled: false")
-        let event = try GraphQLTestSupport.changeEvent(
-            in: try await GraphQLTestSupport.firstResponse(
-                of: "subscription { changes(after: \"\(start)\") { changed } }", in: graph))
+        let event = try await GraphQLTestSupport.firstChangeEvent(after: start, in: graph)
 
         #expect(event["changed"] as? [String] == [Self.skillID])
     }
