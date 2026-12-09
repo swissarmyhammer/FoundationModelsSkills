@@ -61,4 +61,64 @@ struct SkillsFieldMarkTests {
 
         #expect(mark.operations.map(\.op).contains(op))
     }
+
+    /// Each mutation of the endpoint, with the op that its mark names first.
+    private static let mutations = [
+        (#"mutation { trashSkill(input: { id: "marked" }) { id } }"#, "trash skill"),
+        (#"mutation { restoreSkill(input: { id: "marked" }) { id } }"#, "restore skill"),
+        ("mutation { emptyTrash(input: {}) { count } }", "empty trash"),
+        (#"mutation { addSkill(input: { id: "fresh", description: "New." }) { id } }"#, "add skill"),
+        (#"mutation { updateSkill(input: { id: "marked", description: "New." }) { id } }"#, "edit skill"),
+        (#"mutation { useSkill(input: { id: "marked" }) }"#, "use skill"),
+        (#"mutation { runScript(input: { id: "marked", path: "scripts/a.sh" }) { exitCode } }"#, "run script"),
+    ]
+
+    /// The rule gate sees the operation of each mutation of the endpoint:
+    /// a GraphQL-only operation stays behind its field, and a tool-only
+    /// operation keeps the mark of its root field.
+    @Test(arguments: mutations)
+    func theGateSeesTheOperationOfEachMutation(document: String, op: String) async throws {
+        let fixture = try Self.makeFixture()
+        defer { fixture.remove() }
+        let check = RecordingFieldCheck()
+
+        let denial = await GraphQLGate.check(
+            query: document, variables: [:], operationName: nil, endpoint: fixture.graph, viewer: nil,
+            checks: [check])
+
+        #expect(denial == nil)
+        #expect(check.ops.recorded.first == op)
+    }
+
+    /// The mark of each field of the group names only operations of the
+    /// field view of the tool.
+    @Test func theMarksOfTheGroupNameTheFieldView() throws {
+        let fixture = try Self.makeFixture()
+        defer { fixture.remove() }
+        let group = fixture.graph.catalogGroup
+        let fieldView = Set(fixture.tool.fieldOperationDescriptors.map(\.opString))
+        let fields = group.standardFields.query.values.map { "Query.\($0)" }
+            + group.standardFields.mutation.values.map { "Mutation.\($0)" }
+
+        let ops = Set(fields.flatMap { fixture.graph.fieldMarks[$0]?.operations.map(\.op) ?? [] })
+
+        #expect(!ops.isEmpty)
+        #expect(ops.isSubset(of: fieldView))
+    }
+}
+
+/// A check of the rule gate that lets each field run and records the op of
+/// each field that it sees.
+private struct RecordingFieldCheck: GraphQLFieldCheck {
+    /// The op of each field, in the order of the checks.
+    let ops = Recorder<String>()
+
+    /// Records the op of `work` and lets the field run.
+    ///
+    /// - Parameter work: The field and its operation.
+    /// - Returns: `nil`.
+    func check(_ work: GraphQLFieldWork) async -> GraphQLFieldDenial? {
+        ops.record(work.operation.op)
+        return nil
+    }
 }

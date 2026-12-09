@@ -98,6 +98,12 @@ public final class SkillsGraph: GraphQLEndpoint {
     /// field in the group (the user, 2026-12-08), and `listResources`, whose
     /// page parameters have other names in the endpoint (`first` and
     /// `after`), which a declared extra field does not give.
+    ///
+    /// `useSkill` and `runScript` stay root fields of this endpoint: the
+    /// endpoint is the delegate of the group, and a host can still call them
+    /// on it. Their operations are not in the field view, thus their marks
+    /// come from all the operations of the tool. The gate refuses a mutation
+    /// with no mark (`UNMARKED_MUTATION`).
     private static let ownMarkFields = ["Mutation.useSkill", "Mutation.runScript", "Query.listResources"]
 
     /// The root field that gives the cursor of the newest change. It only
@@ -105,14 +111,18 @@ public final class SkillsGraph: GraphQLEndpoint {
     /// the mark of a feed.
     private static let cursorField = "Query.cursor"
 
-    /// Derives the marks of the root fields from the group and the tool
-    /// (`GraphQLCatalogGroup.derivedFieldMarks(tool:operations:)`), and keeps
-    /// the marks of the tool-only fields, so that no root field, no feed and
-    /// no field that gives content has no mark.
+    /// Derives the marks of the root fields from the group and the field
+    /// view of the tool (`OperationDescribing.fieldOperationDescriptors`:
+    /// each operation that is in the group), and keeps the marks of the
+    /// fields of `ownMarkFields`, so that no root field, no feed and no field
+    /// that gives content has no mark.
+    ///
+    /// A GraphQL-only operation is not in the model view of the tool, and it
+    /// stays behind its field with its mark.
     ///
     /// - Parameter tool: The `skills` tool of this endpoint.
     func deriveFieldMarks(from tool: any OperationDescribing) {
-        var derived = catalogGroup.derivedFieldMarks(tool: tool)
+        var derived = catalogGroup.derivedFieldMarks(toolName: tool.name, descriptors: tool.fieldOperationDescriptors)
         let own = Self.operationMarks(descriptors: tool.operationDescriptors)
         for coordinate in Self.ownMarkFields {
             derived[coordinate] = own[coordinate]
