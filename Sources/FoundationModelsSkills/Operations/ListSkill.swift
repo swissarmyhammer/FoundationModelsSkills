@@ -182,8 +182,19 @@ public struct ListSkill: OperationDefinition {
     /// - Parameter cursor: The cursor of the next page.
     /// - Returns: The sentence.
     private func nextPageInstruction(cursor: String) -> String {
+        Self.nextPageLine(cursor: cursor, filter: filter)
+    }
+
+    /// The next-page line of a list of the skills, live or in the Trash: the
+    /// one form for `list skills` and for the list of the Trash.
+    ///
+    /// - Parameters:
+    ///   - cursor: The cursor of the next page.
+    ///   - filter: The filter of the list, or `nil`.
+    /// - Returns: The line.
+    static func nextPageLine(cursor: String, filter: String?) -> String {
         SkillCatalogText.morePagesLine(
-            Self.moreSkillsSentence, op: Self.modelOp, sameAs: filter.map { _ in "filter" }, cursor: cursor)
+            moreSkillsSentence, op: modelOp, sameAs: filter.map { _ in "filter" }, cursor: cursor)
     }
 
     /// The answer of a cursor after the last skill.
