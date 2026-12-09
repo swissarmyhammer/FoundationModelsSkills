@@ -304,7 +304,7 @@ public final class SkillsGraph: GraphQLEndpoint {
         // is not known: no viewer, and no `ToolContext`.
         if let denial = await GraphQLGate.check(
             query: query, variables: variables, operationName: operationName, endpoint: self, viewer: viewer,
-            checks: [], refusesUnknownCaller: true)
+            checks: [], refusesUnknownCaller: true, nameHints: Self.nameHints)
         {
             return try denial.responseJSON()
         }

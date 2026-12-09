@@ -1,8 +1,8 @@
 ---
 assignees:
 - claude-code
-position_column: todo
-position_ordinal: '8180'
+position_column: done
+position_ordinal: fff680
 title: Run the group check on Extras field-view-fields (d40bd70) and answer Extras
 ---
 Ask of Extras (foundationmodelsextras-4c), card ^ewcqmbs of Extras, 2026-12-09. Order of the coordinator: after the security work (direct-door gate, required watch) and after ^0wxs7m5.

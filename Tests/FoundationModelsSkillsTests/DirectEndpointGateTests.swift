@@ -88,4 +88,56 @@ struct DirectEndpointGateTests {
         #expect(isRefused == (origin == .unknown), "\(reply.codes)")
         #expect(isTrashed == (origin != .unknown), "\(reply.codes)")
     }
+
+    /// One document that the gate denies, and the code of the denial.
+    struct DeniedDocument: Sendable, CustomTestStringConvertible {
+        /// The document.
+        let document: String
+
+        /// The origin of the call.
+        let origin: Origin
+
+        /// The code that the response must give.
+        let code: String
+
+        var testDescription: String {
+            "\(code) from \(origin.rawValue)"
+        }
+    }
+
+    /// The documents that the gate denies at the direct door. Each one names
+    /// the trash of the skill of the fixture, the one change that a resolver
+    /// of the document could make.
+    static let deniedDocuments: [DeniedDocument] = [
+        DeniedDocument(
+            document: #"mutation { trashSkill(input: { id: "\#(skillID)" }) { id } }"#, origin: .unknown,
+            code: GraphQLFieldDenial.unknownCallerCode),
+        DeniedDocument(
+            document: #"mutation { trashSkill(input: { name: "\#(skillID)" }) { id } }"#, origin: .rootModel,
+            code: GraphQLTestSupport.validationFailedCode),
+        DeniedDocument(
+            document: #"mutation { trashSkill(input: { id: "\#(skillID)" }) { id }"#, origin: .rootModel,
+            code: "GRAPHQL_PARSE_FAILED"),
+    ]
+
+    /// A denial of the gate is final at the direct door: the response is the
+    /// denial, and no resolver runs, thus the skill is not trashed.
+    @Test(arguments: deniedDocuments)
+    func aDeniedDocumentReachesNoResolver(denied: DeniedDocument) async throws {
+        let directories = try LayerFixtureSupport.makeLayerDirectories(count: 1)
+        defer { LayerFixtureSupport.removeDirectories(directories) }
+        let root = directories[0]
+        _ = try LayerFixtureSupport.writeTextFile(
+            "---\nname: \(Self.skillID)\ndescription: Greets a person.\n---\nSay hello.\n",
+            at: Self.documentPath, in: root)
+        let registry = SkillsRegistry(
+            layers: [DotfolderStack.Layer(source: .user, root: root)], mode: .open, watch: .none)
+        let graph = try SkillsGraph(registry: registry)
+
+        let reply = try await Self.run(denied.document, from: denied.origin, on: graph)
+
+        #expect(reply.codes == [denied.code])
+        #expect(reply.data?["trashSkill"] == nil)
+        #expect(FileManager.default.fileExists(atPath: root.appendingPathComponent(Self.documentPath).path))
+    }
 }
