@@ -27,8 +27,12 @@ comments:
     - evidence: 36 files (24 Sources, 10 Tests, Tests/Fixtures/skills.graphql, docs/operations.md, README.md). The remote queue gave status 73, so the full suite ran through `/tmp/sah-build swift test`: 1159 tests in 97 suites passed, no warning of ours.
     - next: review. Not committed.
   timestamp: 2026-12-08T23:49:56.940014+00:00
-position_column: doing
-position_ordinal: '8180'
+- actor: claude-code
+  id: 01m9d5yscg3e7cqx6pyhwez2f8
+  text: '### done: merged in 5f071cc (each model text names the short op form; start, run and use load a skill; the plain-text matcher has the name of the tool), with the review corrections bbfa695 and 702570a.'
+  timestamp: 2026-12-09T10:35:31.088636+00:00
+position_column: done
+position_ordinal: ffec80
 title: Model texts name the short op form; start and run resolve to use
 ---
 ## Context
