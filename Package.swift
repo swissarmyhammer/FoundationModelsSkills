@@ -49,11 +49,6 @@ let ulidPackage = "ULID.swift"
 /// the dotfolder watch of `FoundationModelsExtras`.
 let folderWatchPackage = "FolderWatch"
 
-/// The revision of `folderWatchPackage`: the revision that
-/// `FoundationModelsExtras` pins. Two different requirements of one package
-/// do not resolve, thus this pin follows the pin of Extras.
-let folderWatchRevision = "a85c85aa9bee7888e631415af5b1c9505d6245b6"
-
 /// The GitHub URL base of the GraphQL engine and the schema builder.
 let graphQLSwiftOrg = "https://github.com/GraphQLSwift/"
 
@@ -172,10 +167,7 @@ let package = Package(
         // the watch of the layer roots (`DotfolderWatchService`), over the
         // one FSEvents stream of the host.
         //
-        // TEMPORARY BRANCH: the dotfolder watch is on the Extras branch
-        // `dotfolder-folderwatch` until the merge window of the release.
-        // At the merge window, this entry goes back to `branch: "main"`.
-        .package(url: "\(swissArmyHammerOrg)FoundationModelsExtras.git", branch: "dotfolder-folderwatch"),
+        .package(url: "\(swissArmyHammerOrg)FoundationModelsExtras.git", branch: "main"),
         // The marketplace engine: the `Marketplace` product, and the
         // `MarketplaceFixtures` product of the tests.
         .package(url: "\(swissArmyHammerOrg)FoundationModelsMarketplaces.git", branch: "main"),
@@ -194,7 +186,7 @@ let package = Package(
         .package(url: "https://github.com/apple/\(loggingPackage).git", from: "1.15.1"),
         .package(url: "https://github.com/apple/\(metricsPackage).git", from: "2.11.0"),
         // The folder watcher of the demo host (see `folderWatchPackage`).
-        .package(url: "\(swissArmyHammerOrg)\(folderWatchPackage).git", revision: folderWatchRevision),
+        .package(url: "\(swissArmyHammerOrg)\(folderWatchPackage).git", branch: "main"),
         // The session ids of the tests (see `testOnlyDependencies`). The range
         // is the range that `FoundationModelsExtras` declares.
         .package(url: "https://github.com/yaslab/\(ulidPackage).git", from: "1.3.1"),
