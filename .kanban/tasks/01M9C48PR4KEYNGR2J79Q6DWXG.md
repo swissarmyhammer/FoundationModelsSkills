@@ -1,8 +1,8 @@
 ---
 assignees:
 - claude-code
-position_column: todo
-position_ordinal: 8c80
+position_column: done
+position_ordinal: ffe880
 title: stopWatching does not await the watch stops; a measure of each part of a stop
 ---
 ## Context
