@@ -77,24 +77,29 @@ enum MarketplaceTestSupport {
 }
 
 extension MarketplaceStoreFixture {
-    /// The dotfolder name of the stack that ``makeRegistry(watchService:)`` builds.
+    /// The dotfolder name of the stack that ``makeRegistry(watch:layerSource:)`` builds.
     private var dotfolderName: String { "skills" }
 
-    /// Makes a registry over the layers of the store and one empty local
-    /// project layer.
+    /// Makes a registry over the layers of the store and one local layer at
+    /// the local root.
     ///
     /// The fixture of `MarketplaceFixtures` knows the store alone, because
     /// that package knows no skill and no registry. This is the one call
     /// that a registry test of this package adds to it.
     ///
-    /// - Parameter watch: The watch of every layer root, or `.none` to watch
-    ///   no folder.
+    /// - Parameters:
+    ///   - watch: The watch of every layer root, or `.none` to watch no
+    ///     folder.
+    ///   - layerSource: The source of the local layer. The default is
+    ///     `.project`.
     /// - Returns: The registry.
-    func makeRegistry(watch: SkillsRegistry.Watch) -> SkillsRegistry {
+    func makeRegistry(
+        watch: SkillsRegistry.Watch, layerSource: DotfolderStack.Source = .project
+    ) -> SkillsRegistry {
         var stack = DotfolderStack(
             name: dotfolderName, workingDirectory: localRoot,
             environment: [:])
-        stack.layers = [DotfolderStack.Layer(source: .project, root: localRoot)]
+        stack.layers = [DotfolderStack.Layer(source: layerSource, root: localRoot)]
         return SkillsRegistry(marketplaces: store, stack: stack, mode: .open, watch: watch)
     }
 }
@@ -144,12 +149,13 @@ final class FakeMarketplaceProvider: MarketplaceLayerProviding, Sendable {
     ///
     /// - Parameters:
     ///   - root: The root of the project layer.
+    ///   - mode: The tool mode of the host. The default is `ToolMode.open`.
     ///   - watch: The watch of the registry, or `.none` for a registry that
     ///     does not watch.
     /// - Returns: The registry.
-    func makeRegistry(projectRoot root: URL, watch: SkillsRegistry.Watch) -> SkillsRegistry {
+    func makeRegistry(projectRoot root: URL, mode: ToolMode = .open, watch: SkillsRegistry.Watch) -> SkillsRegistry {
         var stack = DotfolderStack(name: "skills", workingDirectory: root, environment: [:])
         stack.layers = [DotfolderStack.Layer(source: .project, root: root)]
-        return SkillsRegistry(marketplaces: self, stack: stack, mode: .open, watch: watch)
+        return SkillsRegistry(marketplaces: self, stack: stack, mode: mode, watch: watch)
     }
 }

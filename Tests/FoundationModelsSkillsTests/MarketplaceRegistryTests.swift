@@ -180,9 +180,7 @@ struct MarketplaceRegistryTests {
         ///   `ToolMode.open`.
         /// - Returns: The registry, with watching off.
         func makeRegistry(mode: ToolMode = .open) -> SkillsRegistry {
-            var stack = DotfolderStack(name: "skills", workingDirectory: localRoot, environment: [:])
-            stack.layers = [DotfolderStack.Layer(source: .project, root: localRoot)]
-            return SkillsRegistry(marketplaces: provider, stack: stack, mode: mode, watch: .none)
+            provider.makeRegistry(projectRoot: localRoot, mode: mode, watch: .none)
         }
 
         /// Rewrites the shared skill in the second marketplace root and

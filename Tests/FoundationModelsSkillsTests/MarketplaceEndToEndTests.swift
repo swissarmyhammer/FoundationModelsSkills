@@ -307,9 +307,7 @@ struct MarketplaceEndToEndTests {
             let eventTask = events.follow(eventStream)
             await cache.store.start()
 
-            var stack = DotfolderStack(name: "skills", workingDirectory: cache.localRoot, environment: [:])
-            stack.layers = [DotfolderStack.Layer(source: .user, root: cache.localRoot)]
-            registry = SkillsRegistry(marketplaces: cache.store, stack: stack, mode: .open, watch: .none)
+            registry = cache.makeRegistry(watch: .none, layerSource: .user)
 
             let searcher = MetadataSearcher(
                 items: registry.metadata().filter(\.isModelVisible),
