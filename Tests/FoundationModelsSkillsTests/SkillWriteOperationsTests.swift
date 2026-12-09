@@ -63,8 +63,7 @@ struct SkillWriteOperationsTests {
         defer { fixture.remove() }
         try await fixture.expectNoError(Self.addDocument())
 
-        let answer = try await fixture.tool.call(
-            arguments: GeneratedContent(properties: ["op": "use skill", "id": Self.skillName]))
+        let answer = try await fixture.useSkill(Self.skillName)
 
         #expect(answer.contains(Self.body))
     }
@@ -100,7 +99,7 @@ struct SkillWriteOperationsTests {
         try await fixture.expectNoError(Self.addDocument())
 
         try await fixture.expectNoError(
-            "mutation { updateSkill(input: { id: \"\(Self.skillName)\", description: \"A new text.\" }) { id } }")
+            GraphQLTestSupport.updateSkillDocument(id: Self.skillName, fields: "description: \"A new text.\""))
 
         let skill = try #require(fixture.registry.skillContents()[Self.skillName])
         #expect(skill.frontmatter.description == "A new text.")
@@ -136,8 +135,7 @@ struct SkillWriteOperationsTests {
         try await fixture.expectNoError(Self.addDocument())
         try await fixture.expectNoError(Self.trashDocument())
 
-        let answer = try await fixture.tool.call(
-            arguments: GeneratedContent(properties: ["op": "use skill", "id": Self.skillName]))
+        let answer = try await fixture.useSkill(Self.skillName)
 
         #expect(!answer.contains(Self.body))
     }
@@ -271,14 +269,6 @@ struct SkillWriteOperationsTests {
         ReloadTestSupport.skillFileContents(id: skillName)
     }
 
-    /// The text of the `layer` field of an input, or nothing.
-    ///
-    /// - Parameter layer: The GraphQL name of the layer, or `nil`.
-    /// - Returns: The field, with its leading comma, or an empty text.
-    private static func layerField(_ layer: String?) -> String {
-        layer.map { ", layer: \($0)" } ?? ""
-    }
-
     /// The `addSkill` document of `skillName`, with the full text of its
     /// skill file.
     ///
@@ -286,8 +276,7 @@ struct SkillWriteOperationsTests {
     /// - Returns: The document.
     /// - Throws: An error of the encoder of the text.
     private static func addDocument(layer: String? = nil) throws -> String {
-        "mutation { addSkill(input: { id: \"\(skillName)\", content: \(try GraphQLTestSupport.literal(markdown()))"
-            + "\(layerField(layer)) }) { id } }"
+        try GraphQLTestSupport.addSkillDocument(id: skillName, content: markdown(), layer: layer)
     }
 
     /// The `updateSkill` document of `skillName`.
@@ -299,8 +288,10 @@ struct SkillWriteOperationsTests {
     /// - Returns: The document.
     /// - Throws: An error of the encoder of the text.
     private static func updateDocument(path: String, content: String, layer: String? = nil) throws -> String {
-        "mutation { updateSkill(input: { id: \"\(skillName)\", path: \"\(path)\", "
-            + "content: \(try GraphQLTestSupport.literal(content))\(layerField(layer)) }) { id } }"
+        GraphQLTestSupport.updateSkillDocument(
+            id: skillName,
+            fields: "path: \"\(path)\", content: \(try GraphQLTestSupport.literal(content))"
+                + GraphQLTestSupport.layerField(layer))
     }
 
     /// The `trashSkill` document of `skillName`. The `layer` of a mutation of
@@ -361,14 +352,15 @@ private struct WriteFixture {
         try trashed().map(\.name)
     }
 
-    /// Runs one document on the endpoint of the tool.
+    /// Runs one document on the endpoint of the tool, and gives the JSON
+    /// text of the response. A test that reads an error with no code reads
+    /// this text.
     ///
     /// - Parameter document: The document.
     /// - Returns: The JSON text of the response.
     /// - Throws: An error of the endpoint.
     func response(to document: String) async throws -> String {
-        try await GraphQLTestSupport.endpoint(of: tool).execute(
-            query: document, variables: [:], operationName: nil, viewer: nil)
+        try await GraphQLTestSupport.response(to: document, of: GraphQLTestSupport.endpoint(of: tool))
     }
 
     /// Runs one document on the endpoint of the tool.
@@ -377,7 +369,16 @@ private struct WriteFixture {
     /// - Returns: The parsed response.
     /// - Throws: An error of the endpoint.
     func run(_ document: String) async throws -> GraphQLTestSupport.Reply {
-        try GraphQLTestSupport.Reply(json: await response(to: document))
+        try await GraphQLTestSupport.reply(to: document, of: tool)
+    }
+
+    /// Calls `use skill` of the tool.
+    ///
+    /// - Parameter id: The id of the skill.
+    /// - Returns: The answer of the tool.
+    /// - Throws: An error of the tool.
+    func useSkill(_ id: String) async throws -> String {
+        try await tool.call(arguments: GeneratedContent(properties: ["op": "use skill", "id": id]))
     }
 
     /// Runs one document on the endpoint of the tool, and expects no error.

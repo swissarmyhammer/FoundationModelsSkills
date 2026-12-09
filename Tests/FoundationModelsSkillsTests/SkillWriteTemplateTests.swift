@@ -21,6 +21,14 @@ struct SkillWriteTemplateTests {
     /// A template with a filter that only a trusted layer permits.
     private static let trustedTemplate = "Says {{ a | uppercase }}."
 
+    /// The word of the cause of ``openTemplate``: the tag that the template
+    /// does not have.
+    private static let openTemplateCause = "endif"
+
+    /// The word of the cause of ``trustedTemplate``: the filter that an
+    /// untrusted layer does not permit.
+    private static let trustedTemplateCause = "uppercase"
+
     /// Makes the text of a `SKILL.md`.
     private static func text(
         id: String = skillID, description: String = "Says hello.", note: String = "Fine.", body: String = "Say hello."
@@ -28,11 +36,13 @@ struct SkillWriteTemplateTests {
         "---\nname: \(id)\ndescription: \"\(description)\"\nmetadata:\n  note: \"\(note)\"\n---\n\(body)\n"
     }
 
-    /// The name of each text of a `SKILL.md` with a wrong template, and the
-    /// full file.
-    private static let wrongTexts: [(field: String, text: String)] = [
-        ("description", text(description: openTemplate)), ("metadata.note", text(note: openTemplate)),
-        ("body", text(body: openTemplate)), ("body", text(body: trustedTemplate)),
+    /// The name of each text of a `SKILL.md` with a wrong template, the full
+    /// file, and the word of the cause that the correction names.
+    private static let wrongTexts: [(field: String, text: String, cause: String)] = [
+        ("description", text(description: openTemplate), openTemplateCause),
+        ("metadata.note", text(note: openTemplate), openTemplateCause),
+        ("body", text(body: openTemplate), openTemplateCause),
+        ("body", text(body: trustedTemplate), trustedTemplateCause),
     ]
 
     // MARK: - The content of updateSkill
@@ -41,7 +51,7 @@ struct SkillWriteTemplateTests {
     /// `INVALID_SKILL`, names the text and the cause in its correction, and
     /// writes nothing.
     @Test(arguments: wrongTexts)
-    func updateSkillRefusesAWrongTemplate(field: String, text: String) async throws {
+    func updateSkillRefusesAWrongTemplate(field: String, text: String, cause: String) async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
 
@@ -49,7 +59,7 @@ struct SkillWriteTemplateTests {
 
         #expect(try GraphQLTestSupport.codes(of: response) == ["INVALID_SKILL"])
         #expect(response.contains("The `SKILL.md` of `mine` was not written: `\(field)` does not render: "))
-        #expect(response.contains("endif") || response.contains("uppercase"), "the response must have the cause")
+        #expect(response.contains(cause), "the response must have the cause `\(cause)`: \(response)")
         #expect(try fixture.storedText() == Self.skillText)
     }
 
@@ -127,10 +137,10 @@ struct SkillWriteTemplateTests {
         /// - Throws: An error of the endpoint, or of the encoder of the text.
         func update(content: String, path: String? = nil) async throws -> String {
             let pathField = path.map { ", path: \"\($0)\"" } ?? ""
-            let document = "mutation { updateSkill(input: { id: \"\(SkillWriteTemplateTests.skillID)\", "
-                + "content: \(try GraphQLTestSupport.literal(content))\(pathField) }) { id } }"
-            return try await SkillsGraph(registry: registry).execute(
-                query: document, variables: [:], operationName: nil, viewer: nil)
+            let document = GraphQLTestSupport.updateSkillDocument(
+                id: SkillWriteTemplateTests.skillID,
+                fields: "content: \(try GraphQLTestSupport.literal(content))\(pathField)")
+            return try await GraphQLTestSupport.response(to: document, of: SkillsGraph(registry: registry))
         }
 
         func storedText() throws -> String {

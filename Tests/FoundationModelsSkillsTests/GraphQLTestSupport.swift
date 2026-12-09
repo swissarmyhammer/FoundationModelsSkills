@@ -3,12 +3,17 @@ import FoundationModelsExtras
 import FoundationModelsSkills
 import Testing
 
-/// Shared reads of the `skills` GraphQL endpoint for the test suites.
+/// Shared reads and writes of the `skills` GraphQL endpoint for the test
+/// suites.
 ///
 /// `SkillsGraphChangesTests` and `SkillsCatalogToolEndpointTests` both read
-/// the root `cursor` and the events of the `changes` subscription. They call
-/// these helpers, thus each read has one copy.
+/// the root `cursor` and the events of the `changes` subscription. The write
+/// suites run the documents of `addSkill` and `updateSkill`. They call these
+/// helpers, thus each read, each run and each document builder has one copy.
 enum GraphQLTestSupport {
+    /// The selection set of a mutation that reads only the id of the skill.
+    static let idSelection = "{ id }"
+
     /// One parsed GraphQL response.
     struct Reply {
         /// The `data` object, or `nil` when the response has none.
@@ -51,7 +56,102 @@ enum GraphQLTestSupport {
     /// - Returns: The parsed response.
     /// - Throws: An error of the endpoint, or of the parse.
     static func reply(to query: String, of endpoint: SkillsGraph, viewer: GraphQLViewer?) async throws -> Reply {
-        try Reply(json: await endpoint.execute(query: query, variables: [:], operationName: nil, viewer: viewer))
+        try Reply(json: await response(to: query, of: endpoint, viewer: viewer))
+    }
+
+    /// Runs one document on `endpoint`, and gives the JSON text of the
+    /// response. This is the one raw path: each other run of a document
+    /// reads this text.
+    ///
+    /// - Parameters:
+    ///   - query: The document.
+    ///   - endpoint: The `skills` endpoint.
+    ///   - viewer: The client that makes the call. The default is `nil`: the
+    ///     agent, which has no viewer.
+    /// - Returns: The JSON text of the response.
+    /// - Throws: An error of the endpoint.
+    static func response(to query: String, of endpoint: SkillsGraph, viewer: GraphQLViewer? = nil) async throws
+        -> String
+    {
+        try await endpoint.execute(query: query, variables: [:], operationName: nil, viewer: viewer)
+    }
+
+    /// Runs `updateSkill` of one skill on `endpoint`, with no viewer.
+    ///
+    /// - Parameters:
+    ///   - id: The id of the skill.
+    ///   - fields: The other fields of the input, in GraphQL.
+    ///   - selection: The selection set of the result. The default is
+    ///     ``idSelection``.
+    ///   - endpoint: The `skills` endpoint.
+    /// - Returns: The parsed response.
+    /// - Throws: An error of the endpoint, or of the parse.
+    static func updateSkill(
+        id: String, fields: String, selection: String = idSelection, of endpoint: SkillsGraph
+    ) async throws -> Reply {
+        try await reply(
+            to: updateSkillDocument(id: id, fields: fields, selection: selection), of: endpoint, viewer: nil)
+    }
+
+    /// The document of one `updateSkill` mutation.
+    ///
+    /// - Parameters:
+    ///   - id: The id of the skill.
+    ///   - fields: The other fields of the input, in GraphQL, or an empty
+    ///     text for no other field.
+    ///   - selection: The selection set of the result. The default is
+    ///     ``idSelection``.
+    /// - Returns: The document.
+    static func updateSkillDocument(id: String, fields: String, selection: String = idSelection) -> String {
+        mutationDocument("updateSkill", id: id, fields: fields, selection: selection)
+    }
+
+    /// The document of one `addSkill` mutation.
+    ///
+    /// - Parameters:
+    ///   - id: The id of the new skill.
+    ///   - fields: The other fields of the input, in GraphQL, or an empty
+    ///     text for no other field.
+    ///   - selection: The selection set of the result. The default is
+    ///     ``idSelection``.
+    /// - Returns: The document.
+    static func addSkillDocument(id: String, fields: String, selection: String = idSelection) -> String {
+        mutationDocument("addSkill", id: id, fields: fields, selection: selection)
+    }
+
+    /// The document of one `addSkill` mutation with the full text of the
+    /// `SKILL.md` in `content`.
+    ///
+    /// - Parameters:
+    ///   - id: The id of the new skill.
+    ///   - content: The full text of the `SKILL.md`.
+    ///   - layer: The GraphQL name of the layer, or `nil` for no layer.
+    /// - Returns: The document.
+    /// - Throws: An error of the encoder of the text.
+    static func addSkillDocument(id: String, content: String, layer: String? = nil) throws -> String {
+        addSkillDocument(id: id, fields: "content: \(try literal(content))\(layerField(layer))")
+    }
+
+    /// The text of the `layer` field of an input, or nothing.
+    ///
+    /// - Parameter layer: The GraphQL name of the layer, or `nil`.
+    /// - Returns: The field, with its leading comma, or an empty text.
+    static func layerField(_ layer: String?) -> String {
+        layer.map { ", layer: \($0)" } ?? ""
+    }
+
+    /// The document of one mutation of a skill whose input has an `id`.
+    ///
+    /// - Parameters:
+    ///   - field: The name of the mutation field, for example `addSkill`.
+    ///   - id: The id of the skill.
+    ///   - fields: The other fields of the input, in GraphQL, or an empty
+    ///     text for no other field.
+    ///   - selection: The selection set of the result.
+    /// - Returns: The document.
+    private static func mutationDocument(_ field: String, id: String, fields: String, selection: String) -> String {
+        let otherFields = fields.isEmpty ? "" : ", \(fields)"
+        return "mutation { \(field)(input: { id: \"\(id)\"\(otherFields) }) \(selection) }"
     }
 
     /// Gives the `skills` endpoint of `tool`.
@@ -139,8 +239,8 @@ enum GraphQLTestSupport {
     /// - Throws: An error of the endpoint, or a failure of `#require` when
     ///   the response has no cursor.
     static func cursor(of endpoint: SkillsGraph) async throws -> String {
-        let response = try await endpoint.execute(query: "{ cursor }", variables: [:], operationName: nil, viewer: nil)
-        return try #require(try data(of: response)["cursor"] as? String)
+        let text = try await response(to: "{ cursor }", of: endpoint)
+        return try #require(try data(of: text)["cursor"] as? String)
     }
 
     /// Starts a subscription on `endpoint` with no viewer, and gives its

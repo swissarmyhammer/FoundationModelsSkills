@@ -68,6 +68,10 @@ struct TwoPartErrorTests {
         /// The code that the call gives.
         let code: String
 
+        /// Whether the correction of the call names a next step of an
+        /// operation in the GraphQL group only.
+        var namesGraphQLOnlyStep = false
+
         /// The name of the row in the test report.
         var testDescription: String { name }
     }
@@ -77,7 +81,7 @@ struct TwoPartErrorTests {
         Row(
             name: "add of an existing skill",
             document: "mutation { addSkill(input: { id: \"\(userSkillID)\", description: \"New.\" }) { id } }",
-            code: "SKILL_EXISTS"),
+            code: "SKILL_EXISTS", namesGraphQLOnlyStep: true),
         Row(
             name: "add with a bad name",
             document: "mutation { addSkill(input: { id: \"\(badSkillID)\", description: \"New.\" }) { id } }",
@@ -85,11 +89,11 @@ struct TwoPartErrorTests {
         Row(
             name: "edit of a missing skill",
             document: "mutation { updateSkill(input: { id: \"\(missingSkillID)\", body: \"New.\" }) { id } }",
-            code: "NOT_FOUND"),
+            code: "NOT_FOUND", namesGraphQLOnlyStep: true),
         Row(
             name: "edit of a read-only skill",
             document: "mutation { updateSkill(input: { id: \"\(readOnlySkillID)\", body: \"New.\" }) { id } }",
-            code: "SKILL_READ_ONLY"),
+            code: "SKILL_READ_ONLY", namesGraphQLOnlyStep: true),
         Row(
             name: "trash of a read-only skill",
             document: "mutation { trashSkill(input: { id: \"\(readOnlySkillID)\" }) { id } }",
@@ -118,7 +122,7 @@ struct TwoPartErrorTests {
             name: "disable of a read-only skill with no facts file",
             hasUserLayer: false,
             document: "mutation { updateSkill(input: { id: \"\(readOnlySkillID)\", enabled: false }) { id } }",
-            code: "SKILLS_UNAVAILABLE"),
+            code: "SKILLS_UNAVAILABLE", namesGraphQLOnlyStep: true),
         Row(
             name: "disable of a skill that a line edit cannot change",
             document: "mutation { updateSkill(input: { id: \"\(flowSkillID)\", enabled: false }) { id } }",
@@ -151,7 +155,8 @@ struct TwoPartErrorTests {
     /// A correction that names a next step of an operation in the GraphQL
     /// group only names the path that a model can take: the group `skills`,
     /// through the `graphql` tool. A model cannot call such an operation
-    /// through the tool.
+    /// through the tool. Each row states whether its correction names such a
+    /// step, and one row or more names one, thus the check of the path runs.
     @Test(arguments: rows)
     func aCorrectionNamesTheGroupForAGraphQLOnlyStep(row: Row) async throws {
         let fixture = try Fixture(hasUserLayer: row.hasUserLayer)
@@ -160,10 +165,11 @@ struct TwoPartErrorTests {
         let names = graphQLOnly.map { "`\($0.modelName(inTool: fixture.tool.name).op)`" } + graphQLOnly.map(\.opString)
 
         let correction = try #require(try await fixture.endpointError(of: row).correction)
+        let namesGraphQLOnlyStep = names.contains(where: correction.contains)
 
-        if names.contains(where: correction.contains) {
-            #expect(correction.contains(Self.groupPath), "\(correction)")
-        }
+        #expect(namesGraphQLOnlyStep == row.namesGraphQLOnlyStep, "\(correction)")
+        #expect(!namesGraphQLOnlyStep || correction.contains(Self.groupPath), "\(correction)")
+        #expect(Self.rows.contains { $0.namesGraphQLOnlyStep }, "no row names a GraphQL-only step")
     }
 
     /// The words of a correction that name the path of a GraphQL-only step.
@@ -229,7 +235,7 @@ struct TwoPartErrorTests {
         /// - Throws: A failure of `#require` when the response has no error.
         func endpointError(of row: Row) async throws -> ToolAnswer.Coded {
             try await prepare(row)
-            let response = try await graph.execute(query: row.document, variables: [:], operationName: nil, viewer: nil)
+            let response = try await GraphQLTestSupport.response(to: row.document, of: graph)
             let errors = try #require(try GraphQLTestSupport.object(response)["errors"] as? [[String: Any]])
             let error = try #require(errors.first, "no error: \(response)")
             return ToolAnswer.Coded(message: error, fields: error["extensions"] as? [String: Any] ?? [:])
@@ -256,7 +262,7 @@ struct TwoPartErrorTests {
         /// - Throws: Whatever a call of the endpoint throws.
         private func prepare(_ row: Row) async throws {
             for document in row.preparation {
-                let response = try await graph.execute(query: document, variables: [:], operationName: nil, viewer: nil)
+                let response = try await GraphQLTestSupport.response(to: document, of: graph)
                 #expect(try GraphQLTestSupport.codes(of: response).isEmpty)
             }
         }

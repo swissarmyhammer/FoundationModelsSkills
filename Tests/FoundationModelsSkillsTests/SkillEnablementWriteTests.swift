@@ -125,11 +125,9 @@ struct SkillEnablementWriteTests {
         let start = try await GraphQLTestSupport.cursor(of: graph)
 
         _ = try await fixture.update("enabled: false")
-        let stream = try await graph.subscribe(
-            query: "subscription { changes(after: \"\(start)\") { changed } }", variables: [:], operationName: nil,
-            viewer: nil)
-        var iterator = stream.makeAsyncIterator()
-        let event = try GraphQLTestSupport.changeEvent(in: try #require(try await iterator.next()))
+        let event = try GraphQLTestSupport.changeEvent(
+            in: try await GraphQLTestSupport.firstResponse(
+                of: "subscription { changes(after: \"\(start)\") { changed } }", in: graph))
 
         #expect(event["changed"] as? [String] == [Self.skillID])
     }
@@ -212,10 +210,8 @@ struct SkillEnablementWriteTests {
         /// - Returns: The parsed response.
         /// - Throws: An error of the endpoint.
         func update(_ fields: String) async throws -> GraphQLTestSupport.Reply {
-            try await GraphQLTestSupport.reply(
-                to: "mutation { updateSkill(input: { id: \"\(SkillEnablementWriteTests.skillID)\", \(fields) }) "
-                    + "{ id enabled } }",
-                of: graph, viewer: nil)
+            try await GraphQLTestSupport.updateSkill(
+                id: SkillEnablementWriteTests.skillID, fields: fields, selection: "{ id enabled }", of: graph)
         }
 
         /// Writes the skill into the layer of `source`, and reloads the

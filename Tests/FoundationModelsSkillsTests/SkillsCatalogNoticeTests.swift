@@ -89,10 +89,10 @@ struct SkillsCatalogNoticeTests {
         }
 
         try await Self.expectExactlyOneNotice(on: session, root: root, refresh: giveEvent) {
-            let content = try GraphQLTestSupport.literal(
-                ReloadTestSupport.skillFileContents(id: Self.firstAddedSkillID))
             let reply = try await GraphQLTestSupport.reply(
-                to: "mutation { addSkill(input: { id: \"\(Self.firstAddedSkillID)\", content: \(content) }) { id } }",
+                to: GraphQLTestSupport.addSkillDocument(
+                    id: Self.firstAddedSkillID,
+                    content: ReloadTestSupport.skillFileContents(id: Self.firstAddedSkillID)),
                 of: tool)
             #expect(reply.codes.isEmpty)
             // `addSkill` reloads the registry itself; the watch then sees the

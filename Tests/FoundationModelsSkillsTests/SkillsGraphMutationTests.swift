@@ -139,7 +139,7 @@ struct SkillsGraphMutationTests {
         defer { fixture.remove() }
 
         let reply = try await fixture.run(
-            "mutation { addSkill(input: { id: \"\(Self.newSkillID)\", description: \"\" }) { id } }")
+            GraphQLTestSupport.addSkillDocument(id: Self.newSkillID, fields: "description: \"\""))
 
         #expect(reply.codes == ["INVALID_SKILL"])
     }
@@ -623,7 +623,7 @@ struct SkillsGraphMutationTests {
         let content = Self.contentLiteral(id: Self.newSkillID)
 
         _ = try await fixture.run(
-            "mutation { addSkill(input: { id: \"\(Self.newSkillID)\", content: \"\(content)\" }) { id } }")
+            GraphQLTestSupport.addSkillDocument(id: Self.newSkillID, fields: "content: \"\(content)\""))
 
         let text = try fixture.skillFileText(Self.newSkillID, in: .user)
         #expect(text == content.replacingOccurrences(of: "\\n", with: "\n"))
@@ -693,8 +693,7 @@ struct SkillsGraphMutationTests {
         let fixture = try Fixture()
         defer { fixture.remove() }
 
-        let reply = try await fixture.run(
-            "mutation { addSkill(input: { id: \"\(Self.newSkillID)\", \(fields) }) { id } }")
+        let reply = try await fixture.run(GraphQLTestSupport.addSkillDocument(id: Self.newSkillID, fields: fields))
 
         #expect(reply.codes == ["INVALID_SKILL"])
         #expect(!fixture.skillFileExists(Self.newSkillID, in: .user))
@@ -710,9 +709,11 @@ struct SkillsGraphMutationTests {
     ///   - layer: The GraphQL name of the layer, or `nil` for no layer.
     /// - Returns: The document.
     private static func addDocument(id: String, layer: String? = nil) -> String {
-        let layerField = layer.map { ", layer: \($0)" } ?? ""
-        return "mutation { addSkill(input: { id: \"\(id)\", description: \"\(newDescription)\", "
-            + "body: \"\(newBody)\"\(layerField) }) \(skillSelection) }"
+        GraphQLTestSupport.addSkillDocument(
+            id: id,
+            fields: "description: \"\(newDescription)\", body: \"\(newBody)\""
+                + GraphQLTestSupport.layerField(layer),
+            selection: skillSelection)
     }
 
     /// A registry with a defaults, a user and a project layer, and the

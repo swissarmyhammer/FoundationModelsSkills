@@ -47,9 +47,8 @@ struct SkillFrontmatterBytesTests {
         /// - Returns: The parsed response.
         /// - Throws: An error of the endpoint.
         func update(_ fields: String) async throws -> GraphQLTestSupport.Reply {
-            try await GraphQLTestSupport.reply(
-                to: "mutation { updateSkill(input: { id: \"\(SkillFrontmatterBytesTests.skillID)\", \(fields) }) { id } }",
-                of: tool)
+            try await GraphQLTestSupport.updateSkill(
+                id: SkillFrontmatterBytesTests.skillID, fields: fields, of: GraphQLTestSupport.endpoint(of: tool))
         }
 
         /// The text of the `SKILL.md` now.

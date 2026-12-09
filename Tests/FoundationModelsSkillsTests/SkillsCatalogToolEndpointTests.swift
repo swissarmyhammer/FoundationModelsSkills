@@ -126,12 +126,12 @@ struct SkillsCatalogToolEndpointTests {
             let id = SkillsCatalogToolEndpointTests.writtenSkillID
             switch self {
             case .add:
-                let content = try GraphQLTestSupport.literal(ReloadTestSupport.skillFileContents(id: id))
-                return "mutation { addSkill(input: { id: \"\(id)\", content: \(content) }) { id } }"
+                return try GraphQLTestSupport.addSkillDocument(
+                    id: id, content: ReloadTestSupport.skillFileContents(id: id))
             case .edit:
                 let content = try GraphQLTestSupport.literal(
                     ReloadTestSupport.skillFileContents(id: id, descriptionSuffix: "edited"))
-                return "mutation { updateSkill(input: { id: \"\(id)\", content: \(content) }) { id } }"
+                return GraphQLTestSupport.updateSkillDocument(id: id, fields: "content: \(content)")
             case .trash:
                 return "mutation { trashSkill(input: { id: \"\(id)\" }) { id } }"
             }

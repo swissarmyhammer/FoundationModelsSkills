@@ -268,9 +268,9 @@ struct SkillTagWriteTests {
         defer { LayerFixtureSupport.removeDirectories([projectRoot]) }
         let registry = fixture.provider.makeRegistry(projectRoot: projectRoot)
 
-        let response = try await SkillsGraph(registry: registry).execute(
-            query: "mutation { updateSkill(input: { id: \"\(Self.marketplaceSkillID)\", \(fields) }) { id } }",
-            variables: [:], operationName: nil, viewer: nil)
+        let response = try await GraphQLTestSupport.response(
+            to: GraphQLTestSupport.updateSkillDocument(id: Self.marketplaceSkillID, fields: fields),
+            of: SkillsGraph(registry: registry))
         let error = try #require((try GraphQLTestSupport.object(response)["errors"] as? [[String: Any]])?.first)
 
         #expect(try GraphQLTestSupport.codes(of: response) == ["SKILLS_UNAVAILABLE"])
@@ -332,11 +332,9 @@ struct SkillTagWriteTests {
         let start = try await GraphQLTestSupport.cursor(of: graph)
 
         try fixture.writeFacts("\(Self.localID):\n  tags: [\(Self.spellingVariant)]\n")
-        let stream = try await graph.subscribe(
-            query: "subscription { changes(after: \"\(start)\") { changed } }", variables: [:], operationName: nil,
-            viewer: nil)
-        var iterator = stream.makeAsyncIterator()
-        let event = try GraphQLTestSupport.changeEvent(in: try #require(try await iterator.next()))
+        let event = try GraphQLTestSupport.changeEvent(
+            in: try await GraphQLTestSupport.firstResponse(
+                of: "subscription { changes(after: \"\(start)\") { changed } }", in: graph))
 
         #expect(event["changed"] as? [String] == [Self.localID])
     }
@@ -682,7 +680,8 @@ struct SkillTagWriteTests {
         /// - Returns: The parsed response.
         /// - Throws: An error of the endpoint.
         func update(_ id: String, _ fields: String) async throws -> GraphQLTestSupport.Reply {
-            try await run("mutation { updateSkill(input: { id: \"\(id)\", \(fields) }) { id enabled tags } }")
+            try await GraphQLTestSupport.updateSkill(
+                id: id, fields: fields, selection: "{ id enabled tags }", of: graph)
         }
 
         /// The ids of the page of `skills(filter:)` of the endpoint.
