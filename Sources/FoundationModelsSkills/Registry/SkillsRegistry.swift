@@ -305,6 +305,25 @@ public struct SkillsRegistry: Sendable {
         ReloadCoordinator.beforeKeep.withLock { $0 = step }
     }
 
+    /// The measure of the stops of each registry of the process: the count of
+    /// the stops, the longest wait of a stop for the close of its rebuild
+    /// queue, and the longest stop of the watches of a stop, which runs after
+    /// the stop returns. A host or a test reads it to name the part of a
+    /// stop that takes the time.
+    public static var stopMeasure: SkillsStopMeasure {
+        ReloadCoordinator.stopMeasure.withLock { $0 }
+    }
+
+    /// Sets the step that the task of the stop of the watches of each
+    /// registry runs before the stops, with the folders of the watches: the
+    /// seam of the test that a stop does not wait for them. A test gives a
+    /// step that acts only on its own folder.
+    ///
+    /// - Parameter step: The step, or `nil` for none.
+    static func setBeforeWatchStop(_ step: (@Sendable ([URL]) async -> Void)?) {
+        ReloadCoordinator.beforeWatchStop.withLock { $0 = step }
+    }
+
     /// The count of the watches that came back after a stop and that their
     /// task stopped: the seam of the test that no watch stays alive.
     static var lateWatchesStopped: Int {
@@ -2578,17 +2597,48 @@ public struct SkillsRegistry: Sendable {
         /// again, thus a second call does nothing new.
         func stopWatching() async {
             following.withLock { $0 = false }
+            let start = Self.clock.now
             await rebuilder.close()
+            let close = start.duration(to: Self.clock.now)
             let stopped = watches.withLock { watches in
                 defer { watches = [] }
                 return watches
             }
-            for watched in stopped {
-                await watched.stop()
-            }
             watchTask.withLock { $0 }?.cancel()
             marketplaceUpdates?.cancel()
+            Self.stopMeasure.withLock { measure in
+                measure.stops += 1
+                measure.longestClose = max(measure.longestClose, close)
+            }
+            guard !stopped.isEmpty else { return }
+            // The stop of a watch is a call to the one actor of the folder
+            // watcher of the host, which can be busy. No rebuild and no
+            // `onReload` value can come after the close, thus the stop does
+            // not wait for the watches: they stop in their own task.
+            Task {
+                await Self.beforeWatchStop.withLock { $0 }?(stopped.map(\.folder))
+                let start = Self.clock.now
+                for watched in stopped {
+                    await watched.stop()
+                }
+                let duration = start.duration(to: Self.clock.now)
+                Self.stopMeasure.withLock { measure in
+                    measure.watchStops += 1
+                    measure.longestWatchStop = max(measure.longestWatchStop, duration)
+                }
+            }
         }
+
+        /// The clock of the measure of a stop.
+        private static let clock = ContinuousClock()
+
+        /// The measure of the stops of each registry of the process.
+        static let stopMeasure = Mutex(SkillsStopMeasure())
+
+        /// A step that the task of the stop of the watches runs before the
+        /// stops, with the folders of the watches, or `nil`: the seam of the
+        /// test that a stop does not wait for the stop of its watches.
+        static let beforeWatchStop = Mutex<(@Sendable ([URL]) async -> Void)?>(nil)
 
         /// Runs one rebuild now, on the caller's thread.
         func reload() {

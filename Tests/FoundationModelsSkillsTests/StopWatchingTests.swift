@@ -134,4 +134,37 @@ struct StopWatchingTests {
         registry.reload()
         #expect(registry.rebuildCount == 1)
     }
+
+    /// A stop does not wait for the stop of its watches: it returns while
+    /// the stop of the watch is held, and the watch stops after it. The
+    /// measure counts the stop and the stop of the watches.
+    @Test
+    func aStopDoesNotWaitForTheStopOfItsWatches() async throws {
+        let root = try HotReloadTestSupport.makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try ReloadTestSupport.writeSkillFile(id: "alpha", in: root)
+        let watch = ReloadTestSupport.GivenWatch()
+        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: watch.watcher)
+        await watch.makeLive(root, of: registry)
+        let (opened, open) = AsyncStream<Void>.makeStream()
+        let held = LockedCounter()
+        let rootPath = root.resolvingSymlinksInPath().path
+        SkillsRegistry.setBeforeWatchStop { folders in
+            guard folders.contains(where: { $0.resolvingSymlinksInPath().path == rootPath }) else { return }
+            held.add()
+            for await _ in opened { break }
+        }
+        defer { SkillsRegistry.setBeforeWatchStop(nil) }
+        let before = SkillsRegistry.stopMeasure
+
+        await registry.stopWatching()
+        let afterStop = SkillsRegistry.stopMeasure
+        while held.value == 0 { await Task.yield() }
+        open.yield()
+        open.finish()
+        while SkillsRegistry.stopMeasure.watchStops == afterStop.watchStops { await Task.yield() }
+
+        #expect(afterStop.stops > before.stops)
+        #expect(!registry.isFollowingChanges)
+    }
 }
