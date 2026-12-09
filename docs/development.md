@@ -71,7 +71,7 @@
   |---|---|---|
   | 1 | Marketplaces | `Marketplace` — fetch a marketplace, and materialize a layer root |
   | 2 | Extras | `DotfolderStack` — find a file in the combined view; say which layer gave it; confine the path |
-  | 3 | FolderWatch | `FolderWatcher` — say that a layer root changed |
+  | 3 | Extras | `DotfolderStackWatch` — say that a layer root changed, over the one `DotfolderWatchService` of the host |
   | 4 | Extras | `FrontmatterDocumentStack` — split the frontmatter from the body |
   | 5 | Extras | `StenciledDotfolderStack` — Stencil, with the trust and the partial scope of the layer |
   | 6 | here | everything above it: the skill schema |
