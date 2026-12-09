@@ -293,7 +293,9 @@ struct SkillsGraphResolver: Sendable {
             items: found.map { hit, content in
                 SkillsGraphSearchItem(item: SkillsGraphSkill(content), snippets: hit.snippet.map { [$0.text] } ?? [])
             },
-            rows: found.map { hit, _ in hit.row(noun: SearchSkill.noun) },
+            // The noun of a row is the singular noun of the noun table (the
+            // coordinator; registry 9447702).
+            rows: found.map { hit, _ in hit.row(noun: skillOperationNoun) },
             nextCursor: page.nextCursor, unknownKeys: page.unknownKeys, total: page.total)
     }
 

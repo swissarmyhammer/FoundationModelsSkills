@@ -73,7 +73,7 @@ struct SkillSearchFilterTests {
     // MARK: - The rows of the unified search
 
     /// The noun of each row of a search of the skills.
-    private static let rowNoun = "skills"
+    private static let rowNoun = "skill"
 
     /// The items and the rows of one search for the query `commit`, which
     /// finds each skill of the fixture.

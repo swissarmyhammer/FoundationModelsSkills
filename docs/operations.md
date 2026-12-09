@@ -181,7 +181,7 @@ The rules of a search:
 - The `SkillSearchPage` of the endpoint has `items`, `rows`, `nextCursor`,
   `unknownKeys` and `total`. `rows` has one `SearchRow` of
   FoundationModelsExtras for each item, in the same order, for the unified
-  search of the app. The `noun` of a row is `skills`, and its `title` is the
+  search of the app. The `noun` of a row is `skill`, the singular noun, and its `title` is the
   `name` key of the skill, which is its id.
 
 In the tool, the text of a wrong search starts with the same code as the error
