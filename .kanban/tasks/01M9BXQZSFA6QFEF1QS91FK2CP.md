@@ -1,8 +1,8 @@
 ---
 assignees:
 - claude-code
-position_column: todo
-position_ordinal: 8b80
+position_column: done
+position_ordinal: ffe980
 title: One watch(folders:) call for all the roots of a registry
 ---
 ## Context
