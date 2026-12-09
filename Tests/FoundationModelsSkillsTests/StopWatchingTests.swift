@@ -158,5 +158,27 @@ struct StopWatchingTests {
 
         #expect(afterStop.stops > before.stops)
         #expect(!registry.isFollowingChanges)
+        // Each folder that the registry watched is stopped: the descriptors
+        // of the host watcher stay level over a run.
+        #expect(watch.events.watchedFolderCount == 0)
+    }
+
+    /// A watched registry that is released with no stop leaves no watched
+    /// folder: the release of its watch stops it. The test waits for the
+    /// count of the watched folders, with a time limit.
+    @Test(.timeLimit(.minutes(1)))
+    func aReleasedRegistryLeavesNoWatchedFolder() async throws {
+        let roots = try (0..<3).map { _ in try HotReloadTestSupport.makeTempDirectory() }
+        defer { for root in roots { try? FileManager.default.removeItem(at: root) } }
+        for root in roots { try ReloadTestSupport.writeSkillFile(id: "alpha", in: root) }
+        let watch = ReloadTestSupport.GivenWatch()
+        var registry: SkillsRegistry? = SkillsRegistry(roots: roots, mode: .open, watchService: watch.service)
+        await watch.makeLive(of: try #require(registry))
+        #expect(watch.events.watchedFolderCount > 0)
+
+        registry = nil
+        while watch.events.watchedFolderCount > 0 { await Task.yield() }
+
+        #expect(watch.events.watchedFolderCount == 0)
     }
 }
