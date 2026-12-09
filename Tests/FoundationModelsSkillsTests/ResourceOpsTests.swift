@@ -45,6 +45,18 @@ struct ResourceOpsTests {
         json.hasPrefix("\"")
     }
 
+    /// The list of the closest usable ids in the correction of the
+    /// `NOT_FOUND` tool answer of an unusable id.
+    ///
+    /// - Parameter json: The answer of the tool.
+    /// - Returns: The text after "Closest usable ids: ".
+    /// - Throws: A failure of `#require` when the answer has no correction,
+    ///   or the correction names no usable id.
+    private static func usableIDsList(in json: String) throws -> String {
+        let correction = try #require(json.toolAnswerCorrection)
+        return try #require(correction.components(separatedBy: "Closest usable ids: ").dropFirst().last)
+    }
+
     // MARK: - Listing snapshot
 
     @Test func listResourceOverReleaseNotesReturnsSortedKindedRowsWithRealTotal() async throws {
@@ -528,8 +540,7 @@ struct ResourceOpsTests {
                 properties: ["op": "read resource", "id": "deploy", "path": "SKILL.md"]))
 
         #expect(Self.isCorrective(json))
-        let correction = try #require(ToolAnswer.coded(json)?.correction)
-        let usableIDsList = try #require(correction.components(separatedBy: "Closest usable ids: ").last)
+        let usableIDsList = try Self.usableIDsList(in: json)
         #expect(usableIDsList.contains("lint"))
         #expect(!usableIDsList.contains("deploy"))
     }
@@ -545,8 +556,7 @@ struct ResourceOpsTests {
                 properties: ["op": "read resource", "id": "lint", "path": "SKILL.md"]))
 
         #expect(Self.isCorrective(json))
-        let correction = try #require(ToolAnswer.coded(json)?.correction)
-        let usableIDsList = try #require(correction.components(separatedBy: "Closest usable ids: ").last)
+        let usableIDsList = try Self.usableIDsList(in: json)
         #expect(usableIDsList.contains("deploy"))
         #expect(!usableIDsList.contains("lint"))
     }

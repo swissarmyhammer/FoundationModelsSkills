@@ -182,12 +182,13 @@ internal struct PlainTextOperations: Sendable {
     private static let unexpectedErrorMessage =
         "The plain-text matcher threw an unexpected error; the answer of the fused tool stays as it is"
 
-    /// Decodes `json` when it is one JSON string.
+    /// Decodes `json` when it is one JSON string. The tests read a JSON
+    /// answer with this one decode too.
     ///
     /// - Parameter json: The answer of the fused tool.
     /// - Returns: The string value, or `nil` when `json` is not one JSON
     ///   string, for example a plain resolver corrective.
-    private static func decodedString(from json: String) -> String? {
+    internal static func decodedString(from json: String) -> String? {
         try? JSONDecoder().decode(String.self, from: Data(json.utf8))
     }
 

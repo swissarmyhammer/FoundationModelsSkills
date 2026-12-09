@@ -1,5 +1,7 @@
 import Foundation
 
+@testable import FoundationModelsSkills
+
 /// Reads the tool answer of a coded error (`CodedError.toolAnswer` of
 /// Extras): one JSON object with `code`, `message` and, when there is one,
 /// `correction`.
@@ -39,7 +41,7 @@ enum ToolAnswer {
     /// - Returns: The texts, or `nil` when the answer is not a tool answer of
     ///   a coded error.
     static func coded(_ answer: String) -> Coded? {
-        let text = (try? JSONDecoder().decode(String.self, from: Data(answer.utf8))) ?? answer
+        let text = PlainTextOperations.decodedString(from: answer) ?? answer
         guard let object = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
             object["code"] is String
         else {

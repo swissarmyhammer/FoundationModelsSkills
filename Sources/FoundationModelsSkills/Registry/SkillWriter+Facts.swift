@@ -95,21 +95,24 @@ extension SkillWriter {
     /// The write of `fields` to the facts file, for a read-only skill whose
     /// change the facts file can keep.
     ///
-    /// `edit skill` and `updateSkill` call it first when the call names no
-    /// layer. A call that changes the description, the body or a file of a
-    /// read-only skill is not a facts change: it gets the refusal of a
+    /// `edit skill` and `updateSkill` call it first, thus the two route an
+    /// edit to the facts file by one rule: only a call that names no layer
+    /// goes there. A call that changes the description, the body or a file
+    /// of a read-only skill is not a facts change: it gets the refusal of a
     /// read-only skill, as before.
     ///
     /// - Parameters:
     ///   - name: The name of the skill.
     ///   - fields: The fields of the call.
+    ///   - namesLayer: Whether the call names a layer.
     /// - Returns: The outcome of the facts write, or `nil` when the write
-    ///   does not go to the facts file: `fields` changes more than `enabled`
-    ///   and the tags, or a writable layer holds the skill.
+    ///   does not go to the facts file: the call names a layer, `fields`
+    ///   changes more than `enabled` and the tags, or a writable layer holds
+    ///   the skill.
     /// - Throws: `TagEditError` or `SkillRefusal` for a refused write, or
     ///   whatever the file system throws.
-    func factsEdit(name: String, fields: SkillWriteFields) throws -> SkillWriteResult? {
-        guard fields.changesOnlyFacts, isReadOnly(name) else { return nil }
+    func factsEdit(name: String, fields: SkillWriteFields, namesLayer: Bool) throws -> SkillWriteResult? {
+        guard !namesLayer, fields.changesOnlyFacts, isReadOnly(name) else { return nil }
         return try writeFacts(name: name, enabled: fields.enabled, tagEdit: try fields.tagEdit())
     }
 

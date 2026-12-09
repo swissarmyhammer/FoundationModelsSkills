@@ -553,10 +553,9 @@ public struct SkillWriter: Sendable {
     ///   - operation: The write that needs the folder.
     /// - Returns: The refusal.
     func folderRefusal(name: String, layer: SkillWriteLayer, for operation: FolderOperation) -> SkillRefusal {
-        let holders = DotfolderStack(layers: registry.layers).layerDirectories(name).map(\.source)
-        let holderNames = Self.uniqueNames(of: holders)
-        let writableHolder = holders.compactMap(SkillWriteLayer.init(source:)).last
-        guard writableHolder != nil || holders.isEmpty else {
+        let holderNames = Self.uniqueNames(of: holders(of: name))
+        let writableHolder = writableLayer(holding: name)
+        guard writableHolder != nil || holderNames.isEmpty else {
             return .readOnly(name: name, holders: holderNames, operation: operation)
         }
         return .notInLayer(

@@ -87,8 +87,18 @@ struct SkillWriteFields: Sendable, Equatable {
         }
     }
 
+    /// Refuses a combination of fields that is not permitted. `add` and
+    /// `edit` call it first.
+    ///
+    /// - Throws: ``SkillRefusal/fieldConflict(_:)`` with the combination.
+    fileprivate func checkedConflict() throws(SkillRefusal) {
+        if let conflict {
+            throw .fieldConflict(conflict)
+        }
+    }
+
     /// The combination of the call that is not permitted, or `nil`.
-    fileprivate var conflict: Conflict? {
+    private var conflict: Conflict? {
         if content != nil, hasTagField {
             return .contentWithTags
         }
@@ -115,9 +125,7 @@ extension SkillWriter {
     /// - Throws: `SkillRefusal` for a refused write, or whatever the YAML
     ///   emitter or the file system throws.
     func add(name: String, fields: SkillWriteFields, layer: SkillWriteLayer) throws -> SkillWriteResult {
-        if let conflict = fields.conflict {
-            throw SkillRefusal.fieldConflict(conflict)
-        }
+        try fields.checkedConflict()
         if let content = fields.content {
             return try add(name: name, skillMarkdown: content, layer: layer)
         }
@@ -142,9 +150,7 @@ extension SkillWriter {
     /// - Throws: `SkillRefusal` or `TagEditError` for a refused write, or
     ///   whatever the YAML emitter or the file system throws.
     func edit(name: String, fields: SkillWriteFields, layer: SkillWriteLayer) throws -> SkillWriteResult {
-        if let conflict = fields.conflict {
-            throw SkillRefusal.fieldConflict(conflict)
-        }
+        try fields.checkedConflict()
         if let content = fields.content {
             return try edit(
                 name: name, path: fields.path ?? SkillDiscovery.skillFileName, content: content, layer: layer)

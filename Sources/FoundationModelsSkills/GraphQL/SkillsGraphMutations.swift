@@ -212,7 +212,7 @@ extension SkillsGraphResolver {
     /// A read-only skill, which only a `defaults` or a `marketplace` layer
     /// holds, takes only `enabled`, `addTags` and `removeTags` with no
     /// `layer`: they go to the facts file of the user layer
-    /// (`SkillWriter.factsEdit(name:fields:)`), as for `enable skill`, `tag
+    /// (`SkillWriter.factsEdit(name:fields:namesLayer:)`), as for `enable skill`, `tag
     /// skill` and `untag skill` of the tool.
     ///
     /// - Parameter arguments: The skill and the changes.
@@ -234,7 +234,7 @@ extension SkillsGraphResolver {
             description: input.description, body: input.body, enabled: input.enabled, content: input.content,
             path: input.path, addTags: input.addTags, removeTags: input.removeTags)
         _ = try fields.tagEdit()
-        if input.layer == nil, try writer.factsEdit(name: id, fields: fields) != nil {
+        if try writer.factsEdit(name: id, fields: fields, namesLayer: input.layer != nil) != nil {
             return skill(id: id)
         }
         let layer = try writableLayer(holding: id, requested: input.layer, for: .edit)

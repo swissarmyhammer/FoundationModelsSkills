@@ -98,8 +98,7 @@ struct SkillOperationsTests {
         for _ in 1...5 {
             let json = try await tool.call(arguments: arguments)
             #expect(
-                ToolAnswer.coded(json)?.correction?.hasPrefix("The skill id `totally-made-up` is not currently usable.")
-                    == true)
+                json.toolAnswerCorrection?.hasPrefix("The skill id `totally-made-up` is not currently usable.") == true)
             #expect(!json.contains("Too many invalid operation attempts"))
         }
     }

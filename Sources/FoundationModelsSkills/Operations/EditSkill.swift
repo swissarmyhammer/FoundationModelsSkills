@@ -209,7 +209,7 @@ public struct EditSkill: OperationDefinition {
     ///
     /// A call with only `enabled` and no `layer` for a read-only skill does
     /// what `enable skill` and `disable skill` do: it writes the facts file of
-    /// the user layer (`SkillWriter.factsEdit(name:fields:)`).
+    /// the user layer (`SkillWriter.factsEdit(name:fields:namesLayer:)`).
     ///
     /// - Parameter context: The shared context that gives the registry.
     /// - Returns: `.success(_:)` with the sentence; `.corrective(_:)` for a
@@ -223,7 +223,7 @@ public struct EditSkill: OperationDefinition {
         return try SkillWriteSupport.answer(
             layerName: layer, absentLayer: .holder(id: id), context: context, sentence: Self.sentence
         ) { writer, layer in
-            if !namesLayer, let result = try writer.factsEdit(name: id, fields: fields) {
+            if let result = try writer.factsEdit(name: id, fields: fields, namesLayer: namesLayer) {
                 return result
             }
             return try writer.edit(name: id, fields: fields, layer: layer)

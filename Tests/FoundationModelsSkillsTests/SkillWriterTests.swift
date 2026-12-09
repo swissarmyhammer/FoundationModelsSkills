@@ -239,7 +239,7 @@ struct SkillWriterTests {
 
         let refusal = Self.refusal { try writer.add(name: Self.skillName, skillMarkdown: Self.markdown()) }
 
-        #expect(refusal != nil)
+        #expect(refusal?.correction?.hasPrefix("This registry has no user layer.") == true)
     }
 
     @Test func addPutsTheNewSkillIntoMetadata() throws {
@@ -428,9 +428,11 @@ struct SkillWriterTests {
         defer { fixture.remove() }
         try fixture.writeSkill(Self.skillName, in: .user, descriptionSuffix: "before")
 
-        _ = try? fixture.writer.edit(
-            name: Self.skillName, path: Self.skillFileName, content: Self.noDescriptionMarkdown)
+        let refusal = Self.refusal {
+            try fixture.writer.edit(name: Self.skillName, path: Self.skillFileName, content: Self.noDescriptionMarkdown)
+        }
 
+        #expect(refusal?.correction?.contains("This skill has no description") == true)
         #expect(
             try fixture.text(of: Self.skillFileName, of: Self.skillName, in: .user)
                 == Self.markdown(descriptionSuffix: "before"))

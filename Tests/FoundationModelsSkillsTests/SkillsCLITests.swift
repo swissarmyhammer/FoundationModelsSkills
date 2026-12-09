@@ -1,9 +1,10 @@
 import Foundation
 import FoundationModels
-import FoundationModelsSkills
 import Operations
 import OperationsCLI
 import Testing
+
+@testable import FoundationModelsSkills
 
 /// Tests for the dual-use CLI: driving the fused `skills`
 /// tool's `search`/`list`/`use` verbs through `OperationCLIDriver` against
@@ -147,7 +148,7 @@ struct SkillsCLITests {
         let result = await driver.run(arguments: ["skill", "use", "--id", "lint"])
         #expect(result.output.hasPrefix("\""))
         let correction = try #require(ToolAnswer.coded(result.output)?.correction)
-        let usableIDsList = try #require(correction.components(separatedBy: "Closest usable ids: ").last)
+        let usableIDsList = try #require(correction.components(separatedBy: "Closest usable ids: ").dropFirst().last)
 
         // The corrective's "closest usable ids" list is this surface's own
         // (user-facing) visible set, not the model-facing one: it must
@@ -333,9 +334,10 @@ struct SkillsCLITests {
     ///
     /// - Parameter output: The printed output of the CLI.
     /// - Returns: The string value.
-    /// - Throws: A decode error when `output` is not one JSON string.
+    /// - Throws: A failure of `#require` when `output` is not one JSON
+    ///   string.
     private static func decodedText(_ output: String) throws -> String {
-        try JSONDecoder().decode(String.self, from: Data(output.utf8))
+        try #require(PlainTextOperations.decodedString(from: output))
     }
 
     /// The skill ids of the CLI output of `skill search` or `skill list`, in
