@@ -351,6 +351,20 @@ public struct SkillsRegistry: Sendable {
         await reloadCoordinator?.watchStarted()
     }
 
+    /// Returns when each watch of this registry has stopped, after
+    /// `stopWatching()`: also a watch whose start was in progress at the
+    /// stop, which its start task stops.
+    ///
+    /// FOR A TEST GUARD ONLY (`@_spi(Testing)`): a guard that checks after a
+    /// test that no folder stays watched calls it after `stopWatching()`.
+    /// A product path, for example a session close, must NOT call it: the
+    /// start of a watch can wait behind the system, and with no time limit.
+    /// Returns at once for a registry that watches no folder.
+    @_spi(Testing)
+    public func waitForWatchStops() async {
+        await reloadCoordinator?.watchStarted()
+    }
+
     /// Reads every layer again, now, and swaps in the new catalog before it
     /// returns.
     ///
@@ -381,11 +395,13 @@ public struct SkillsRegistry: Sendable {
     /// The call drops a rebuild that a change asked for and that did not
     /// start: such a rebuild waits on the one shared queue of the process,
     /// and no one reads it after the stop. The call waits until a rebuild
-    /// that runs now is complete, and until each watch of the layers has
-    /// stopped, also a watch whose start was in progress. Thus no `onReload`
-    /// value of a change comes after the call returns, no folder of the
-    /// registry stays watched, and a stop never waits for the rebuilds of
-    /// other registries.
+    /// that runs now is complete, and it stops the kept watch, which returns
+    /// at once. It never waits for a watch whose start is in progress: that
+    /// watch stops itself when its start ends. Thus no `onReload` value of a
+    /// change comes after the call returns, and a stop never waits for the
+    /// rebuilds of other registries or for the start of a watch. A test
+    /// guard that must see no watched folder then calls
+    /// `waitForWatchStops()`.
     ///
     /// A second call does nothing. A registry with no watch service and no
     /// marketplace provider follows no change, thus the call does nothing.
@@ -2598,19 +2614,19 @@ public struct SkillsRegistry: Sendable {
             }
         }
 
-        /// Stops the follow of the changes, and returns when each watch of
-        /// the layers has stopped.
+        /// Stops the follow of the changes, and stops the kept watch.
         ///
         /// It closes the rebuild queue of the registry: a queued request goes
         /// on with no rebuild, and a later request runs none. It cancels the
         /// task of the changes and the task of the marketplace updates with
-        /// no wait for them. It waits for the task that starts the watch: a
-        /// watch that comes back after the close is not kept, and that task
-        /// stops it. Then it stops the kept watch. Thus no `onReload` value of
-        /// a change comes after the call returns, and no folder of the
-        /// registry stays watched. The call never waits for a folder event or
-        /// for the rebuilds of other registries. Each step is safe to do
-        /// again, thus a second call does nothing new.
+        /// no wait for them. It stops the kept watch, and that stop returns
+        /// at once. It NEVER waits for a watch whose start is in progress: a
+        /// start can wait behind the system, and a session close must not.
+        /// Such a late watch is not kept, and its start task stops it
+        /// (``keep(_:)``). Thus no `onReload` value of a change comes after
+        /// the call returns. The call never waits for a folder event or for
+        /// the rebuilds of other registries. Each step is safe to do again,
+        /// thus a second call does nothing new.
         func stopWatching() async {
             following.withLock { $0 = false }
             let start = Self.clock.now
@@ -2626,13 +2642,11 @@ public struct SkillsRegistry: Sendable {
                 measure.stops += 1
                 measure.longestClose = max(measure.longestClose, close)
             }
-            // A host awaits the stop and then checks that no folder stays
-            // watched, thus the stop of each watch is in the call. The start
-            // task stops a late watch by itself.
-            guard let starting = watchStart.withLock({ $0 }) else { return }
+            // The stop of a kept watch returns at once (the folder watcher of the host),
+            // thus the call stops it. A late watch stops itself.
+            guard let stopped else { return }
             let watchStop = Self.clock.now
-            await starting.value
-            await stopped?.stop()
+            await stopped.stop()
             let duration = watchStop.duration(to: Self.clock.now)
             Self.stopMeasure.withLock { measure in
                 measure.watchStops += 1

@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-@testable import FoundationModelsSkills
+@_spi(Testing) @testable import FoundationModelsSkills
 
 /// Tests of `SkillsRegistry.stopWatching()`.
 ///
@@ -87,12 +87,14 @@ struct StopWatchingTests {
         #expect(Self.ids(registry.metadata()) == ["alpha"])
     }
 
-    /// A stop waits for a watch whose start is in progress, and that watch
-    /// is stopped before the stop returns: the stop runs while the start of
-    /// the stream is held, the start is then released, and after the stop
-    /// the watcher watches no folder, with no wait for a signal.
-    @Test
-    func aStopWaitsForALateWatchAndTheLateWatchIsStopped() async throws {
+    /// A stop does not wait for a watch whose start is in progress, and a
+    /// start that ends after the stop stops its own watch: the stop returns
+    /// while the start of the stream is held, the start is then released,
+    /// and after `waitForWatchStops()` the watcher watches no folder. A
+    /// stop that waited for the held start would not return, thus the test
+    /// has a time limit and fails by its name.
+    @Test(.timeLimit(.minutes(1)))
+    func aStopDoesNotWaitForALateWatchAndTheLateWatchStopsItself() async throws {
         let root = try HotReloadTestSupport.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: "alpha", in: root)
@@ -101,9 +103,11 @@ struct StopWatchingTests {
 
         let registry = SkillsRegistry(roots: [root], mode: .open, watch: .service(watch.service))
         await watch.events.waitForHeldFirstStreamStart()
-        let stop = Task { await registry.stopWatching() }
+        // The start is held here, thus this return shows that the stop does
+        // not wait for it.
+        await registry.stopWatching()
         watch.events.releaseFirstStreamStart()
-        await stop.value
+        await registry.waitForWatchStops()
 
         #expect(watch.events.watchedFolderCount == 0)
         #expect(!registry.isFollowingChanges)
@@ -127,11 +131,11 @@ struct StopWatchingTests {
         #expect(registry.rebuildCount == 1)
     }
 
-    /// A stop returns when its watches have stopped: right after the call,
-    /// the watcher watches no folder of the registry, with no wait for a
-    /// signal. The measure counts the stop and the stop of the watches.
+    /// A stop stops its kept watch: right after the call, the watcher
+    /// watches no folder of the registry, with no wait for a signal. The
+    /// measure counts the stop and the stop of the watch.
     @Test
-    func aStopReturnsWhenItsWatchesHaveStopped() async throws {
+    func aStopStopsItsKeptWatch() async throws {
         let roots = try (0..<3).map { _ in try HotReloadTestSupport.makeTempDirectory() }
         defer { for root in roots { try? FileManager.default.removeItem(at: root) } }
         for root in roots { try ReloadTestSupport.writeSkillFile(id: "alpha", in: root) }
