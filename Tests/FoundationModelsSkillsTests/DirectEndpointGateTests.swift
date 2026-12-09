@@ -40,6 +40,21 @@ struct DirectEndpointGateTests {
     /// The path of the skill document, relative to the layer root.
     private static let documentPath = "\(skillID)/SKILL.md"
 
+    /// Writes the skill of the fixture into `root`, and makes the endpoint
+    /// over one user layer at `root`.
+    ///
+    /// - Parameter root: The layer root. The caller removes it.
+    /// - Returns: The endpoint.
+    /// - Throws: Whatever the file write or the endpoint throws.
+    private static func makeGraph(over root: URL) throws -> SkillsGraph {
+        _ = try LayerFixtureSupport.writeTextFile(
+            "---\nname: \(skillID)\ndescription: Greets a person.\n---\nSay hello.\n",
+            at: documentPath, in: root)
+        let registry = SkillsRegistry(
+            layers: [DotfolderStack.Layer(source: .user, root: root)], mode: .open, watch: .none)
+        return try SkillsGraph(registry: registry)
+    }
+
     /// Runs `document` from `origin` on the direct door of `graph`.
     ///
     /// - Parameters:
@@ -70,15 +85,9 @@ struct DirectEndpointGateTests {
         "a direct mutation of an unknown caller gets UNKNOWN_CALLER and trashes nothing; each other origin trashes",
         arguments: Origin.allCases)
     func unknownCallerIsRefusedOnTheDirectPath(origin: Origin) async throws {
-        let directories = try LayerFixtureSupport.makeLayerDirectories(count: 1)
-        defer { LayerFixtureSupport.removeDirectories(directories) }
-        let root = directories[0]
-        _ = try LayerFixtureSupport.writeTextFile(
-            "---\nname: \(Self.skillID)\ndescription: Greets a person.\n---\nSay hello.\n",
-            at: Self.documentPath, in: root)
-        let registry = SkillsRegistry(
-            layers: [DotfolderStack.Layer(source: .user, root: root)], mode: .open, watch: .none)
-        let graph = try SkillsGraph(registry: registry)
+        let root = try LayerFixtureSupport.makeLayerDirectories(count: 1)[0]
+        defer { LayerFixtureSupport.removeDirectories([root]) }
+        let graph = try Self.makeGraph(over: root)
 
         let reply = try await Self.run(
             #"mutation { trashSkill(input: { id: "\#(Self.skillID)" }) { id } }"#, from: origin, on: graph)
@@ -124,15 +133,9 @@ struct DirectEndpointGateTests {
     /// denial, and no resolver runs, thus the skill is not trashed.
     @Test(arguments: deniedDocuments)
     func aDeniedDocumentReachesNoResolver(denied: DeniedDocument) async throws {
-        let directories = try LayerFixtureSupport.makeLayerDirectories(count: 1)
-        defer { LayerFixtureSupport.removeDirectories(directories) }
-        let root = directories[0]
-        _ = try LayerFixtureSupport.writeTextFile(
-            "---\nname: \(Self.skillID)\ndescription: Greets a person.\n---\nSay hello.\n",
-            at: Self.documentPath, in: root)
-        let registry = SkillsRegistry(
-            layers: [DotfolderStack.Layer(source: .user, root: root)], mode: .open, watch: .none)
-        let graph = try SkillsGraph(registry: registry)
+        let root = try LayerFixtureSupport.makeLayerDirectories(count: 1)[0]
+        defer { LayerFixtureSupport.removeDirectories([root]) }
+        let graph = try Self.makeGraph(over: root)
 
         let reply = try await Self.run(denied.document, from: denied.origin, on: graph)
 
