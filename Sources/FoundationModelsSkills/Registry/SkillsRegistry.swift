@@ -360,9 +360,13 @@ public struct SkillsRegistry: Sendable {
     /// A product path, for example a session close, must NOT call it: the
     /// start of a watch can wait behind the system, and with no time limit.
     /// Returns at once for a registry that watches no folder.
+    ///
+    /// `stopWatching()` stopped the kept watch already, thus the one thing
+    /// left is the task that starts the watch: a late watch is stopped in
+    /// that task, and this call waits for it (``watchStarted()``).
     @_spi(Testing)
     public func waitForWatchStops() async {
-        await reloadCoordinator?.watchStarted()
+        await watchStarted()
     }
 
     /// Reads every layer again, now, and swaps in the new catalog before it
