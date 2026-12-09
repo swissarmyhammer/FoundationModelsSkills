@@ -1,8 +1,8 @@
 ---
 assignees:
 - claude-code
-position_column: todo
-position_ordinal: '80'
+position_column: done
+position_ordinal: fff580
 title: stopWatching() returns only when the watches of the layers have stopped
 ---
 Ask of ACPAgent (foundationmodelsacpagent-76), 2026-12-09.

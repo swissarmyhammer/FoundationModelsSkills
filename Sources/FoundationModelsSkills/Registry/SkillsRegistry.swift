@@ -297,21 +297,10 @@ public struct SkillsRegistry: Sendable {
 
     /// The measure of the stops of each registry of the process: the count of
     /// the stops, the longest wait of a stop for the close of its rebuild
-    /// queue, and the longest stop of the watches of a stop, which runs after
-    /// the stop returns. A host or a test reads it to name the part of a
-    /// stop that takes the time.
+    /// queue, and the longest stop of the watches of a stop. A host or a test
+    /// reads it to name the part of a stop that takes the time.
     public static var stopMeasure: SkillsStopMeasure {
         ReloadCoordinator.stopMeasure.withLock { $0 }
-    }
-
-    /// Sets the step that the task of the stop of the watch of each registry
-    /// runs before the stop, with the roots of the watch: the seam of the
-    /// test that a stop does not wait for it. A test gives a step that acts
-    /// only on its own root.
-    ///
-    /// - Parameter step: The step, or `nil` for none.
-    static func setBeforeWatchStop(_ step: (@Sendable ([URL]) async -> Void)?) {
-        ReloadCoordinator.beforeWatchStop.withLock { $0 = step }
     }
 
     /// The measure of the one shared queue of the queued rebuilds of each
@@ -391,10 +380,12 @@ public struct SkillsRegistry: Sendable {
     ///
     /// The call drops a rebuild that a change asked for and that did not
     /// start: such a rebuild waits on the one shared queue of the process,
-    /// and no one reads it after the stop. The call waits only until a
-    /// rebuild that runs now is complete. Thus no `onReload` value of a
-    /// change comes after the call returns, and a stop never waits for the
-    /// rebuilds of other registries.
+    /// and no one reads it after the stop. The call waits until a rebuild
+    /// that runs now is complete, and until each watch of the layers has
+    /// stopped, also a watch whose start was in progress. Thus no `onReload`
+    /// value of a change comes after the call returns, no folder of the
+    /// registry stays watched, and a stop never waits for the rebuilds of
+    /// other registries.
     ///
     /// A second call does nothing. A registry with no watch service and no
     /// marketplace provider follows no change, thus the call does nothing.
@@ -2607,16 +2598,17 @@ public struct SkillsRegistry: Sendable {
             }
         }
 
-        /// Stops the follow of the changes, and waits only until a rebuild
-        /// that runs now is complete.
+        /// Stops the follow of the changes, and returns when each watch of
+        /// the layers has stopped.
         ///
         /// It closes the rebuild queue of the registry: a queued request goes
-        /// on with no rebuild, and a later request runs none. It stops the
-        /// kept watch, and it cancels the task of the changes and the task of
-        /// the marketplace updates with no wait for them. A watch that comes
-        /// back after this step is not kept: its task stops it. Thus no
-        /// `onReload` value of a change comes after the call returns, and the
-        /// call never waits for a folder event, for a watch that starts, or
+        /// on with no rebuild, and a later request runs none. It cancels the
+        /// task of the changes and the task of the marketplace updates with
+        /// no wait for them. It waits for the task that starts the watch: a
+        /// watch that comes back after the close is not kept, and that task
+        /// stops it. Then it stops the kept watch. Thus no `onReload` value of
+        /// a change comes after the call returns, and no folder of the
+        /// registry stays watched. The call never waits for a folder event or
         /// for the rebuilds of other registries. Each step is safe to do
         /// again, thus a second call does nothing new.
         func stopWatching() async {
@@ -2634,21 +2626,17 @@ public struct SkillsRegistry: Sendable {
                 measure.stops += 1
                 measure.longestClose = max(measure.longestClose, close)
             }
-            guard let stopped else { return }
-            // The stop of a watch is a call to the one watcher of the host,
-            // which can be busy. No rebuild and no `onReload` value can come
-            // after the close, thus the stop does not wait for the watch: it
-            // stops in its own task.
-            let roots = watchedLayers.map(\.root)
-            Task {
-                await Self.beforeWatchStop.withLock { $0 }?(roots)
-                let start = Self.clock.now
-                await stopped.stop()
-                let duration = start.duration(to: Self.clock.now)
-                Self.stopMeasure.withLock { measure in
-                    measure.watchStops += 1
-                    measure.longestWatchStop = max(measure.longestWatchStop, duration)
-                }
+            // A host awaits the stop and then checks that no folder stays
+            // watched, thus the stop of each watch is in the call. The start
+            // task stops a late watch by itself.
+            guard let starting = watchStart.withLock({ $0 }) else { return }
+            let watchStop = Self.clock.now
+            await starting.value
+            await stopped?.stop()
+            let duration = watchStop.duration(to: Self.clock.now)
+            Self.stopMeasure.withLock { measure in
+                measure.watchStops += 1
+                measure.longestWatchStop = max(measure.longestWatchStop, duration)
             }
         }
 
@@ -2657,11 +2645,6 @@ public struct SkillsRegistry: Sendable {
 
         /// The measure of the stops of each registry of the process.
         static let stopMeasure = Mutex(SkillsStopMeasure())
-
-        /// A step that the task of the stop of the watch runs before the
-        /// stop, with the roots of the watch, or `nil`: the seam of the test
-        /// that a stop does not wait for the stop of its watch.
-        static let beforeWatchStop = Mutex<(@Sendable ([URL]) async -> Void)?>(nil)
 
         /// Runs one rebuild now, on the caller's thread.
         func reload() {
