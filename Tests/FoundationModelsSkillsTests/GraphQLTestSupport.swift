@@ -319,8 +319,21 @@ enum GraphQLTestSupport {
     /// - Throws: An error of the endpoint, or a failure of `#require` when
     ///   the stream ends with no response.
     static func firstResponse(of query: String, in endpoint: SkillsGraph) async throws -> String {
+        try #require(try await responses(of: query, count: 1, in: endpoint).first)
+    }
+
+    /// Starts a subscription on `endpoint` with no viewer, and gives its
+    /// first responses, in the order of the stream.
+    ///
+    /// - Parameters:
+    ///   - query: The subscription document.
+    ///   - count: The number of responses to read.
+    ///   - endpoint: The `skills` endpoint.
+    /// - Returns: The JSON text of each response. The list is shorter than
+    ///   `count` when the stream ends first.
+    /// - Throws: An error of the endpoint.
+    static func responses(of query: String, count: Int, in endpoint: SkillsGraph) async throws -> [String] {
         let stream = try await endpoint.subscribe(query: query, variables: [:], operationName: nil, viewer: nil)
-        var iterator = stream.makeAsyncIterator()
-        return try #require(try await iterator.next())
+        return try await stream.prefix(count).reduce(into: []) { responses, response in responses.append(response) }
     }
 }

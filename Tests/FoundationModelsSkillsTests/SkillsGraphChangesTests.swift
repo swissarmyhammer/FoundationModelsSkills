@@ -359,10 +359,7 @@ struct SkillsGraphChangesTests {
         /// - Throws: An error of the endpoint, or a failure of `#require`.
         func events(_ count: Int, after start: String) async throws -> [ChangeEvent] {
             let query = "subscription { changes(after: \"\(start)\") { \(Self.eventFields) } }"
-            let stream = try await graph.subscribe(query: query, variables: [:], operationName: nil, viewer: nil)
-            return try await stream.prefix(count).reduce(into: []) { events, response in
-                events.append(try ChangeEvent(response: response))
-            }
+            return try await GraphQLTestSupport.responses(of: query, count: count, in: graph).map(ChangeEvent.init(response:))
         }
 
         /// Gives the error codes of a subscription after a cursor.
