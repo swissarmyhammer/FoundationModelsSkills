@@ -335,7 +335,7 @@ struct SkillsGraphChangesTests {
         /// - Throws: An error of the endpoint, or a failure of `#require`.
         func firstEvent(after start: String) async throws -> ChangeEvent {
             try await ChangeEvent(
-                response: firstResponse(of: "subscription { changes(after: \"\(start)\") { \(Self.eventFields) } }"))
+                response: GraphQLTestSupport.firstChangesResponse(after: start, selection: Self.eventFields, in: graph))
         }
 
         /// Gives the error codes of a subscription after a cursor.
@@ -346,17 +346,7 @@ struct SkillsGraphChangesTests {
         /// - Throws: An error of the endpoint, or a failure of `#require`.
         func codes(after cursor: String) async throws -> [String] {
             try await GraphQLTestSupport.codes(
-                of: firstResponse(of: "subscription { changes(after: \"\(cursor)\") { cursor } }"))
-        }
-
-        /// Starts a subscription, and gives its first response.
-        ///
-        /// - Parameter query: The subscription document.
-        /// - Returns: The JSON text of the first response.
-        /// - Throws: An error of the endpoint, or a failure of `#require`
-        ///   when the stream ends with no response.
-        func firstResponse(of query: String) async throws -> String {
-            try await GraphQLTestSupport.firstResponse(of: query, in: graph)
+                of: GraphQLTestSupport.firstChangesResponse(after: cursor, selection: "cursor", in: graph))
         }
     }
 

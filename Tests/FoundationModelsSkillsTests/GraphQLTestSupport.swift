@@ -223,6 +223,22 @@ enum GraphQLTestSupport {
         return errors.compactMap { error in error["extensions"] as? [String: Any] }
     }
 
+    /// Starts the `changes` subscription after a cursor, and gives its first
+    /// response. This is the one subscription read of the tests.
+    ///
+    /// - Parameters:
+    ///   - cursor: The cursor that the subscription starts after.
+    ///   - selection: The fields of the event to select.
+    ///   - endpoint: The endpoint that runs the subscription.
+    /// - Returns: The JSON text of the first response.
+    /// - Throws: An error of the run, or a failure of `#require` when the
+    ///   stream ends with no response.
+    static func firstChangesResponse(after cursor: String, selection: String, in endpoint: SkillsGraph) async throws
+        -> String
+    {
+        try await firstResponse(of: "subscription { changes(after: \"\(cursor)\") { \(selection) } }", in: endpoint)
+    }
+
     /// Reads the first `changes` event after a cursor, with its `changed` ids.
     ///
     /// - Parameters:
@@ -232,8 +248,7 @@ enum GraphQLTestSupport {
     /// - Throws: An error of the run, or a failure of `#require` when the
     ///   response has no event.
     static func firstChangeEvent(after cursor: String, in endpoint: SkillsGraph) async throws -> [String: Any] {
-        try changeEvent(
-            in: try await firstResponse(of: "subscription { changes(after: \"\(cursor)\") { changed } }", in: endpoint))
+        try changeEvent(in: try await firstChangesResponse(after: cursor, selection: "changed", in: endpoint))
     }
 
     /// Reads the `changes` event object of one subscription response.
