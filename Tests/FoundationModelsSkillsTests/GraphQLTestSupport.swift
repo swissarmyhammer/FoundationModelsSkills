@@ -11,6 +11,9 @@ import Testing
 /// suites run the documents of `addSkill` and `updateSkill`. They call these
 /// helpers, thus each read, each run and each document builder has one copy.
 enum GraphQLTestSupport {
+    /// The code of an error of validation, for example of a wrong name.
+    static let validationFailedCode = GraphQLToolkitError.unknownName(correction: "").code
+
     /// The selection set of a mutation that reads only the id of the skill.
     static let idSelection = "{ id }"
 

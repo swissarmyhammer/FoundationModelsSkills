@@ -62,7 +62,7 @@ struct SkillNounAliasTests {
 
         let reply = try await GraphQLTestSupport.reply(to: wrong.document, of: fixture.graph, viewer: nil)
 
-        #expect(Set(reply.codes) == [Self.validationFailedCode])
+        #expect(Set(reply.codes) == [GraphQLTestSupport.validationFailedCode])
         #expect(Self.offeredNames(in: reply.corrections.first).contains(wrong.realName))
     }
 
@@ -75,7 +75,7 @@ struct SkillNounAliasTests {
 
         let reply = try await GraphQLTestSupport.reply(to: wrong.document, of: fixture.graph, viewer: nil)
 
-        #expect(Set(reply.codes) == [Self.validationFailedCode])
+        #expect(Set(reply.codes) == [GraphQLTestSupport.validationFailedCode])
         #expect(Self.offeredNames(in: reply.corrections.first).contains(wrong.realName))
     }
 
@@ -89,7 +89,7 @@ struct SkillNounAliasTests {
 
         let reply = try await GraphQLTestSupport.reply(to: wrong.document, of: fixture.graph, viewer: nil)
 
-        #expect(reply.codes == [Self.validationFailedCode])
+        #expect(reply.codes == [GraphQLTestSupport.validationFailedCode])
         #expect(Self.listedNames(in: reply.corrections.first).contains(wrong.realName))
         #expect(!fixture.fileExists("\(Self.newSkillID)/SKILL.md", in: .project))
     }
@@ -179,8 +179,6 @@ struct SkillNounAliasTests {
         WrongName(document: #"mutation { updateSkill(input: { id: "mine", file: "a.md" }) { id } }"#, realName: "path"),
     ]
 
-    /// The code of an error of validation, for example of a wrong name.
-    private static let validationFailedCode = GraphQLToolkitError.unknownName(correction: "").code
 
     /// Gives the names that the "Did you mean" sentence of a correction
     /// offers.

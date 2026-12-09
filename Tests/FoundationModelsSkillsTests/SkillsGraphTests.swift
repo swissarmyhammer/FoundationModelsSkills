@@ -33,8 +33,6 @@ struct SkillsGraphTests {
     /// The placeholder summary of ``parameterName``.
     private static let parameterSummary = "[person]"
 
-    /// The code of an error of validation, for example of a wrong name.
-    private static let validationFailedCode = GraphQLToolkitError.unknownName(correction: "").code
 
     /// The GraphQL name of the project layer.
     private static let projectSource = "PROJECT"
@@ -174,7 +172,7 @@ struct SkillsGraphTests {
         let reply = try await GraphQLTestSupport.reply(
             to: "{ skill(name: \"\(Self.onSkillID)\") { id } }", of: fixture.graph, viewer: nil)
 
-        #expect(Set(reply.codes) == [Self.validationFailedCode])
+        #expect(Set(reply.codes) == [GraphQLTestSupport.validationFailedCode])
         #expect(
             reply.corrections == [
                 #"Query.skill has no argument "name". Did you mean "id"? The arguments of Query.skill are: id."#
