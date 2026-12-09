@@ -1,6 +1,7 @@
 import FoundationModelsExtras
 import FoundationModelsMetadataRegistry
 import GraphQL
+import Synchronization
 
 /// The `skills` GraphQL endpoint (SK-5): the skills of one registry for the
 /// clients of a host, under the endpoint conventions of EXTRAS-9.
@@ -77,9 +78,48 @@ public final class SkillsGraph: GraphQLEndpoint {
     /// `Skill.tags`, and `addTags` and `removeTags` of `updateSkill`, are new.
     public let version = "4"
 
-    /// The marks of the root fields: each field that runs an operation of
-    /// the `skills` tool names it, with its facts.
-    public let fieldMarks: GraphQLFieldMarks
+    /// The marks of the root fields: each field names the declared
+    /// operations of its work, with their facts, thus the rule gate reads the
+    /// facts of the operation and a plain edit is a `change` only.
+    ///
+    /// The tool gives itself to `deriveFieldMarks(from:)` when it is made:
+    /// then Extras derives the marks from the group and the tool. Before
+    /// that, and for an endpoint with no tool, the marks name the operation
+    /// of each field of `operationFields`.
+    public var fieldMarks: GraphQLFieldMarks {
+        marks.withLock { $0 }
+    }
+
+    /// The marks of the root fields.
+    private let marks: Mutex<GraphQLFieldMarks>
+
+    /// The root fields whose mark comes from their operation of the tool,
+    /// not from the group: the work of a skill, which is tool only and has no
+    /// field in the group (the user, 2026-12-08), and `listResources`, whose
+    /// page parameters have other names in the endpoint (`first` and
+    /// `after`), which a declared extra field does not give.
+    private static let ownMarkFields = ["Mutation.useSkill", "Mutation.runScript", "Query.listResources"]
+
+    /// The root field that gives the cursor of the newest change. It only
+    /// reads and runs no operation of the tool, thus its mark names none, as
+    /// the mark of a feed.
+    private static let cursorField = "Query.cursor"
+
+    /// Derives the marks of the root fields from the group and the tool
+    /// (`GraphQLCatalogGroup.derivedFieldMarks(tool:operations:)`), and keeps
+    /// the marks of the tool-only fields, so that no root field, no feed and
+    /// no field that gives content has no mark.
+    ///
+    /// - Parameter tool: The `skills` tool of this endpoint.
+    func deriveFieldMarks(from tool: any OperationDescribing) {
+        var derived = catalogGroup.derivedFieldMarks(tool: tool)
+        let own = Self.operationMarks(descriptors: tool.operationDescriptors)
+        for coordinate in Self.ownMarkFields {
+            derived[coordinate] = own[coordinate]
+        }
+        derived[Self.cursorField] = GraphQLFieldMark()
+        marks.withLock { $0 = GraphQLFieldMarks(derived) }
+    }
 
     /// The name rules of the endpoint (``rules``), so that the gate of a
     /// call sees the canonical names.
@@ -150,7 +190,7 @@ public final class SkillsGraph: GraphQLEndpoint {
             resolver: SkillsGraphResolver(
                 registry: context.registry, search: context.search, toolContext: context, changeLog: changeLog))
         feed = SkillChangeFeed(registry: context.registry, changeLog: changeLog)
-        fieldMarks = Self.fieldMarks(descriptors: descriptors)
+        marks = Mutex(GraphQLFieldMarks(Self.operationMarks(descriptors: descriptors)))
     }
 
     /// The root field of each operation of the tool, by the op of the
@@ -187,7 +227,7 @@ public final class SkillsGraph: GraphQLEndpoint {
     ///
     /// - Parameter descriptors: The operations of the tool in its mode.
     /// - Returns: The marks.
-    private static func fieldMarks(descriptors: [OperationDescriptor]) -> GraphQLFieldMarks {
+    private static func operationMarks(descriptors: [OperationDescriptor]) -> [String: GraphQLFieldMark] {
         var marks: [String: GraphQLFieldMark] = [:]
         for field in operationFields {
             guard let descriptor = descriptors.first(where: { $0.opString == field.op }) else { continue }
@@ -198,7 +238,7 @@ public final class SkillsGraph: GraphQLEndpoint {
         for coordinate in readFieldsWithNoOperation {
             marks[coordinate] = GraphQLFieldMark()
         }
-        return GraphQLFieldMarks(marks)
+        return marks
     }
 
     /// The schema of the endpoint in SDL.

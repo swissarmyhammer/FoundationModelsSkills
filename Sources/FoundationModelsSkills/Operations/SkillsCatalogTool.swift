@@ -132,6 +132,8 @@ public struct SkillsCatalogTool: Tool {
         parameters = try SkillsToolSchema.make(name: operationTool.name, operations: operationTool.operations)
         plainTextOperations = try PlainTextOperations(
             mirroring: operationTool.operations, inTool: operationTool.name, resolver: resolver)
+        // The marks of the endpoint come from its group and this tool.
+        skillsGraph.deriveFieldMarks(from: operationTool)
     }
 
     /// The model-facing and command-line name of the tool: `skills`.
