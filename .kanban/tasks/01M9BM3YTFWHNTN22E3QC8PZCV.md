@@ -58,8 +58,8 @@ comments:
     - evidence: commit bce7732 on lane/two-part-errors (11 files), all 9 review points; remote `swift test`: ✔ Test run with 1168 tests in 99 suites passed.
     - next: merge waits for the coordinator.
   timestamp: 2026-12-09T05:10:05.717199+00:00
-position_column: doing
-position_ordinal: '8280'
+position_column: done
+position_ordinal: ffea80
 title: The errors that tell a model what to call next (two-part error)
 ---
 ## Context
