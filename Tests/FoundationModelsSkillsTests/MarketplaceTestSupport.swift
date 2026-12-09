@@ -136,17 +136,20 @@ final class FakeMarketplaceProvider: MarketplaceLayerProviding, Sendable {
         continuation.yield()
     }
 
-    /// Makes a registry that does not watch, over the layers of this
-    /// provider and one local project layer.
+    /// Makes a registry over the layers of this provider and one local
+    /// project layer.
     ///
     /// The registry reloads one time for each ``publish(layers:)``, whatever
     /// the files of the project layer hold then.
     ///
-    /// - Parameter root: The root of the project layer.
+    /// - Parameters:
+    ///   - root: The root of the project layer.
+    ///   - watchService: The watch service of the registry, or `nil` for a
+    ///     registry that does not watch.
     /// - Returns: The registry.
-    func makeRegistry(projectRoot root: URL) -> SkillsRegistry {
+    func makeRegistry(projectRoot root: URL, watchService: DotfolderWatchService? = nil) -> SkillsRegistry {
         var stack = DotfolderStack(name: "skills", workingDirectory: root, environment: [:])
         stack.layers = [DotfolderStack.Layer(source: .project, root: root)]
-        return SkillsRegistry(marketplaces: self, stack: stack, mode: .open)
+        return SkillsRegistry(marketplaces: self, stack: stack, mode: .open, watchService: watchService)
     }
 }

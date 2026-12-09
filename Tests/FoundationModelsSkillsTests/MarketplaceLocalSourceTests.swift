@@ -107,10 +107,8 @@ struct MarketplaceLocalSourceTests {
         try ReloadTestSupport.writeSkillFile(id: Self.skillID, in: root, body: "marketplace body")
         let provider = FakeMarketplaceProvider(
             layers: [MarketplaceTestSupport.makeMarketplaceLayer(root: root, id: "cached", sha: "sha-1")])
-        var stack = DotfolderStack(name: "skills", workingDirectory: localRoot, environment: [:])
-        stack.layers = [DotfolderStack.Layer(source: .project, root: localRoot)]
         let watch = ReloadTestSupport.GivenWatch()
-        let registry = SkillsRegistry(marketplaces: provider, stack: stack, mode: .open, watchService: watch.service)
+        let registry = provider.makeRegistry(projectRoot: localRoot, watchService: watch.service)
 
         await registry.watchStarted()
         await registry.stopWatching()
