@@ -109,7 +109,6 @@ struct SkillCatalogConformanceTests {
         Write(mutation: "updateSkill", input: #"id: "mine", description: "Says hi.", body: "Say hi.""#),
         Write(mutation: "updateSkill", input: #"id: "mine", path: "notes.md", content: "A note.""#),
         Write(mutation: "trashSkill", input: #"id: "mine""#),
-        Write(mutation: "removeSkill", input: #"id: "mine""#),
         Write(mutation: "updateSkill", input: #"id: "mine", enabled: false"#),
         Write(mutation: "updateSkill", input: #"id: "mine", enabled: true"#),
         Write(mutation: "updateSkill", input: #"id: "mine", addTags: ["Bug Fix", "review"]"#),

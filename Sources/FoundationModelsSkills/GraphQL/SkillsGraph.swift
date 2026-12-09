@@ -16,7 +16,7 @@ import Synchronization
 ///   surface of the `skills` tool keeps its own filter: it shows only the
 ///   skills that are on.
 /// - `Query.skill(id:)` gives one skill, or `null` when no skill has the id.
-///   The id is the name of the skill, thus `skill(name:)` is an alias.
+///   The id is the name of the skill.
 /// - `Query.diagnostics` gives each finding of the load of the skills, and
 ///   `Skill.diagnostics` gives the findings of one skill (D251). A skill that
 ///   does not load is only in `Query.diagnostics`.
@@ -29,18 +29,16 @@ import Synchronization
 ///   the skills (rule 9): one `SkillChange` for each reload of the registry
 ///   that adds, changes or removes a skill, the skills that are off included.
 ///   A cursor that the change log cannot resume after gives
-///   `RESYNC_REQUIRED`. `skillChanges` and `skillsChanges` are aliases of
-///   `changes`, and `since` is an alias of `after`.
+///   `RESYNC_REQUIRED`.
 ///
 /// - `Mutation.addSkill`, `Mutation.updateSkill` and `Mutation.trashSkill`
 ///   add, edit and move to the Trash a skill in the user layer or the project
 ///   layer (D190). `Mutation.restoreSkill` puts a skill back from the Trash,
-///   and `Mutation.emptyTrash` deletes trashed skills for good; `removeSkill`
-///   and `deleteSkill` are aliases of `trashSkill`. Each write goes to
-///   `SkillWriter`, the writer of the operations of the `skills` tool, and a
-///   write that changes the catalog reloads the registry, thus `changes`
-///   gives one `SkillChange` for it. The errors are `NOT_FOUND` of the
-///   toolkit and the codes of `SkillsGraphError`: `SKILL_EXISTS`,
+///   and `Mutation.emptyTrash` deletes trashed skills for good. Each write
+///   goes to `SkillWriter`, the writer of the operations of the `skills`
+///   tool, and a write that changes the catalog reloads the registry, thus
+///   `changes` gives one `SkillChange` for it. The errors are `NOT_FOUND`
+///   of the toolkit and the codes of `SkillsGraphError`: `SKILL_EXISTS`,
 ///   `SKILL_READ_ONLY` and `INVALID_SKILL`.
 /// - `Skill.tags` gives the effective tags of a skill, and `addTags` and
 ///   `removeTags` of `updateSkill` change them. `enable skill`, `disable
@@ -50,6 +48,10 @@ import Synchronization
 ///   the facts file of the user layer.
 /// - Each client with a valid token has full access: there is one kind of
 ///   connection (decision of the user, 2026-12-08).
+/// - A document is strict: the endpoint rewrites no name. A wrong field,
+///   argument or `input` field fails validation with
+///   `GRAPHQL_VALIDATION_FAILED`, and `extensions.correction` names the
+///   nearest real names and the real name of a name hint (``nameHints``).
 ///
 /// The endpoint has no marketplace field: the `marketplaces` endpoint of
 /// `FoundationModelsMarketplaces` has them (D249). `Skill.marketplaceId` is the
@@ -64,10 +66,39 @@ public final class SkillsGraph: GraphQLEndpoint {
     /// The name of the endpoint: the noun of the `skills` tool.
     public static let endpointName = "skills"
 
-    /// The other names that a call can write for the names of the schema:
-    /// the aliases of `NounAliasTable.skill`, the table that the resolver of
-    /// the `skills` tool reads too.
-    static let rules = GraphQLNameRules(nouns: [.skill])
+    /// The name hints of the endpoint, for the correction of a wrong name
+    /// (`GraphQLNameCorrection` of Extras): the real name of a wrong name
+    /// that is too far by spelling for the nearest search. A hint only adds
+    /// text to the correction. The wrong name still fails.
+    ///
+    /// - `skill(name:)` gives `id`, and so does `name` in each `input` that
+    ///   names one skill (``idInputHints``).
+    /// - `createSkill` gives `addSkill`: the nearest search gives
+    ///   `updateSkill`, `trashSkill` and `restoreSkill`.
+    /// - `removeSkill` and `deleteSkill` give `trashSkill`: a skill has no
+    ///   remove, because a removal is a trash.
+    ///
+    /// The nearest search finds the real name of each other name that the
+    /// endpoint once rewrote, for example `skill` for `getSkill` and
+    /// `updateSkill` for `editSkill`, thus they need no hint.
+    static let nameHints = idInputHints.merging([
+        "Query.skill.name": idName,
+        "Mutation.createSkill": "addSkill",
+        "Mutation.removeSkill": TrashSkill.mutation,
+        "Mutation.deleteSkill": TrashSkill.mutation,
+    ]) { input, _ in input }
+
+    /// The hints of `name` for `id` in each `input` that names one skill:
+    /// the id of a skill is its name, and `Skill.name` has the same value.
+    /// The `input` types keep their names in the one composed schema of a
+    /// host, thus the group gives these hints too.
+    static let idInputHints = Dictionary(
+        uniqueKeysWithValues: [AddSkillInput.self, UpdateSkillInput.self, TrashSkillInput.self, RestoreSkillInput.self]
+            .map { input in ("\(String(describing: input)).name", idName) })
+
+    /// The name of the argument and of the `input` field that names one
+    /// skill.
+    static let idName = "id"
 
     /// The name of the endpoint.
     public let name = endpointName
@@ -129,12 +160,6 @@ public final class SkillsGraph: GraphQLEndpoint {
         }
         derived[Self.cursorField] = GraphQLFieldMark()
         marks.withLock { $0 = GraphQLFieldMarks(derived) }
-    }
-
-    /// The name rules of the endpoint (``rules``), so that the gate of a
-    /// call sees the canonical names.
-    public var nameRules: GraphQLNameRules {
-        Self.rules
     }
 
     /// The scope of the endpoint: the folder of a session.
@@ -271,7 +296,7 @@ public final class SkillsGraph: GraphQLEndpoint {
         query: String, variables: [String: Map], operationName: String?, viewer: GraphQLViewer?
     ) async throws -> String {
         try await api.respond(
-            to: query, variables: variables, operationName: operationName, rules: Self.rules,
+            to: query, variables: variables, operationName: operationName, nameHints: Self.nameHints,
             formattedWith: .sortedKeys, context: SkillsGraphContext())
     }
 
@@ -292,7 +317,7 @@ public final class SkillsGraph: GraphQLEndpoint {
         query: String, variables: [String: Map], operationName: String?, viewer: GraphQLViewer?
     ) async throws -> AsyncThrowingStream<String, Error> {
         try await api.subscribe(
-            to: query, variables: variables, operationName: operationName, rules: Self.rules,
+            to: query, variables: variables, operationName: operationName, nameHints: Self.nameHints,
             formattedWith: .sortedKeys, context: SkillsGraphContext())
     }
 }

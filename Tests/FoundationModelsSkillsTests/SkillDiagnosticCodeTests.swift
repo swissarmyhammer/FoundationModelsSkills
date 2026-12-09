@@ -251,14 +251,13 @@ struct SkillDiagnosticCodeTests {
 
     // MARK: - The endpoint
 
-    /// The root query and its alias give a finding of a skill that does not
-    /// load, and the skill has no `Skill` object.
-    @Test(arguments: ["diagnostics", "listDiagnostics"])
-    func theRootQueryGivesTheFindingOfASkillThatDoesNotLoad(field: String) async throws {
+    /// The root query gives a finding of a skill that does not load, and the
+    /// skill has no `Skill` object.
+    @Test func theRootQueryGivesTheFindingOfASkillThatDoesNotLoad() async throws {
         let fixture = try Fixture(texts: [Self.brokenText])
         defer { fixture.remove() }
 
-        let data = try await fixture.data(of: "{ found: \(field) { items { \(Self.diagnosticFields) } } skills { items { id } } }")
+        let data = try await fixture.data(of: "{ found: diagnostics { items { \(Self.diagnosticFields) } } skills { items { id } } }")
         let findings = try #require((data["found"] as? [String: Any])?["items"] as? [[String: Any]])
 
         #expect(findings.count == 1)

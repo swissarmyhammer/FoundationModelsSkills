@@ -1,24 +1,9 @@
 import FoundationModelsExtras
 
 extension NounAliasTable {
-    /// The names and the aliases of the noun `skill`, for the `skills` tool
-    /// and for the `skills` GraphQL endpoint (D250, D251).
-    ///
-    /// The resolver of `SkillsTool` and the name rules of `SkillsGraph` both
-    /// read this one table, thus the two sides accept the same names. The
-    /// catalog table of Extras gives each name of the catalog contract, for
-    /// example `name` for `id`, `create` for `add`, `showSkill` for `skill`,
-    /// and `find` for `search`. This table adds only the verbs that are special
-    /// to a skill: `discover` for `search`, and `call` and `invoke` for `use`.
-    ///
-    /// `start` and `run` are no alias of `use`: the verb family of Extras
-    /// makes `start`, `run` and `use` one verb, thus `run skill` is `use
-    /// skill`. A one-word `start` or `run` is `use skill` too, because a
-    /// one-word op prefers the operations on the noun of the tool. `run
-    /// script` needs its noun.
-    ///
-    /// The aliases that ``skill`` gives a parameter of a skill operation,
-    /// for example `name`, `skillName`, `skillId` and `skillID` for `id`.
+    /// Gives the aliases that ``skill`` gives a parameter of a skill
+    /// operation, for example `name`, `skillName`, `skillId` and `skillID`
+    /// for `id`.
     ///
     /// An operation whose noun is not `skill`, such as `list resource` or
     /// `run script`, gets no alias from ``skill``, because the resolver finds
@@ -32,35 +17,34 @@ extension NounAliasTable {
         skill.parameters[name] ?? []
     }
 
+    /// The names and the aliases of the noun `skill` (D250, D251).
+    ///
+    /// The resolver of the `op` string of `SkillsTool` reads the aliases. The
+    /// catalog table of Extras gives each name of the catalog contract, for
+    /// example `name` for `id`, `create` for `add`, and `find` for `search`.
+    /// This table adds only the verbs that are special to a skill: `discover`
+    /// for `search`, and `call` and `invoke` for `use`.
+    ///
+    /// The `skills` GraphQL endpoint and its group read only the singular and
+    /// the plural of the table. A GraphQL document is strict: the endpoint
+    /// rewrites no name, and a wrong name fails validation with a correction
+    /// (`SkillsGraph.nameHints`).
+    ///
+    /// `start` and `run` are no alias of `use`: the verb family of Extras
+    /// makes `start`, `run` and `use` one verb, thus `run skill` is `use
+    /// skill`. A one-word `start` or `run` is `use skill` too, because a
+    /// one-word op prefers the operations on the noun of the tool. `run
+    /// script` needs its noun.
     static let skill: NounAliasTable = {
         var table = makeCatalog(singular: skillOperationNoun, plural: SkillsTool.toolName, trash: true)
         table.verbs[SearchSkill.verb, default: []].append(discoverVerb)
         table.verbs[UseSkill.verb] = useVerbAliases
-        // `listResources` gives a page, thus its arguments `first` and
-        // `after` take the names of the tool, `limit` and `cursor`, as the
-        // list and the search of a skill do.
-        table.arguments["Query.listResources"] = Dictionary(
-            uniqueKeysWithValues: PageParameter.renames.map { tool, endpoint in (endpoint, [tool]) })
-        // The root fields of the work verbs and of the files of a skill are
-        // fields of the noun too, thus the aliases of `id` reach their
-        // arguments and their `input` fields. They have no other name.
-        // The endpoint takes the same other names as the tool: the verbs
-        // `call` and `invoke` for `use`, `discover` for `search`, and the
-        // noun `file` for `resource`. Until Extras derives the aliases of
-        // the root fields from the verbs, this table states them.
-        table.rootFields["Query", default: [:]]["listResources"] = ["listFiles"]
-        table.rootFields["Query", default: [:]]["readResource"] = ["readFile"]
-        table.rootFields["Query", default: [:]]["searchSkills", default: []].append(discoverVerb + "Skills")
-        table.rootFields["Mutation", default: [:]]["useSkill"] = useVerbAliases.map { $0 + "Skill" }
-        table.rootFields["Mutation", default: [:]]["runScript"] = []
         return table
     }()
 
-    /// The verb aliases of `use skill` in the tool, and the start of the
-    /// aliases of `useSkill` in the endpoint.
+    /// The verb aliases of `use skill` in the tool.
     private static let useVerbAliases = ["call", "invoke"]
 
-    /// The verb alias of `search skills` in the tool, and the start of the
-    /// alias of `searchSkills` in the endpoint.
+    /// The verb alias of `search skills` in the tool.
     private static let discoverVerb = "discover"
 }

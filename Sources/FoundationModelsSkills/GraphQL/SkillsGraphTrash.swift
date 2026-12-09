@@ -8,8 +8,8 @@ import Graphiti
 // item fields `trashID`, `trashedAt` and `uncovered`, and the Trash in
 // `skills(filter: "is:trashed")`. Each write goes to `SkillWriter`, the same
 // writer as the `trash skill`, `restore skill` and `empty trash` operations of
-// the `skills` tool. `removeSkill` and `deleteSkill` are aliases of
-// `trashSkill`: a removal is a trash.
+// the `skills` tool. A skill has no `removeSkill`: a removal is a trash, and
+// the correction of `removeSkill` and `deleteSkill` names `trashSkill`.
 
 // MARK: - Inputs and payloads
 

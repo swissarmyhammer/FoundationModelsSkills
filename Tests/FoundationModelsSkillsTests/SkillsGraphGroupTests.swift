@@ -113,6 +113,41 @@ struct SkillsGraphGroupTests {
         #expect(mutations.isDisjoint(with: Self.toolOnlyFields))
     }
 
+    /// Each name hint of the group gives a real name in the one composed
+    /// schema of a host: a wrong name that is too far by spelling from the
+    /// field of the group, for example `delete` for `trash`, or `name` for
+    /// the `id` of a skill.
+    @Test(arguments: [
+        ("SkillsQuery.get", "show"), ("SkillsQuery.show.name", "id"), ("SkillsMutation.create", "add"),
+        ("SkillsMutation.edit", "update"), ("SkillsMutation.delete", "trash"), ("SkillsMutation.remove", "trash"),
+        ("AddSkillInput.name", "id"), ("UpdateSkillInput.name", "id"), ("TrashSkillInput.name", "id"),
+        ("RestoreSkillInput.name", "id"),
+    ])
+    func eachNameHintOfTheGroupGivesTheRealName(key: String, name: String) throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+
+        #expect(fixture.graph.catalogGroup.composedNameHints[key] == name)
+    }
+
+    /// Each name hint of the group on its root fields names a field of the
+    /// group.
+    @Test func eachRootHintOfTheGroupNamesAFieldOfTheGroup() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let group = fixture.graph.catalogGroup
+        let fields = Set(group.standardFields.query.keys).union(group.extraFields.query.keys)
+            .union(group.standardFields.mutation.keys).union(group.extraFields.mutation.keys)
+
+        let rootHints = group.nameHints.filter { key, _ in
+            let parts = key.split(separator: ".")
+            return parts.count == 2 && ["Query", "Mutation"].contains(parts[0])
+        }
+
+        #expect(!rootHints.isEmpty)
+        #expect(Set(rootHints.values).isSubset(of: fields))
+    }
+
     /// The group gives the endpoint of the tool, with a session and with no
     /// session, and the endpoint answers.
     @Test func theGroupGivesTheEndpointOfTheTool() async throws {

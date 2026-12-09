@@ -7,7 +7,8 @@ import Testing
 @testable import FoundationModelsSkills
 
 /// The one alias table of the noun `skill` (D250, D251): each alias resolves
-/// in the `skills` tool and in the `skills` GraphQL endpoint.
+/// in the `skills` tool. The `skills` GraphQL endpoint takes no alias: each
+/// other name fails validation, and the correction gives the real name.
 ///
 /// Each test uses ``Fixture``: a registry with a user layer that holds one
 /// skill, and the tool and the endpoint over it.
@@ -19,9 +20,6 @@ struct SkillNounAliasTests {
 
     /// The id of a skill that a test adds.
     private static let newSkillID = "fresh"
-
-    /// The text of a valid `SKILL.md` of ``newSkillID``.
-    private static let newSkillText = "---\nname: fresh\ndescription: Says goodbye.\n---\nSay goodbye.\n"
 
     // MARK: - The tool
 
@@ -53,140 +51,160 @@ struct SkillNounAliasTests {
         #expect(answer.contains(Fixture.body))
     }
 
-    /// Each alias of `layer` and of `content` reaches `addSkill` of the
-    /// endpoint. `add skill` is in the GraphQL group only.
-    @Test(arguments: ["layer", "source", "target"], ["content", "text"])
-    func eachAliasOfLayerAndContentReachesAddSkill(layerKey: String, contentKey: String) async throws {
-        let fixture = try await Fixture()
-        defer { fixture.remove() }
-        let content = try GraphQLTestSupport.literal(Self.newSkillText)
-
-        let response = try await fixture.run(
-            "mutation { addSkill(input: { id: \"\(Self.newSkillID)\", \(contentKey): \(content), \(layerKey): PROJECT }) "
-                + "{ id } }")
-
-        #expect(try GraphQLTestSupport.codes(of: response).isEmpty)
-        #expect(fixture.fileExists("\(Self.newSkillID)/SKILL.md", in: .project))
-    }
-
-    /// Each alias of `path` reaches `updateSkill` of the endpoint. `edit
-    /// skill` is in the GraphQL group only.
-    @Test(arguments: ["path", "document", "file"])
-    func eachAliasOfPathReachesUpdateSkill(key: String) async throws {
-        let fixture = try await Fixture()
-        defer { fixture.remove() }
-
-        let response = try await fixture.run(
-            "mutation { updateSkill(input: { id: \"\(Self.skillID)\", content: \"Notes.\", "
-                + "\(key): \"references/notes.md\" }) { id } }")
-
-        #expect(try GraphQLTestSupport.codes(of: response).isEmpty)
-        #expect(fixture.fileExists("\(Self.skillID)/references/notes.md", in: .user))
-    }
-
     // MARK: - The endpoint
 
-    /// Each alias of a root query field gives the result of that field.
-    @Test(arguments: [
-        "skills { items { id } }", "listSkills { items { id } }", "allSkills { items { id } }",
-        "skill(id: \"mine\") { id }", "getSkill(id: \"mine\") { id }", "showSkill(id: \"mine\") { id }",
-    ])
-    func eachAliasOfAQueryResolves(field: String) async throws {
+    /// Each other name of a root field fails validation: the endpoint
+    /// rewrites no name. The correction offers the real field.
+    @Test(arguments: wrongRootFields)
+    func eachOtherNameOfARootFieldIsRefused(wrong: WrongName) async throws {
         let fixture = try await Fixture()
         defer { fixture.remove() }
 
-        let response = try await fixture.run("{ \(field) }")
+        let reply = try await GraphQLTestSupport.reply(to: wrong.document, of: fixture.graph, viewer: nil)
 
-        #expect(try GraphQLTestSupport.codes(of: response).isEmpty && response.contains(Self.skillID))
+        #expect(Set(reply.codes) == [Self.validationFailedCode])
+        #expect(Self.offeredNames(in: reply.corrections.first).contains(wrong.realName))
     }
 
-    /// The endpoint takes the other names that the tool takes: `discover`
-    /// for `search`, `call` and `invoke` for `use`, and `file` for
-    /// `resource`. Each alias gives the result of its field.
-    @Test(arguments: [
-        ("discoverSkills(query: \"mine\") { items { item { id } } }", "discoverSkills"),
-        ("listFiles(id: \"mine\") { total }", "listFiles"),
-    ])
-    func eachVerbAliasOfAQueryResolves(field: String, key: String) async throws {
+    /// Each other name of `id` in an argument or in an `input` fails
+    /// validation, and the correction offers `id`.
+    @Test(arguments: wrongIDNames)
+    func eachOtherNameOfIDIsRefused(wrong: WrongName) async throws {
         let fixture = try await Fixture()
         defer { fixture.remove() }
 
-        let response = try await fixture.run("{ \(field) }")
+        let reply = try await GraphQLTestSupport.reply(to: wrong.document, of: fixture.graph, viewer: nil)
 
-        #expect(try GraphQLTestSupport.codes(of: response).isEmpty)
-        #expect(try GraphQLTestSupport.data(of: response)[key] != nil)
+        #expect(Set(reply.codes) == [Self.validationFailedCode])
+        #expect(Self.offeredNames(in: reply.corrections.first).contains(wrong.realName))
     }
 
-    /// `callSkill` and `invokeSkill` are aliases of `useSkill`.
-    @Test(arguments: ["callSkill", "invokeSkill"])
-    func eachVerbAliasOfUseSkillResolves(field: String) async throws {
+    /// Each other name of a parameter of the tool fails validation in an
+    /// `input` of the endpoint, and changes no file. The correction lists
+    /// the real field.
+    @Test(arguments: wrongInputFields)
+    func eachOtherNameOfAnInputFieldIsRefused(wrong: WrongName) async throws {
         let fixture = try await Fixture()
         defer { fixture.remove() }
 
-        let response = try await fixture.run("mutation { \(field)(input: { id: \"\(Self.skillID)\" }) }")
+        let reply = try await GraphQLTestSupport.reply(to: wrong.document, of: fixture.graph, viewer: nil)
 
-        #expect(try GraphQLTestSupport.codes(of: response).isEmpty)
-        #expect(try GraphQLTestSupport.data(of: response)[field] is String)
+        #expect(reply.codes == [Self.validationFailedCode])
+        #expect(Self.listedNames(in: reply.corrections.first).contains(wrong.realName))
+        #expect(!fixture.fileExists("\(Self.newSkillID)/SKILL.md", in: .project))
     }
 
-    /// Each alias of `id` names the skill in `skill(id:)` and in the input of
-    /// a mutation.
-    @Test(arguments: ["id", "name", "skillName", "skillId", "skillID"])
-    func eachAliasOfIDNamesTheSkillInTheEndpoint(key: String) async throws {
+    /// Each other name of `changes` fails validation, and the correction
+    /// offers `changes`.
+    @Test(arguments: ["skillChanges", "skillsChanges"])
+    func eachOtherNameOfChangesIsRefused(field: String) async throws {
         let fixture = try await Fixture()
         defer { fixture.remove() }
 
-        let responses = [
-            try await fixture.run("{ skill(\(key): \"\(Self.skillID)\") { id } }"),
-            try await fixture.run(
-                "mutation { addSkill(input: { \(key): \"\(Self.newSkillID)\", description: \"New.\" }) { id } }"),
-            try await fixture.run("mutation { updateSkill(input: { \(key): \"\(Self.newSkillID)\", body: \"x\" }) { id } }"),
-            try await fixture.run("mutation { trashSkill(input: { \(key): \"\(Self.newSkillID)\" }) { id } }"),
-            try await fixture.run("mutation { restoreSkill(input: { \(key): \"\(Self.newSkillID)\" }) { id } }"),
-        ]
+        let response = try await GraphQLTestSupport.firstResponse(
+            of: "subscription { \(field) { removed } }", in: fixture.graph)
+        let corrections = try GraphQLTestSupport.extensions(of: response).compactMap { $0["correction"] as? String }
 
-        #expect(try responses.flatMap(GraphQLTestSupport.codes(of:)).isEmpty)
+        #expect(Self.offeredNames(in: corrections.first).contains(GraphQLCatalogGroup.Standard.changes))
     }
 
-    /// Each alias of a mutation, with each alias of `layer`, resolves.
-    @Test(
-        arguments: [
-            ("addSkill", "updateSkill", "trashSkill"), ("createSkill", "editSkill", "removeSkill"),
-            ("addSkill", "updateSkill", "deleteSkill"),
-        ],
-        ["layer", "source", "target"])
-    func eachAliasOfAMutationResolves(names: (add: String, update: String, remove: String), layer: String) async throws {
+    /// `since` is no argument of `changes`: the correction lists `after`.
+    @Test func sinceIsRefusedOnChanges() async throws {
         let fixture = try await Fixture()
         defer { fixture.remove() }
-        let id = "id: \"\(Self.newSkillID)\", \(layer): PROJECT"
 
-        let responses = [
-            try await fixture.run("mutation { \(names.add)(input: { \(id), description: \"New.\" }) { id } }"),
-            try await fixture.run("mutation { \(names.update)(input: { \(id), body: \"x\" }) { id } }"),
-            // The `layer` of a mutation of the Trash is a `String`.
-            try await fixture.run(
-                "mutation { \(names.remove)(input: { id: \"\(Self.newSkillID)\", \(layer): \"PROJECT\" }) { id } }"),
-        ]
+        let response = try await GraphQLTestSupport.firstResponse(
+            of: #"subscription { changes(since: "0") { removed } }"#, in: fixture.graph)
+        let corrections = try GraphQLTestSupport.extensions(of: response).compactMap { $0["correction"] as? String }
 
-        #expect(try responses.flatMap(GraphQLTestSupport.codes(of:)).isEmpty)
+        #expect(Self.listedNames(in: corrections.first) == [GraphQLPage.afterArgument])
     }
 
-    /// Each alias of `changes`, with `after` and with `since`, gives the
-    /// change after the cursor.
-    @Test(arguments: ["changes", "skillChanges", "skillsChanges"], ["after", "since"])
-    func eachAliasOfChangesResolves(field: String, argument: String) async throws {
-        let fixture = try await Fixture()
-        defer { fixture.remove() }
-        let start = try await GraphQLTestSupport.cursor(of: fixture.graph)
-        _ = try await fixture.run("mutation { trashSkill(input: { id: \"\(Self.skillID)\" }) { id } }")
+    // MARK: - The wrong names
 
-        let stream = try await fixture.graph.subscribe(
-            query: "subscription { \(field)(\(argument): \"\(start)\") { removed } }", variables: [:],
-            operationName: nil, viewer: nil)
-        var iterator = stream.makeAsyncIterator()
-        let response = try #require(try await iterator.next())
+    /// A document with one wrong name, and the real name that its correction
+    /// must give.
+    struct WrongName: Sendable, CustomTestStringConvertible {
+        /// The document.
+        let document: String
 
-        #expect(try GraphQLTestSupport.codes(of: response).isEmpty && response.contains(Self.skillID))
+        /// The real name.
+        let realName: String
+
+        /// The name of the case.
+        var testDescription: String {
+            document
+        }
+    }
+
+    /// The other names of the root fields that the endpoint once rewrote.
+    private static let wrongRootFields = [
+        WrongName(document: "{ listSkills { items { id } } }", realName: "skills"),
+        WrongName(document: "{ allSkills { items { id } } }", realName: "skills"),
+        WrongName(document: #"{ getSkill(id: "mine") { id } }"#, realName: "skill"),
+        WrongName(document: #"{ showSkill(id: "mine") { id } }"#, realName: "skill"),
+        WrongName(document: #"{ discoverSkills(query: "mine") { total } }"#, realName: "searchSkills"),
+        WrongName(document: #"{ findSkills(query: "mine") { total } }"#, realName: "searchSkills"),
+        WrongName(document: #"{ listFiles(id: "mine") { total } }"#, realName: "listResources"),
+        WrongName(document: #"{ readFile(id: "mine", path: "SKILL.md") { content } }"#, realName: "readResource"),
+        WrongName(document: "{ listDiagnostics { total } }", realName: "diagnostics"),
+        WrongName(document: #"mutation { createSkill(input: { id: "fresh" }) { id } }"#, realName: "addSkill"),
+        WrongName(document: #"mutation { editSkill(input: { id: "mine" }) { id } }"#, realName: "updateSkill"),
+        WrongName(document: #"mutation { removeSkill(input: { id: "mine" }) { id } }"#, realName: "trashSkill"),
+        WrongName(document: #"mutation { deleteSkill(input: { id: "mine" }) { id } }"#, realName: "trashSkill"),
+        WrongName(document: #"mutation { callSkill(input: { id: "mine" }) }"#, realName: "useSkill"),
+        WrongName(document: #"mutation { invokeSkill(input: { id: "mine" }) }"#, realName: "useSkill"),
+    ]
+
+    /// The other names of `id` that the endpoint once rewrote: `name`, the
+    /// field of a skill that has the same value as its id, in each argument
+    /// and `input` that names a skill, and `skillId`.
+    private static let wrongIDNames = [
+        WrongName(document: #"{ skill(name: "mine") { id } }"#, realName: "id"),
+        WrongName(document: #"{ skill(skillId: "mine") { id } }"#, realName: "id"),
+        WrongName(document: #"mutation { addSkill(input: { name: "fresh" }) { id } }"#, realName: "id"),
+        WrongName(document: #"mutation { updateSkill(input: { name: "mine" }) { id } }"#, realName: "id"),
+        WrongName(document: #"mutation { trashSkill(input: { name: "mine" }) { id } }"#, realName: "id"),
+        WrongName(document: #"mutation { restoreSkill(input: { name: "mine" }) { id } }"#, realName: "id"),
+    ]
+
+    /// The other names of the parameters of the tool in an `input`: `source`
+    /// and `target` for `layer`, `text` for `content`, and `document` and
+    /// `file` for `path`.
+    private static let wrongInputFields = [
+        WrongName(document: #"mutation { addSkill(input: { id: "fresh", source: PROJECT }) { id } }"#, realName: "layer"),
+        WrongName(document: #"mutation { addSkill(input: { id: "fresh", target: PROJECT }) { id } }"#, realName: "layer"),
+        WrongName(document: #"mutation { addSkill(input: { id: "fresh", text: "x" }) { id } }"#, realName: "content"),
+        WrongName(document: #"mutation { updateSkill(input: { id: "mine", document: "a.md" }) { id } }"#, realName: "path"),
+        WrongName(document: #"mutation { updateSkill(input: { id: "mine", file: "a.md" }) { id } }"#, realName: "path"),
+    ]
+
+    /// The code of an error of validation, for example of a wrong name.
+    private static let validationFailedCode = GraphQLToolkitError.unknownName(correction: "").code
+
+    /// Gives the names that the "Did you mean" sentence of a correction
+    /// offers.
+    ///
+    /// - Parameter correction: The correction, for example
+    ///   `Query has no field "a". Did you mean "b" or "c"? The fields of Query are: b, c.`.
+    /// - Returns: The quoted names of the sentence, or none.
+    private static func offeredNames(in correction: String?) -> [String] {
+        guard let correction, let question = correction.firstMatch(of: #/Did you mean (?<names>[^?]+)\?/#) else {
+            return []
+        }
+        return question.names.matches(of: #/"(?<name>[^"]+)"/#).map { String($0.name) }
+    }
+
+    /// Gives the real names that the last sentence of a correction lists.
+    ///
+    /// - Parameter correction: The correction, for example
+    ///   `… The fields of AddSkillInput are: id, description.`.
+    /// - Returns: The names, or none.
+    private static func listedNames(in correction: String?) -> [String] {
+        guard let correction, let listing = correction.firstMatch(of: #/ are: (?<names>[^.]+)\.$/#) else {
+            return []
+        }
+        return listing.names.split(separator: ", ").map(String.init)
     }
 
     // MARK: - Fixture

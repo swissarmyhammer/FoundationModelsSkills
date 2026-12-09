@@ -187,15 +187,11 @@ struct PageTests {
 
     // MARK: - The endpoint
 
-    /// The list `skills` and its alias `listSkills` each pass the page check
-    /// of FoundationModelsExtras over ``GraphQLPageConformance/itemCount``
-    /// skills. The check resolves an alias to its canonical field through the
-    /// `nameRules` of the endpoint, thus it does not count `skills` as another
-    /// list of `listSkills`.
+    /// The list `skills` passes the page check of FoundationModelsExtras over
+    /// ``GraphQLPageConformance/itemCount`` skills.
     /// The check reads a flat id of each item, thus it cannot read the pages
     /// of `searchSkills`, whose items hold the skill in `item`.
-    @Test(arguments: ["skills", "listSkills"])
-    func theListsOfTheEndpointPassThePageCheck(list: String) async throws {
+    @Test func theListOfTheEndpointPassesThePageCheck() async throws {
         let root = try HotReloadTestSupport.makeTempDirectory()
         defer { LayerFixtureSupport.removeDirectories([root]) }
         for number in 1...GraphQLPageConformance.itemCount {
@@ -206,7 +202,7 @@ struct PageTests {
         let endpoint = try #require(try SkillsTool.make(context: context).graphQLEndpoints.first)
 
         let problems = await GraphQLPageConformance.problems(
-            ofList: list, on: endpoint, otherValues: ["filter": ##""#paged""##],
+            ofList: "skills", on: endpoint, otherValues: ["filter": ##""#paged""##],
             otherLists: Self.otherLists(resourceID: "skill-01"))
         #expect(problems == [])
     }

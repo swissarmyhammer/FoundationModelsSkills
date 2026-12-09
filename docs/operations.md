@@ -128,36 +128,70 @@ answers of those two paths.
 
 ### The other names of an operation
 
-The tool and the `skills` GraphQL endpoint read one alias table of the noun
-`skill` (`NounAliasTable.skill`), thus the two accept the same names. The names
-come from the catalog contract of `FoundationModelsExtras`.
+The tool reads the alias table of the noun `skill` (`NounAliasTable.skill`).
+The names come from the catalog contract of `FoundationModelsExtras`.
 
-| name | other names in the tool | other names in the endpoint |
+| name | other names in the tool |
+|---|---|
+| `search skills`, `searchSkills` | `find`, `discover` |
+| `list skills`, `skills` | `all` |
+| `use skill`, `useSkill(input:)` | `call`, `invoke` |
+| `run script`, `runScript(input:)` | — |
+| `show skill`, `skill(id:)` | `get` |
+| `list resource`, `listResources(id:first:after:)` | — |
+| `read resource`, `readResource(id:path:start:end:)` | — |
+| `add skill`, `addSkill` | `create`, `new` |
+| `edit skill`, `updateSkill` | `update`, `change` |
+| `trash skill`, `trashSkill` | `remove`, `delete`, `rm`, `del` |
+| `restore skill`, `restoreSkill` | `untrash`, `putBack` |
+| `empty trash`, `emptyTrash` | — |
+| `enable skill`, `disable skill`; `enabled` in `updateSkill` | — |
+| `tag skill`, `untag skill`; `addTags` and `removeTags` in `updateSkill` | `label`, `unlabel` |
+| `list diagnostics`, `diagnostics` | `all` |
+
+The parameters of the tool have other names: `name`, `skillName`, `skillId`
+and `skillID` for `id`; `source` and `target` for `layer`; `text` for
+`content`; and `document` and `file` for `path`. In a search, `text` and `q`
+are other names of `query`, and the tool also accepts `first` for `limit` and
+`after` for `cursor`. Each operation accepts `skill` and `skills`. `filter` of
+`list skills`, `description`, `body` and `enabled` have no other name.
+
+### The names of the endpoint
+
+A GraphQL document is strict. The `skills` endpoint and the group `skills`
+take only the names of their schema, and they rewrite no name. A wrong field,
+argument or `input` field fails validation with the code
+`GRAPHQL_VALIDATION_FAILED`. The `message` of the error is for a person. The
+`extensions.correction` of the error is for a model: it states the wrong
+name, asks "Did you mean" with the nearest real names, and lists the real
+names of that position. For example, `{ skill(name: "review") { id } }` gives
+this correction:
+
+```
+Query.skill has no argument "name". Did you mean "id"? The arguments of Query.skill are: id.
+```
+
+A name hint gives the real name of a wrong name that is too far by spelling
+for the nearest search. A hint only adds text to the correction: the wrong
+name still fails. The endpoint (`SkillsGraph.nameHints`) and the group
+(`GraphQLCatalogGroup.nameHints` of `SkillsGraph.catalogGroup`) each have
+hints in the names of their own schema:
+
+| wrong name | real name in the endpoint | real name in the group |
 |---|---|---|
-| `search skills`, `searchSkills` | `find`, `discover` | — |
-| `list skills`, `skills` | `all` | `listSkills`, `allSkills` |
-| `use skill`, `useSkill(input:)` | `call`, `invoke` | — |
-| `run script`, `runScript(input:)` | — | — |
-| `show skill`, `skill(id:)` | `get` | `getSkill`, `showSkill` |
-| `list resource`, `listResources(id:first:after:)` | — | — |
-| `read resource`, `readResource(id:path:start:end:)` | — | — |
-| `add skill`, `addSkill` | `create`, `new` | `createSkill` |
-| `edit skill`, `updateSkill` | `update`, `change` | `editSkill` |
-| `trash skill`, `trashSkill` | `remove`, `delete`, `rm`, `del` | `removeSkill`, `deleteSkill` |
-| `restore skill`, `restoreSkill` | `untrash`, `putBack` | — |
-| `empty trash`, `emptyTrash` | — | — |
-| `enable skill`, `disable skill`; `enabled` in `updateSkill` | — | — |
-| `tag skill`, `untag skill`; `addTags` and `removeTags` in `updateSkill` | `label`, `unlabel` | — |
-| `list diagnostics`, `diagnostics` | `all` | `listDiagnostics` |
-| `changes(after:)` | — | `skillChanges`, `skillsChanges`; `since` for `after` |
+| `name` for the id of one skill | `skill(id:)` | `show(id:)` |
+| `name` in the input of `add`, `update`, `trash` and `restore` | `id` | `id` |
+| `createSkill`; `create` in the group | `addSkill` | `add` |
+| `deleteSkill`, `removeSkill`; `delete`, `remove` in the group | `trashSkill` | `trash` |
+| `edit` in the group | — | `update` |
+| `get` in the group | — | `show` |
 
-The parameters have the same other names on the two sides: `name`,
-`skillName`, `skillId` and `skillID` for `id`; `source` and `target` for
-`layer`; `text` for `content`; and `document` and `file` for `path`. In a
-search, `text` and `q` are other names of `query`, and the tool also accepts
-`first` for `limit` and `after` for `cursor`. Each
-operation accepts `skill` and `skills`. `filter` of `list skills` and of the
-query `skills`, `description`, `body` and `enabled` have no other name.
+The nearest search finds the real name of each other wrong name that the
+endpoint once took, for example `skill` for `getSkill`, `updateSkill` for
+`editSkill`, `useSkill` for `callSkill`, and `listResources` for `listFiles`.
+The other names of the parameters of the tool, for example `source` for
+`layer` or `text` for `content`, get no hint: the correction lists the real
+fields.
 
 The list of the tool has only the skills that the model can see. The query
 `skills` gives also the skills that are off or hidden. The same `filter` finds

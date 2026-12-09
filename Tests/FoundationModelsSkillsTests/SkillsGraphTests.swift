@@ -6,9 +6,9 @@ import Testing
 @testable import FoundationModelsSkills
 
 /// The `skills` GraphQL endpoint (SK-5) under the conventions of EXTRAS-9:
-/// the flat root fields `skills` and `skill(id:)`, the `name` alias of `id`,
-/// the skills that are off listed with `enabled: false`, and the checks of
-/// rule 11 of the test kit.
+/// the flat root fields `skills` and `skill(id:)`, the refusal of a wrong
+/// name with a correction, the skills that are off listed with
+/// `enabled: false`, and the checks of rule 11 of the test kit.
 ///
 /// Each test uses ``Fixture``: a temporary layer with one skill that is on
 /// and one that is off, and an unwatched registry over it.
@@ -24,15 +24,6 @@ struct SkillsGraphTests {
     /// An id that no skill has.
     private static let missingSkillID = "nosuchskill"
 
-    /// The skill that the probe of the `changes` subscription adds.
-    private static let addedSkillID = "charlie"
-
-    /// The canonical name of the subscription of the changes.
-    private static let changesField = "changes"
-
-    /// The alias of ``changesField`` that the endpoint rewrites.
-    private static let changesAlias = "skillChanges"
-
     /// The description of each fixture skill.
     private static let skillDescription = "Greets a person."
 
@@ -41,6 +32,9 @@ struct SkillsGraphTests {
 
     /// The placeholder summary of ``parameterName``.
     private static let parameterSummary = "[person]"
+
+    /// The code of an error of validation, for example of a wrong name.
+    private static let validationFailedCode = GraphQLToolkitError.unknownName(correction: "").code
 
     /// The GraphQL name of the project layer.
     private static let projectSource = "PROJECT"
@@ -53,23 +47,16 @@ struct SkillsGraphTests {
 
     // MARK: - Rule 11
 
-    /// The endpoint has the facts of a host, the response conventions of
-    /// the toolkit, rewrites `skill(name:)` to `skill(id:)` and the
-    /// subscription `skillChanges` to `changes`, and obeys each rule of
-    /// EXTRAS-9 with no exception: rule 9 too, the `changes` subscription
-    /// and the root `cursor`. The endpoint gives the codes of
-    /// `SkillsGraphError` and `SkillsGraphMarketplaceError`, for rule 8.
+    /// The endpoint has the facts of a host and the response conventions of
+    /// the toolkit, and obeys each rule of EXTRAS-9 with no exception: rule
+    /// 9 too, the `changes` subscription and the root `cursor`. The endpoint
+    /// gives the codes of `SkillsGraphError`, for rule 8.
     @Test func theEndpointConforms() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
-        let queryProbe = GraphQLAliasProbe(
-            query: "{ skill(name: \"\(Self.onSkillID)\") { id } }", from: "name", to: "id")
-        let subscriptionProbe = try await fixture.changesProbe()
 
         let problems = await GraphQLEndpointConformance.problems(
-            of: fixture.graph, scope: .sessionFolder, probes: [queryProbe, subscriptionProbe],
-            codes: SkillsGraphError.codes,
-            exceptions: [])
+            of: fixture.graph, scope: .sessionFolder, codes: SkillsGraphError.codes, exceptions: [])
 
         #expect(problems.isEmpty)
     }
@@ -152,16 +139,6 @@ struct SkillsGraphTests {
         #expect(skills.map { skill in skill["enabled"] as? Bool } == [true, false])
     }
 
-    /// `listSkills` is an alias of `skills`.
-    @Test func listSkillsIsAnAliasOfSkills() async throws {
-        let fixture = try Fixture()
-        defer { fixture.remove() }
-
-        let skills = try await fixture.list("{ listSkills { items { id } } }", at: "listSkills")
-
-        #expect(skills.map { skill in skill["id"] as? String } == [Self.onSkillID, Self.offSkillID])
-    }
-
     // MARK: - skill(id:)
 
     /// `skill(id:)` gives one skill, also one that is off.
@@ -187,27 +164,21 @@ struct SkillsGraphTests {
         #expect(reply.data?["skill"] is NSNull)
     }
 
-    /// `skill(name:)` is `skill(id:)`, and the response reports the rewrite.
-    @Test func skillTakesNameAsAnAliasOfID() async throws {
+    /// `skill(name:)` fails validation: the endpoint rewrites no name. The
+    /// correction names the real argument `id`, from the name hint of the
+    /// endpoint, because `name` is too far from `id` by spelling.
+    @Test func skillOfNameIsRefusedWithACorrectionThatNamesID() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
 
-        let reply = try await fixture.run("{ skill(name: \"\(Self.onSkillID)\") { id } }")
-        let skill = try #require(reply.data?["skill"] as? [String: Any])
+        let reply = try await GraphQLTestSupport.reply(
+            to: "{ skill(name: \"\(Self.onSkillID)\") { id } }", of: fixture.graph, viewer: nil)
 
-        #expect(skill["id"] as? String == Self.onSkillID)
-        #expect(reply.rewrites.contains { rewrite in rewrite["from"] as? String == "name" && rewrite["to"] as? String == "id" })
-    }
-
-    /// `getSkill` is an alias of `skill`.
-    @Test func getSkillIsAnAliasOfSkill() async throws {
-        let fixture = try Fixture()
-        defer { fixture.remove() }
-
-        let reply = try await fixture.run("{ getSkill(id: \"\(Self.onSkillID)\") { id } }")
-        let skill = try #require(reply.data?["getSkill"] as? [String: Any])
-
-        #expect(skill["id"] as? String == Self.onSkillID)
+        #expect(Set(reply.codes) == [Self.validationFailedCode])
+        #expect(
+            reply.corrections == [
+                #"Query.skill has no argument "name". Did you mean "id"? The arguments of Query.skill are: id."#
+            ])
     }
 
     // MARK: - Fixtures
@@ -220,9 +191,6 @@ struct SkillsGraphTests {
         /// The `errors` list.
         let errors: [[String: Any]]
 
-        /// The `extensions.rewrites` list.
-        let rewrites: [[String: Any]]
-
         /// Reads a response.
         ///
         /// - Parameter json: The JSON text of the response.
@@ -232,21 +200,18 @@ struct SkillsGraphTests {
             let object = try #require(try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any])
             data = object["data"] as? [String: Any]
             errors = object["errors"] as? [[String: Any]] ?? []
-            rewrites = (object["extensions"] as? [String: Any])?["rewrites"] as? [[String: Any]] ?? []
         }
     }
 
     /// A temporary layer with ``onSkillID`` and ``offSkillID``, an unwatched
     /// registry over it, and the endpoint over that registry.
     ///
-    /// A fake marketplace provider with no layer backs the registry, and each
-    /// update of the provider reloads the registry one time, thus
-    /// ``changesProbe()`` gives exactly one change.
+    /// A fake marketplace provider with no layer backs the registry.
     private struct Fixture {
         /// The temporary layer root.
         let root: URL
 
-        /// The provider whose updates reload the registry.
+        /// The provider of the marketplace layers of the registry: none.
         let provider = FakeMarketplaceProvider(layers: [])
 
         /// The endpoint under test.
@@ -261,42 +226,6 @@ struct SkillsGraphTests {
             try Self.writeSkill(id: SkillsGraphTests.onSkillID, extraFrontmatter: "", in: root)
             try Self.writeSkill(id: SkillsGraphTests.offSkillID, extraFrontmatter: "enabled: false\n", in: root)
             graph = try SkillsGraph(registry: provider.makeRegistry(projectRoot: root))
-        }
-
-        /// Makes the probe of the alias ``SkillsGraphTests/changesAlias`` of
-        /// the `changes` subscription for the conformance check.
-        ///
-        /// The probe resumes after the cursor of now. One reload that adds
-        /// ``SkillsGraphTests/addedSkillID`` then follows that cursor. The
-        /// reload of the provider runs in the task of the registry, thus the
-        /// function waits for the first response of a `changes` subscription
-        /// after that cursor. The change is then in the buffer of the change
-        /// log, thus the first response of the probe comes at once.
-        ///
-        /// - Returns: The probe, which expects the rewrite from the alias to
-        ///   `changes`.
-        /// - Throws: An error of the endpoint, of the file write, or a
-        ///   failure of `#require` when no change comes.
-        func changesProbe() async throws -> GraphQLAliasProbe {
-            let start = try await cursor()
-            try Self.writeSkill(id: SkillsGraphTests.addedSkillID, extraFrontmatter: "", in: root)
-            provider.publish(layers: [])
-            _ = try await GraphQLTestSupport.firstResponse(
-                of: "subscription { changes(after: \"\(start)\") { cursor } }", in: graph)
-            return GraphQLAliasProbe(
-                query: "subscription($after: String) { \(SkillsGraphTests.changesAlias)(after: $after) { cursor } }",
-                variables: ["after": .string(start)],
-                from: SkillsGraphTests.changesAlias,
-                to: SkillsGraphTests.changesField,
-                kind: .subscription)
-        }
-
-        /// Queries the root `cursor`.
-        ///
-        /// - Returns: The cursor of the newest change.
-        /// - Throws: An error of the endpoint, or a failure of `#require`.
-        func cursor() async throws -> String {
-            try #require(try await run("{ cursor }").data?["cursor"] as? String)
         }
 
         /// Runs one document with no viewer.

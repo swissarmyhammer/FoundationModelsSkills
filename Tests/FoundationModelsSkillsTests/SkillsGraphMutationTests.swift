@@ -247,16 +247,17 @@ struct SkillsGraphMutationTests {
         #expect(!fixture.skillFileExists(Self.userSkillID, in: .user))
     }
 
-    /// `removeSkill` and `deleteSkill` are aliases of `trashSkill`.
+    /// `removeSkill` and `deleteSkill` fail validation, and the skill stays:
+    /// the endpoint rewrites no name. The correction names `trashSkill`.
     @Test(arguments: ["removeSkill", "deleteSkill"])
-    func eachAliasOfTrashSkillMovesTheSkillToTheTrash(field: String) async throws {
+    func eachOtherNameOfTrashSkillIsRefusedAndTheSkillStays(field: String) async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
 
         let reply = try await fixture.run("mutation { \(field)(input: { id: \"\(Self.userSkillID)\" }) { trashID } }")
-        let skill = try #require(reply.data?[field] as? [String: Any])
 
-        #expect(skill["trashID"] is String && !fixture.skillFileExists(Self.userSkillID, in: .user))
+        #expect(reply.corrections.first?.contains(#"Did you mean "trashSkill""#) == true)
+        #expect(fixture.skillFileExists(Self.userSkillID, in: .user))
     }
 
     /// `trashSkill` gives the trashed copy, with its trash id, the time of the

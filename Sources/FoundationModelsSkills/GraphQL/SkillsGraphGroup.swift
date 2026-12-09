@@ -14,6 +14,27 @@ extension SkillsGraph {
     /// The Swift package that gives the group.
     static let owner = "FoundationModelsSkills"
 
+    /// The name hints of the group, in the names of the group: `Query` and
+    /// `Mutation` mean the root fields of the group, for example
+    /// `SkillsMutation` in the one composed schema of a host. A hint gives
+    /// the real name of a wrong name that is too far by spelling for the
+    /// nearest search. The wrong name still fails.
+    ///
+    /// - `get` gives `show`, and `show(name:)` gives `id`.
+    /// - `create` gives `add`, and `edit`, the verb of the tool, gives
+    ///   `update`.
+    /// - `remove` and `delete` give `trash`: a skill has no remove.
+    /// - `name` in each `input` that names one skill gives `id`
+    ///   (``idInputHints``).
+    static let groupNameHints = idInputHints.merging([
+        "Query.get": "show",
+        "Query.show.name": idName,
+        "Mutation.create": "add",
+        "Mutation.edit": "update",
+        "Mutation.remove": "trash",
+        "Mutation.delete": "trash",
+    ]) { input, _ in input }
+
     /// The group of this endpoint.
     ///
     /// The standard fields come from the noun table and the columns: `list`,
@@ -43,6 +64,7 @@ extension SkillsGraph {
                 GraphQLCatalogGroup.ExtraField(root: .query, packageField: "listResources", verb: "list", noun: "resource"),
                 GraphQLCatalogGroup.ExtraField(root: .query, packageField: "readResource", verb: "read", noun: "resource"),
             ],
+            nameHints: Self.groupNameHints,
             feeds: GraphQLCatalogGroup.feeds(ofGroup: Self.endpointName),
             fieldMarks: fieldMarks,
             endpoint: { [self] _ in self })
