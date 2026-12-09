@@ -42,8 +42,8 @@ comments:
   timestamp: 2026-12-09T11:22:56.536615+00:00
 depends_on:
 - 01M9ASSDAES7BY6AYC7BZR51W4
-position_column: doing
-position_ordinal: '8380'
+position_column: done
+position_ordinal: fff080
 title: 'Step 3: the tests of the 12 GraphQL-only operations go through the endpoint'
 ---
 ## Depends on

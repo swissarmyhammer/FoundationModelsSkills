@@ -14,8 +14,8 @@ comments:
 depends_on:
 - 01M9ASSDAES7BY6AYC7BZR51W4
 - 01M9ASSNPXD47KBNNRX8E57WJF
-position_column: doing
-position_ordinal: '8280'
+position_column: done
+position_ordinal: ffef80
 title: 'Step 3: the catalog test moves to the group check'
 ---
 ## Depends on

@@ -13,8 +13,8 @@ comments:
   timestamp: 2026-12-09T11:15:10.532218+00:00
 depends_on:
 - 01M9ASSDAES7BY6AYC7BZR51W4
-position_column: doing
-position_ordinal: '8180'
+position_column: done
+position_ordinal: ffee80
 title: 'Step 3: the field marks come from the field view'
 ---
 ## Depends on

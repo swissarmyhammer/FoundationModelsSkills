@@ -20,8 +20,8 @@ comments:
     - evidence: 2f38aaf; filter run SkillExposureTests|SkillsFieldMarkTests|SkillsGraphWorkTests|theGroupAndTheToolConform: 16 tests passed
     - next: review
   timestamp: 2026-12-09T11:15:06.906115+00:00
-position_column: doing
-position_ordinal: '80'
+position_column: done
+position_ordinal: ffed80
 title: 'Step 3: each skill operation states its exposure'
 ---
 ## Depends on

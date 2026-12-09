@@ -28,8 +28,8 @@ comments:
 depends_on:
 - 01M9ASSDAES7BY6AYC7BZR51W4
 - 01M9ASSNPXD47KBNNRX8E57WJF
-position_column: doing
-position_ordinal: '8480'
+position_column: done
+position_ordinal: fff180
 title: 'Step 3: the model text of the tool skills is generated; the docs follow'
 ---
 ## Depends on
