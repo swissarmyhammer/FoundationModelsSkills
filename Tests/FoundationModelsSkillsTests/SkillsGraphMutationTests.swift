@@ -441,18 +441,20 @@ struct SkillsGraphMutationTests {
     }
 
     /// `emptyTrash` of one id that the Trash holds and one id that it does not
-    /// hold deletes the one copy and names the other id.
-    @Test func emptyTrashNamesTheIDThatSelectsNoCopy() async throws {
+    /// hold deletes the one copy. An id that selects no trashed copy deletes nothing, and the payload
+    /// counts only the deleted copies: it has the shared form of the
+    /// contract, `count` and `ids` (the tool names the missing id).
+    @Test func emptyTrashCountsOnlyTheDeletedCopies() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
         _ = try await fixture.run(Self.trashDocument)
 
         let reply = try await fixture.run(
             "mutation { emptyTrash(input: { ids: [\"\(Self.userSkillID)\", \"\(Self.missingSkillID)\"] }) "
-                + "{ count missingIDs } }")
+                + "{ count ids } }")
         let payload = try #require(reply.data?["emptyTrash"] as? [String: Any])
 
-        #expect(payload["count"] as? Int == 1 && payload["missingIDs"] as? [String] == [Self.missingSkillID])
+        #expect(payload["count"] as? Int == 1 && payload["ids"] as? [String] == [Self.userSkillID])
     }
 
     /// `emptyTrash` of an id that the Trash does not hold gives `NOT_FOUND`.
