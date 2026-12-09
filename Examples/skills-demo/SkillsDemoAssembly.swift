@@ -12,11 +12,11 @@ enum SkillsDemoAssembly {
 
     /// Builds a `SkillsRegistry` over `FixtureStack.make()`.
     ///
-    /// - Parameter watchService: The watch service of the stack, or `nil` to
-    ///   watch no folder.
+    /// - Parameter watch: The watch of the stack, or `.none` to watch no
+    ///   folder.
     /// - Returns: The assembled registry.
-    static func makeRegistry(watchService: DotfolderWatchService?) -> SkillsRegistry {
-        SkillsRegistry(stack: FixtureStack.make(), mode: .open, watchService: watchService)
+    static func makeRegistry(watch: SkillsRegistry.Watch) -> SkillsRegistry {
+        SkillsRegistry(stack: FixtureStack.make(), mode: .open, watch: watch)
     }
 
     /// Builds the fused `skills` tool over `registry`, through the one-call

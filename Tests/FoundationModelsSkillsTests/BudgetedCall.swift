@@ -40,7 +40,7 @@ enum BudgetedCall {
     }
 
     /// A session sink that drops each event.
-    private struct SilentSink: OperationEventSink {
+    struct SilentSink: OperationEventSink {
         /// Drops `event`.
         ///
         /// - Parameter event: The event.

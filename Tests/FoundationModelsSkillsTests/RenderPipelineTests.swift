@@ -130,7 +130,7 @@ struct RenderPipelineTests {
         ])
         try ReloadTestSupport.writeSkillFile(
             id: includingSkillID, in: root, descriptionSuffix: descriptionSuffix, body: body)
-        let registry = SkillsRegistry(layers: [DotfolderStack.Layer(source: .project, root: root)], mode: .open)
+        let registry = SkillsRegistry(layers: [DotfolderStack.Layer(source: .project, root: root)], mode: .open, watch: .none)
         return (registry: registry, root: root)
     }
 

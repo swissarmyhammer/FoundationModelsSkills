@@ -37,7 +37,7 @@ enum TemplateContextTestSupport {
         ) { _, more in more }
         let root = try MarketplaceTestSupport.makeTempDirectory(withFiles: layerFiles)
         let registry = SkillsRegistry(
-            layers: [DotfolderStack.Layer(source: .project, root: root)], mode: .open, templateContext: templateContext)
+            layers: [DotfolderStack.Layer(source: .project, root: root)], mode: .open, watch: .none, templateContext: templateContext)
         return (registry, root)
     }
 }

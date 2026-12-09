@@ -27,7 +27,7 @@ struct MarketplaceLocalSourceTests {
         let layer = try #require(fixture.store.marketplaceLayers().first)
         #expect(layer.layer.root.path == folder.appendingPathComponent("skills").path)
         #expect(layer.isWatchable, "a folder on this computer is watched as a local layer")
-        #expect(try await fixture.makeRegistry().call(id: Self.skillID).contains("local folder body"))
+        #expect(try await fixture.makeRegistry(watch: .none).call(id: Self.skillID).contains("local folder body"))
         #expect(await transport.remoteHeadCount == 0)
         #expect(await transport.fetchCount == 0)
         #expect(try Self.entryCount(ofDirectory: fixture.cacheDirectory) == 0)
@@ -43,7 +43,7 @@ struct MarketplaceLocalSourceTests {
 
         let layer = try #require(fixture.store.marketplaceLayers().first)
         #expect(layer.layer.root.path == inner.path)
-        #expect(try await fixture.makeRegistry().call(id: Self.skillID).contains("library body"))
+        #expect(try await fixture.makeRegistry(watch: .none).call(id: Self.skillID).contains("library body"))
     }
 
     @Test func aSelectionOtherThanAllOverALocalFolderGivesADiagnosticAndIsIgnored() async throws {
@@ -52,7 +52,7 @@ struct MarketplaceLocalSourceTests {
         let source = MarketplaceSource(Self.url(ofFolder: folder), select: .skills(["other"]))
         let fixture = try MarketplaceStoreFixture(sources: [source])
 
-        #expect(try await fixture.makeRegistry().call(id: Self.skillID).contains("local folder body"))
+        #expect(try await fixture.makeRegistry(watch: .none).call(id: Self.skillID).contains("local folder body"))
         #expect(
             fixture.store.diagnostics.contains {
                 $0.severity == .warning && $0.message.contains("select")
@@ -72,7 +72,7 @@ struct MarketplaceLocalSourceTests {
         let fixture = try MarketplaceStoreFixture(
             sources: [MarketplaceSource(Self.url(ofFolder: folder))])
         let watch = ReloadTestSupport.GivenWatch()
-        let registry = fixture.makeRegistry(watchService: watch.service)
+        let registry = fixture.makeRegistry(watch: .service(watch.service))
         await watch.makeLive(of: registry)
         #expect(await registry.watchStates.count == Self.watchedRootCount)
 
@@ -108,7 +108,7 @@ struct MarketplaceLocalSourceTests {
         let provider = FakeMarketplaceProvider(
             layers: [MarketplaceTestSupport.makeMarketplaceLayer(root: root, id: "cached", sha: "sha-1")])
         let watch = ReloadTestSupport.GivenWatch()
-        let registry = provider.makeRegistry(projectRoot: localRoot, watchService: watch.service)
+        let registry = provider.makeRegistry(projectRoot: localRoot, watch: .service(watch.service))
 
         await registry.watchStarted()
         await registry.stopWatching()
@@ -125,7 +125,7 @@ struct MarketplaceLocalSourceTests {
         let layer = try #require(seed.store.marketplaceLayers().first)
         #expect(layer.provenance.sha == seed.seededSha)
         #expect(layer.layer.root.path.hasPrefix(seed.seedDirectory.path))
-        #expect(try await seed.fixture.makeRegistry().call(id: Self.skillID).contains("seed body"))
+        #expect(try await seed.fixture.makeRegistry(watch: .none).call(id: Self.skillID).contains("seed body"))
     }
 
     @Test func anUpdateOfASeedEntryWritesNothingAndGivesADiagnostic() async throws {

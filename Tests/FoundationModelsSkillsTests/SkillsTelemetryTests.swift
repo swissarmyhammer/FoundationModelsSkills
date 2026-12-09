@@ -43,7 +43,7 @@ struct SkillsTelemetryTests {
 
     @Test func oneAnswerGivesOneSearchSpanAndOneEnterRecord() async throws {
         let capture = TelemetryRecording()
-        let registry = SkillsRegistry(roots: [Self.projectSkillsRoot], mode: .open)
+        let registry = SkillsRegistry(roots: [Self.projectSkillsRoot], mode: .open, watch: .none)
         let agent = SkillSearchAgent(
             searcher: MetadataSearcher(items: registry.metadata().filter(\.isModelVisible)),
             visibilityPredicate: { $0.isModelVisible }, telemetry: capture.telemetry)
@@ -114,7 +114,7 @@ struct SkillsTelemetryTests {
         let capture = TelemetryRecording()
         let registry = SkillsRegistry(
             layers: [DotfolderStack.Layer(source: .project, root: root)], mode: .open, policy: RenderPolicy(),
-            watchService: nil,
+            watch: .none,
             telemetry: capture.telemetry)
         let initialSpans = capture.spans(named: SkillsTracing.SpanName.catalogLoad)
 
@@ -149,7 +149,7 @@ struct SkillsTelemetryTests {
         let capture = TelemetryRecording()
         let registry = SkillsRegistry(
             layers: [DotfolderStack.Layer(source: .project, root: root)], mode: .open, policy: RenderPolicy(),
-            watchService: nil, telemetry: capture.telemetry)
+            watch: .none, telemetry: capture.telemetry)
 
         let preloaded = await registry.preloadedBodies()
 
@@ -166,7 +166,7 @@ struct SkillsTelemetryTests {
     /// - Returns: The registry.
     private static func fixtureRegistry(telemetry: SkillsTracing.Telemetry) -> SkillsRegistry {
         SkillsRegistry(
-            layers: FixtureLibrary.stack().layers, mode: .open, policy: RenderPolicy(), watchService: nil,
+            layers: FixtureLibrary.stack().layers, mode: .open, policy: RenderPolicy(), watch: .none,
             telemetry: telemetry)
     }
 }

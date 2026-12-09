@@ -56,7 +56,7 @@ enum FixtureLibrary {
     /// hermetic.
     ///
     /// - Parameter thisFile: Forwarded to `root(thisFile:)`.
-    /// - Returns: The fixture stack, ready for `SkillsRegistry(stack:mode:)`.
+    /// - Returns: The fixture stack, ready for `SkillsRegistry(stack:mode:, watch: .none)`.
     static func stack(thisFile: String = #filePath) -> DotfolderStack {
         let libraryRoot = root(thisFile: thisFile)
         return DotfolderStack(
@@ -211,7 +211,7 @@ enum FixtureLibrary {
     ///
     /// - Returns: A new registry over the project fixture root.
     static func makeProjectRegistry() -> SkillsRegistry {
-        SkillsRegistry(roots: [url(relativePath: projectSkillsPath)], mode: .open)
+        SkillsRegistry(roots: [url(relativePath: projectSkillsPath)], mode: .open, watch: .none)
     }
 
     /// The path of the project fixture root, relative to `root(thisFile:)`.

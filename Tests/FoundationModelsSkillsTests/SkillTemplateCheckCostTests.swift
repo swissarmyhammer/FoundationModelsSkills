@@ -31,7 +31,7 @@ struct SkillTemplateCheckCostTests {
             for id in SkillTemplateCheckCostTests.taggedIDs {
                 try ReloadTestSupport.writeSkillFile(id: id, in: root, body: "Hello {{ hostname }}.")
             }
-            registry = SkillsRegistry(roots: [root], mode: .open)
+            registry = SkillsRegistry(roots: [root], mode: .open, watch: .none)
         }
 
         func remove() {
@@ -75,7 +75,7 @@ struct SkillTemplateCheckCostTests {
         let root = try HotReloadTestSupport.makeTempDirectory()
         defer { LayerFixtureSupport.removeDirectories([root]) }
         try ReloadTestSupport.writeSkillFile(id: Self.brokenID, in: root, body: "Hello {% if %}.")
-        let registry = SkillsRegistry(roots: [root], mode: .open)
+        let registry = SkillsRegistry(roots: [root], mode: .open, watch: .none)
         let failedRender = SkillDiagnostic.Code.failedRender.rawValue
 
         let listed = registry.catalogDiagnostics

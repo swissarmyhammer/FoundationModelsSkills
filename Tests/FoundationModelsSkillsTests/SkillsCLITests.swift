@@ -88,7 +88,7 @@ struct SkillsCLITests {
         // `skill use` dispatches through the exact same
         // `call(id:arguments:)` render call the model surface uses, thus the
         // sandboxed mode leaves the injection of the body unchanged here too.
-        let registry = SkillsRegistry(roots: [Self.projectSkillsRoot], mode: .sandboxed)
+        let registry = SkillsRegistry(roots: [Self.projectSkillsRoot], mode: .sandboxed, watch: .none)
         let driver = try SkillsCLI.makeDriver(registry: registry)
 
         let result = await driver.run(arguments: ["skill", "use", "--id", "git-context"])

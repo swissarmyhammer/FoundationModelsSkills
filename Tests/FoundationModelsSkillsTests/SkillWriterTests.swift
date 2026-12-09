@@ -235,7 +235,7 @@ struct SkillWriterTests {
     @Test func addInTheUserLayerOfARegistryOverBareRootsGivesACorrective() throws {
         let root = try WatcherTestSupport.makeTempDirectory()
         defer { LayerFixtureSupport.removeDirectories([root]) }
-        let writer = SkillWriter(registry: SkillsRegistry(roots: [root], mode: .open))
+        let writer = SkillWriter(registry: SkillsRegistry(roots: [root], mode: .open, watch: .none))
 
         let refusal = Self.refusal { try writer.add(name: Self.skillName, skillMarkdown: Self.markdown()) }
 
@@ -1001,7 +1001,7 @@ private struct WriterFixture {
         self.sources = sources
         directories = try LayerFixtureSupport.makeLayerDirectories(count: sources.count)
         registry = SkillsRegistry(
-            layers: zip(sources, directories).map { DotfolderStack.Layer(source: $0, root: $1) }, mode: .open)
+            layers: zip(sources, directories).map { DotfolderStack.Layer(source: $0, root: $1) }, mode: .open, watch: .none)
     }
 
     /// Removes each layer folder.

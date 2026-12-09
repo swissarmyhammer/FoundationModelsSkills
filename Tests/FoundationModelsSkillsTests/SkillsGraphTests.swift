@@ -223,7 +223,7 @@ struct SkillsGraphTests {
             root = try HotReloadTestSupport.makeTempDirectory()
             try Self.writeSkill(id: SkillsGraphTests.onSkillID, extraFrontmatter: "", in: root)
             try Self.writeSkill(id: SkillsGraphTests.offSkillID, extraFrontmatter: "enabled: false\n", in: root)
-            graph = try SkillsGraph(registry: provider.makeRegistry(projectRoot: root))
+            graph = try SkillsGraph(registry: provider.makeRegistry(projectRoot: root, watch: .none))
         }
 
         /// Runs one document with no viewer.
@@ -232,7 +232,7 @@ struct SkillsGraphTests {
         /// - Returns: The parsed response.
         /// - Throws: An error of the endpoint, or of the parse.
         func run(_ query: String) async throws -> Reply {
-            try Reply(json: await graph.execute(query: query, variables: [:], operationName: nil, viewer: nil))
+            try Reply(json: await GraphQLTestSupport.response(to: query, of: graph))
         }
 
         /// Runs one document that must give a page, with no error.

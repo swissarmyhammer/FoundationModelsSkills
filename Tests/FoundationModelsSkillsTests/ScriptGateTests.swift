@@ -162,6 +162,6 @@ struct ScriptGateTests {
                 root: marketplaceRoot, id: Self.marketplaceID, sha: Self.marketplaceSHA)
         ])
         return try ResourceTestSupport.makeContext(
-            registry: SkillsRegistry(marketplaces: provider, stack: stack, mode: mode))
+            registry: SkillsRegistry(marketplaces: provider, stack: stack, mode: mode, watch: .none))
     }
 }

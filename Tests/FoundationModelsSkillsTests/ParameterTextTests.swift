@@ -31,7 +31,7 @@ struct ParameterTextTests {
     /// difference needs one text for all its operations, or an entry with a
     /// reason.
     @Test func onlyTheParametersOfTheGoldenListHaveDifferentTexts() async throws {
-        let registry = SkillsRegistry(roots: [], mode: .open)
+        let registry = SkillsRegistry(roots: [], mode: .open, watch: .none)
         let tool = try await SkillsTool.make(registry: registry, sandboxProbe: .fixed(false))
 
         let differences = tool.operationTool.parameterTextDifferences

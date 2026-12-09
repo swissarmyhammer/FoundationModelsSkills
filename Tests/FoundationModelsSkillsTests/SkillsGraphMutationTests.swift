@@ -743,7 +743,7 @@ struct SkillsGraphMutationTests {
                 id: SkillsGraphMutationTests.userSkillID,
                 extraFrontmatter: "\(SkillsGraphMutationTests.keptFrontmatterLine)\n", in: directories[1])
             registry = SkillsRegistry(
-                layers: zip(sources, directories).map { DotfolderStack.Layer(source: $0, root: $1) }, mode: .open)
+                layers: zip(sources, directories).map { DotfolderStack.Layer(source: $0, root: $1) }, mode: .open, watch: .none)
             graph = try SkillsGraph(registry: registry)
         }
 

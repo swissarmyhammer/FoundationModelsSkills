@@ -327,7 +327,7 @@ private struct WriteFixture {
     init() throws {
         directories = try LayerFixtureSupport.makeLayerDirectories(count: Self.sources.count)
         registry = SkillsRegistry(
-            layers: zip(Self.sources, directories).map { DotfolderStack.Layer(source: $0, root: $1) }, mode: .open)
+            layers: zip(Self.sources, directories).map { DotfolderStack.Layer(source: $0, root: $1) }, mode: .open, watch: .none)
         tool = try SkillsTool.make(context: ResourceTestSupport.makeContext(registry: registry))
     }
 

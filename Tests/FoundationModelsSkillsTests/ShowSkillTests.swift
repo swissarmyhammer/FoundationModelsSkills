@@ -89,7 +89,7 @@ struct ShowSkillTests {
                     "---\nname: \(id)\ndescription: \(ShowSkillTests.skillDescription)\n\(enabledLine)---\n\(ShowSkillTests.body)\n",
                     at: "\(id)/\(SkillDiscovery.skillFileName)", in: root)
             }
-            registry = SkillsRegistry(layers: [DotfolderStack.Layer(source: .user, root: root)], mode: .open)
+            registry = SkillsRegistry(layers: [DotfolderStack.Layer(source: .user, root: root)], mode: .open, watch: .none)
             tool = try SkillsTool.make(context: ResourceTestSupport.makeContext(registry: registry))
         }
 

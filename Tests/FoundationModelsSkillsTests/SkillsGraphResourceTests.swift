@@ -55,7 +55,7 @@ struct SkillsGraphResourceTests {
                     "content", at: String(format: "\(SkillsGraphResourceTests.pagedID)/scripts/file-%02d.sh", number),
                     in: root)
             }
-            context = try FixtureLibrary.makeSkillsToolContext(registry: SkillsRegistry(roots: [root], mode: .open))
+            context = try FixtureLibrary.makeSkillsToolContext(registry: SkillsRegistry(roots: [root], mode: .open, watch: .none))
             graph = try #require(try SkillsTool.make(context: context).graphQLEndpoints.first as? SkillsGraph)
         }
 

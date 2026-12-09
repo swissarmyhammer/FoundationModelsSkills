@@ -124,7 +124,10 @@ struct SkillEnablementWriteTests {
         let graph = try SkillsGraph(registry: fixture.registry)
         let start = try await GraphQLTestSupport.cursor(of: graph)
 
-        _ = try await fixture.update("enabled: false")
+        let update = try await fixture.update("enabled: false")
+        // The wait for the event has no end when the update writes nothing,
+        // thus the update must pass first.
+        try #require(update.codes.isEmpty, "the update gave \(update.codes)")
         let event = try await GraphQLTestSupport.firstChangeEvent(after: start, in: graph)
 
         #expect(event["changed"] as? [String] == [Self.skillID])
@@ -193,7 +196,7 @@ struct SkillEnablementWriteTests {
         init() throws {
             directories = try LayerFixtureSupport.makeLayerDirectories(count: sources.count)
             registry = SkillsRegistry(
-                layers: zip(sources, directories).map { DotfolderStack.Layer(source: $0, root: $1) }, mode: .open)
+                layers: zip(sources, directories).map { DotfolderStack.Layer(source: $0, root: $1) }, mode: .open, watch: .none)
             graph = try SkillsGraph(registry: registry)
         }
 

@@ -476,24 +476,43 @@ public struct SkillsRegistry: Sendable {
 
     // MARK: - Construction
 
-    /// Creates a registry with an explicit telemetry and an explicit watch
-    /// service. Internal: a test gives a service with fake changes.
+    /// The watch of the layer roots of a registry. The caller always states
+    /// it: a host gives its one watch service, and a registry that watches no
+    /// folder says `.none`.
+    public enum Watch: Sendable {
+        /// Watch each layer root through the one watch service of the host.
+        case service(DotfolderWatchService)
+        /// Watch no folder. The catalog changes only on `reload()` and on an
+        /// update of the marketplaces.
+        case none
+
+        /// The watch service, or `nil` for `.none`.
+        var service: DotfolderWatchService? {
+            switch self {
+            case .service(let service): service
+            case .none: nil
+            }
+        }
+    }
+
+    /// Creates a registry with an explicit telemetry and an explicit watch.
+    /// Internal: a test gives a service with fake changes.
     ///
     /// - Parameters:
     ///   - layers: The layers, lowest precedence first.
     ///   - mode: The mode of the tools of the host.
     ///   - policy: The render policy.
-    ///   - watchService: The watch service of every layer root, or `nil` to
-    ///     watch no folder.
+    ///   - watch: The watch of every layer root, or `.none` to watch no
+    ///     folder.
     ///   - telemetry: The tracer, the metrics factory and the logger.
     ///   - templateContext: The session template context of every render.
     init(
-        layers: [DotfolderStack.Layer], mode: ToolMode, policy: RenderPolicy, watchService: DotfolderWatchService?,
+        layers: [DotfolderStack.Layer], mode: ToolMode, policy: RenderPolicy, watch: Watch,
         telemetry: SkillsTracing.Telemetry, templateContext: [String: TemplateValue] = [:]
     ) {
         self.init(
             source: LayerSource(plan: { LayerPlan(localLayers: layers) }, marketplaceUpdates: nil),
-            mode: mode, policy: policy, watchService: watchService, telemetry: telemetry,
+            mode: mode, policy: policy, watchService: watch.service, telemetry: telemetry,
             templateContext: templateContext)
     }
 
@@ -502,68 +521,68 @@ public struct SkillsRegistry: Sendable {
     /// Creates a registry over `roots`, each one an untrusted layer, lowest
     /// precedence first, and builds its catalog once, immediately.
     ///
-    /// With a `watchService`, the registry watches each root and rebuilds
-    /// its catalog once for each change. A host gives its one
+    /// With `.service`, the registry watches each root and rebuilds its
+    /// catalog once for each change. A host gives its one
     /// `DotfolderWatchService`, so that one FSEvents stream watches the
-    /// folders of all its packages. With no service (the default), the
-    /// catalog changes only on `reload()`.
+    /// folders of all its packages. With `.none`, the catalog changes only
+    /// on `reload()`.
     ///
     /// - Parameters:
     ///   - roots: The layer roots, lowest precedence first.
     ///   - mode: The mode of the tools of the host.
     ///   - policy: The render policy.
-    ///   - watchService: The watch service of the host, or `nil` to watch no
-    ///     folder.
+    ///   - watch: The watch of the layer roots: `.service` with the one
+    ///     watch service of the host, or `.none` to watch no folder.
     ///   - templateContext: The session template context of every render.
     public init(
         roots: [URL], mode: ToolMode, policy: RenderPolicy = RenderPolicy(),
-        watchService: DotfolderWatchService? = nil, templateContext: [String: TemplateValue] = [:]
+        watch: Watch, templateContext: [String: TemplateValue] = [:]
     ) {
         self.init(
-            layers: Self.untrustedLayers(for: roots), mode: mode, policy: policy, watchService: watchService,
+            layers: Self.untrustedLayers(for: roots), mode: mode, policy: policy, watch: watch,
             templateContext: templateContext)
     }
 
     /// Creates a registry over the layers of a stack, and builds its catalog
-    /// once, immediately. With a `watchService`, it watches each layer root.
+    /// once, immediately. With `.service`, it watches each layer root.
     ///
     /// - Parameters:
     ///   - stack: The stack of the layers.
     ///   - mode: The mode of the tools of the host.
     ///   - policy: The render policy.
-    ///   - watchService: The watch service of the host, or `nil` to watch no
-    ///     folder.
+    ///   - watch: The watch of the layer roots: `.service` with the one
+    ///     watch service of the host, or `.none` to watch no folder.
     ///   - templateContext: The session template context of every render.
     public init(
         stack: DotfolderStack, mode: ToolMode, policy: RenderPolicy = RenderPolicy(),
-        watchService: DotfolderWatchService? = nil, templateContext: [String: TemplateValue] = [:]
+        watch: Watch, templateContext: [String: TemplateValue] = [:]
     ) {
-        self.init(layers: stack.layers, mode: mode, policy: policy, watchService: watchService, templateContext: templateContext)
+        self.init(layers: stack.layers, mode: mode, policy: policy, watch: watch, templateContext: templateContext)
     }
 
     /// Creates a registry over some layers, lowest precedence first, and
-    /// builds its catalog once, immediately. With a `watchService`, it
+    /// builds its catalog once, immediately. With `.service`, it
     /// watches each layer root.
     ///
     /// - Parameters:
     ///   - layers: The layers, lowest precedence first.
     ///   - mode: The mode of the tools of the host.
     ///   - policy: The render policy.
-    ///   - watchService: The watch service of the host, or `nil` to watch no
-    ///     folder.
+    ///   - watch: The watch of the layer roots: `.service` with the one
+    ///     watch service of the host, or `.none` to watch no folder.
     ///   - templateContext: The session template context of every render.
     public init(
         layers: [DotfolderStack.Layer], mode: ToolMode, policy: RenderPolicy = RenderPolicy(),
-        watchService: DotfolderWatchService? = nil, templateContext: [String: TemplateValue] = [:]
+        watch: Watch, templateContext: [String: TemplateValue] = [:]
     ) {
         self.init(
-            layers: layers, mode: mode, policy: policy, watchService: watchService,
+            layers: layers, mode: mode, policy: policy, watch: watch,
             telemetry: SkillsTracing.Telemetry(), templateContext: templateContext)
     }
 
     /// Creates a registry over the marketplace layers and a stack, and builds
     /// its catalog once, immediately. It rebuilds on each update of the
-    /// provider. With a `watchService`, it also watches each local root and
+    /// provider. With `.service`, it also watches each local root and
     /// the root of each marketplace layer that a folder on this computer
     /// backs.
     ///
@@ -572,12 +591,12 @@ public struct SkillsRegistry: Sendable {
     ///   - stack: The stack of the local layers.
     ///   - mode: The mode of the tools of the host.
     ///   - policy: The render policy.
-    ///   - watchService: The watch service of the host, or `nil` to watch no
-    ///     folder.
+    ///   - watch: The watch of the layer roots: `.service` with the one
+    ///     watch service of the host, or `.none` to watch no folder.
     ///   - templateContext: The session template context of every render.
     public init(
         marketplaces: some MarketplaceLayerProviding, stack: DotfolderStack, mode: ToolMode,
-        policy: RenderPolicy = RenderPolicy(), watchService: DotfolderWatchService? = nil,
+        policy: RenderPolicy = RenderPolicy(), watch: Watch,
         templateContext: [String: TemplateValue] = [:]
     ) {
         let localLayers = stack.layers
@@ -588,7 +607,7 @@ public struct SkillsRegistry: Sendable {
                         marketplaceLayers: marketplaces.marketplaceLayers(), localLayers: localLayers)
                 },
                 marketplaceUpdates: marketplaces.layerUpdates),
-            mode: mode, policy: policy, watchService: watchService, telemetry: SkillsTracing.Telemetry(),
+            mode: mode, policy: policy, watchService: watch.service, telemetry: SkillsTracing.Telemetry(),
             templateContext: templateContext)
     }
 

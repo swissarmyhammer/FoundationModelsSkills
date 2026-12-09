@@ -145,7 +145,7 @@ struct SearchListPlainTextTests {
     ///
     /// - Returns: The registry that the tool and the expected text share.
     private static func makeFixtureRegistry() -> SkillsRegistry {
-        SkillsRegistry(stack: FixtureLibrary.stack(), mode: .open)
+        SkillsRegistry(stack: FixtureLibrary.stack(), mode: .open, watch: .none)
     }
 
     /// Builds the fused tool with a selection double that chooses

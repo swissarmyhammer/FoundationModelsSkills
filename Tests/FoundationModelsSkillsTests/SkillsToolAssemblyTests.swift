@@ -260,7 +260,7 @@ struct SkillsToolAssemblyTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let model = ScriptedLanguageModel(Self.proseAnswer)
 
-        let tool = try await SkillsTool.make(registry: SkillsRegistry(roots: [root], mode: .open), model: model)
+        let tool = try await SkillsTool.make(registry: SkillsRegistry(roots: [root], mode: .open, watch: .none), model: model)
         let answer = try await Self.searchText(through: tool, query: Self.anyQuery)
 
         #expect(answer == "No skills are available.")
@@ -358,7 +358,7 @@ struct SkillsToolAssemblyTests {
     /// - Parameter mode: The tool mode of the registry. Defaults to `.open`.
     /// - Returns: The registry every case in this suite hands to a factory.
     private static func makeFixtureRegistry(mode: ToolMode = .open) -> SkillsRegistry {
-        SkillsRegistry(stack: FixtureLibrary.stack(), mode: mode)
+        SkillsRegistry(stack: FixtureLibrary.stack(), mode: mode, watch: .none)
     }
 
     /// The answer the selection cases give to their `ScriptedLanguageModel`:

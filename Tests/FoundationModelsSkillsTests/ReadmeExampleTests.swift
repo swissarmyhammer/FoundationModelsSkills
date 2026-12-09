@@ -61,7 +61,7 @@ struct ReadmeExampleTests {
             userDirectory: userConfigURL)
         // `.open` runs shell injection and scripts. An App Sandbox host gives `.sandboxed`.
         // The host gives its one `DotfolderWatchService`, so that one stream watches each package.
-        let registry = SkillsRegistry(stack: stack, mode: .open, watchService: hostWatchService)
+        let registry = SkillsRegistry(stack: stack, mode: .open, watch: .service(hostWatchService))
 
         // One fused tool for the full catalog: search, list, use, resources, scripts.
         // The model you supply runs the selection tier. Nothing is hardcoded.
@@ -93,7 +93,7 @@ struct ReadmeExampleTests {
     /// the README names. `SkillsToolAssemblyTests` imports `Operations`,
     /// thus it shows nothing about the import surface a host lives with.
     @Test func theNoModelFormOfTheFactoryRanksTheFixtureCatalogWithNoModel() async throws {
-        let registry = SkillsRegistry(stack: FixtureLibrary.stack(), mode: .open)
+        let registry = SkillsRegistry(stack: FixtureLibrary.stack(), mode: .open, watch: .none)
 
         let skillsTool = try await SkillsTool.make(registry: registry)
         let answer = try await skillsTool.call(

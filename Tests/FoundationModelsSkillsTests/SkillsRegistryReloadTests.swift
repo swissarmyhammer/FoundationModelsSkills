@@ -31,7 +31,7 @@ struct SkillsRegistryReloadTests {
         try ReloadTestSupport.writeSkillFile(id: "editable-skill", in: root, descriptionSuffix: "before edit")
 
         let watch = ReloadTestSupport.GivenWatch()
-        let registry = SkillsRegistry(roots: [root], mode: .open, watchService: watch.service)
+        let registry = SkillsRegistry(roots: [root], mode: .open, watch: .service(watch.service))
         await watch.makeLive(of: registry)
 
         var published = registry.onReload.makeAsyncIterator()
@@ -63,7 +63,7 @@ struct SkillsRegistryReloadTests {
             id: "preload-skill", in: root, extraFrontmatter: "preload: true\n", body: "Preload body v1.")
 
         let watch = ReloadTestSupport.GivenWatch()
-        let registry = SkillsRegistry(roots: [root], mode: .open, watchService: watch.service)
+        let registry = SkillsRegistry(roots: [root], mode: .open, watch: .service(watch.service))
         #expect(await registry.preloadedBodies().contains("Preload body v1."))
         #expect(registry.diagnostics.isEmpty)
         await watch.makeLive(of: registry)
@@ -107,7 +107,7 @@ struct SkillsRegistryReloadTests {
         try ReloadTestSupport.writeSkillFile(id: "well-formed-skill", in: root)
 
         let watch = ReloadTestSupport.GivenWatch()
-        let registry = SkillsRegistry(roots: [root], mode: .open, watchService: watch.service)
+        let registry = SkillsRegistry(roots: [root], mode: .open, watch: .service(watch.service))
         #expect(registry.diagnostics.isEmpty)
         await watch.makeLive(of: registry)
 
@@ -145,7 +145,7 @@ struct SkillsRegistryReloadTests {
         try ReloadTestSupport.writeSkillFile(id: "callable-skill", in: root, body: "v1")
 
         let watch = ReloadTestSupport.GivenWatch()
-        let registry = SkillsRegistry(roots: [root], mode: .open, watchService: watch.service)
+        let registry = SkillsRegistry(roots: [root], mode: .open, watch: .service(watch.service))
         await watch.makeLive(of: registry)
 
         try ReloadTestSupport.writeSkillFile(id: "callable-skill", in: root, body: "v2")
@@ -165,7 +165,7 @@ struct SkillsRegistryReloadTests {
         try ReloadTestSupport.writeSkillFile(id: "existing-skill", in: root, descriptionSuffix: "v1")
 
         let watch = ReloadTestSupport.GivenWatch()
-        let registry = SkillsRegistry(roots: [root], mode: .open, watchService: watch.service)
+        let registry = SkillsRegistry(roots: [root], mode: .open, watch: .service(watch.service))
         await watch.makeLive(of: registry)
 
         try ReloadTestSupport.writeSkillFile(id: "new-skill", in: root, descriptionSuffix: "v1")
@@ -183,7 +183,7 @@ struct SkillsRegistryReloadTests {
         try ReloadTestSupport.writeSkillFile(id: "doomed-skill", in: root, descriptionSuffix: "v1")
 
         let watch = ReloadTestSupport.GivenWatch()
-        let registry = SkillsRegistry(roots: [root], mode: .open, watchService: watch.service)
+        let registry = SkillsRegistry(roots: [root], mode: .open, watch: .service(watch.service))
         await watch.makeLive(of: registry)
 
         try FileManager.default.removeItem(at: root.appendingPathComponent("doomed-skill", isDirectory: true))
@@ -219,7 +219,7 @@ struct SkillsRegistryReloadTests {
             try ReloadTestSupport.writeSkillFile(id: id, in: root, descriptionSuffix: "v1")
         }
 
-        let registry = SkillsRegistry(roots: [root], mode: .open, watchService: nil)
+        let registry = SkillsRegistry(roots: [root], mode: .open, watch: .none)
         let writerFinished = Atomic<Bool>(false)
 
         try await withThrowingTaskGroup(of: Void.self) { group in
@@ -271,14 +271,14 @@ struct SkillsRegistryReloadTests {
         } while !writerFinished.load(ordering: .acquiring)
     }
 
-    // MARK: - watchService: nil performs no watching
+    // MARK: - A registry with the watch `.none` watches no folder
 
-    @Test func watchDefaultsToFalseWhenOmitted() throws {
+    @Test func aRegistryWithNoWatchFollowsNoChange() throws {
         let root = try WatcherTestSupport.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: "static-skill", in: root, descriptionSuffix: "v1")
 
-        let registry = SkillsRegistry(roots: [root], mode: .open)
+        let registry = SkillsRegistry(roots: [root], mode: .open, watch: .none)
 
         #expect(!registry.isFollowingChanges)
     }
@@ -291,7 +291,7 @@ struct SkillsRegistryReloadTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: "static-skill", in: root, descriptionSuffix: "before edit")
 
-        let registry = SkillsRegistry(roots: [root], mode: .open, watchService: nil)
+        let registry = SkillsRegistry(roots: [root], mode: .open, watch: .none)
         try ReloadTestSupport.writeSkillFile(id: "static-skill", in: root, descriptionSuffix: "after edit")
 
         let entry = try #require(registry.metadata().first { $0.id == "static-skill" })
@@ -310,7 +310,7 @@ struct SkillsRegistryReloadTests {
     @Test func reloadPutsAWrittenSkillIntoMetadataBeforeItReturns() throws {
         let root = try WatcherTestSupport.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
-        let registry = SkillsRegistry(roots: [root], mode: .open, watchService: nil)
+        let registry = SkillsRegistry(roots: [root], mode: .open, watch: .none)
 
         try ReloadTestSupport.writeSkillFile(id: "written-skill", in: root)
         registry.reload()
@@ -325,7 +325,7 @@ struct SkillsRegistryReloadTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(
             id: "editable-skill", in: root, descriptionSuffix: "before edit")
-        let registry = SkillsRegistry(roots: [root], mode: .open, watchService: nil)
+        let registry = SkillsRegistry(roots: [root], mode: .open, watch: .none)
 
         try ReloadTestSupport.writeSkillFile(
             id: "editable-skill", in: root, descriptionSuffix: "after edit")
@@ -343,7 +343,7 @@ struct SkillsRegistryReloadTests {
         try ReloadTestSupport.writeSkillFile(
             id: "editable-skill", in: root, descriptionSuffix: "before edit")
         let watch = ReloadTestSupport.GivenWatch()
-        let registry = SkillsRegistry(roots: [root], mode: .open, watchService: watch.service)
+        let registry = SkillsRegistry(roots: [root], mode: .open, watch: .service(watch.service))
         await watch.makeLive(of: registry)
 
         try ReloadTestSupport.writeSkillFile(
@@ -359,7 +359,7 @@ struct SkillsRegistryReloadTests {
         let root = try WatcherTestSupport.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: "static-skill", in: root)
-        let registry = SkillsRegistry(roots: [root], mode: .open, watchService: nil)
+        let registry = SkillsRegistry(roots: [root], mode: .open, watch: .none)
 
         registry.reload()
 
@@ -379,7 +379,7 @@ struct SkillsRegistryReloadTests {
         try ReloadTestSupport.writeSkillFile(
             id: "raced-skill", in: root, descriptionSuffix: "before edit")
         let watch = ReloadTestSupport.GivenWatch()
-        let registry = SkillsRegistry(roots: [root], mode: .open, watchService: watch.service)
+        let registry = SkillsRegistry(roots: [root], mode: .open, watch: .service(watch.service))
         await watch.makeLive(of: registry)
 
         try ReloadTestSupport.writeSkillFile(
@@ -404,7 +404,7 @@ struct SkillsRegistryReloadTests {
         let lateRoot = privateDirectory.appendingPathComponent("skills-arrive-later", isDirectory: true)
 
         let watch = ReloadTestSupport.GivenWatch()
-        let registry = SkillsRegistry(roots: [lateRoot], mode: .open, watchService: watch.service)
+        let registry = SkillsRegistry(roots: [lateRoot], mode: .open, watch: .service(watch.service))
         #expect(registry.metadata().isEmpty)
         var batches = registry.watchBatchesRead.makeAsyncIterator()
         await registry.watchStarted()
@@ -434,7 +434,7 @@ struct SkillsRegistryReloadTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: "burst-skill", in: root, descriptionSuffix: "v0")
 
-        var registry: SkillsRegistry? = SkillsRegistry(roots: [root], mode: .open, watchService: nil)
+        var registry: SkillsRegistry? = SkillsRegistry(roots: [root], mode: .open, watch: .none)
         let onReloadStream = try #require(registry?.onReload)
         let commandUpdatesStream = try #require(registry?.commandUpdates)
 
@@ -458,7 +458,7 @@ struct SkillsRegistryReloadTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: "late-subscriber-skill", in: root, descriptionSuffix: "v0")
 
-        var registry: SkillsRegistry? = SkillsRegistry(roots: [root], mode: .open, watchService: nil)
+        var registry: SkillsRegistry? = SkillsRegistry(roots: [root], mode: .open, watch: .none)
         let earlyStream = try #require(registry?.commandUpdates)
 
         try ReloadTestSupport.writeSkillFile(id: "late-subscriber-skill", in: root, descriptionSuffix: "v1")
@@ -486,7 +486,7 @@ struct SkillsRegistryReloadTests {
         try ReloadTestSupport.writeSkillFile(id: "deinit-fanout-skill", in: root, descriptionSuffix: "v0")
 
         var registry: SkillsRegistry? = SkillsRegistry(
-            roots: [root], mode: .open, watchService: ReloadTestSupport.GivenWatch().service)
+            roots: [root], mode: .open, watch: .service(ReloadTestSupport.GivenWatch().service))
         let onReloadStream = try #require(registry?.onReload)
         let commandUpdatesStream = try #require(registry?.commandUpdates)
         registry = nil
@@ -505,7 +505,7 @@ struct SkillsRegistryReloadTests {
         try ReloadTestSupport.writeSkillFile(id: "short-lived-skill", in: root, descriptionSuffix: "v1")
 
         let watch = ReloadTestSupport.GivenWatch()
-        var registry: SkillsRegistry? = SkillsRegistry(roots: [root], mode: .open, watchService: watch.service)
+        var registry: SkillsRegistry? = SkillsRegistry(roots: [root], mode: .open, watch: .service(watch.service))
         await watch.makeLive(of: try #require(registry))
         let stream = try #require(registry?.onReload)
         registry = nil

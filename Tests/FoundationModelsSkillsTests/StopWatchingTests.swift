@@ -24,8 +24,8 @@ struct StopWatchingTests {
 
         let stoppedWatch = ReloadTestSupport.GivenWatch()
         let controlWatch = ReloadTestSupport.GivenWatch()
-        let stopped = SkillsRegistry(roots: [root], mode: .open, watchService: stoppedWatch.service)
-        let control = SkillsRegistry(roots: [root], mode: .open, watchService: controlWatch.service)
+        let stopped = SkillsRegistry(roots: [root], mode: .open, watch: .service(stoppedWatch.service))
+        let control = SkillsRegistry(roots: [root], mode: .open, watch: .service(controlWatch.service))
         await stoppedWatch.makeLive(of: stopped)
         await controlWatch.makeLive(of: control)
         #expect(stopped.isFollowingChanges)
@@ -58,7 +58,7 @@ struct StopWatchingTests {
         try ReloadTestSupport.writeSkillFile(id: "alpha", in: root)
 
         let watch = ReloadTestSupport.GivenWatch()
-        let registry = SkillsRegistry(roots: [root], mode: .open, watchService: watch.service)
+        let registry = SkillsRegistry(roots: [root], mode: .open, watch: .service(watch.service))
         await watch.makeLive(of: registry)
         await registry.stopWatching()
         await registry.stopWatching()
@@ -80,7 +80,7 @@ struct StopWatchingTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: "alpha", in: root)
 
-        let registry = SkillsRegistry(roots: [root], mode: .open)
+        let registry = SkillsRegistry(roots: [root], mode: .open, watch: .none)
         #expect(!registry.isFollowingChanges)
         await registry.stopWatching()
         #expect(!registry.isFollowingChanges)
@@ -99,7 +99,7 @@ struct StopWatchingTests {
         let watch = ReloadTestSupport.GivenWatch(holdingFirstStreamStart: true)
         defer { watch.events.releaseFirstStreamStart() }
 
-        let registry = SkillsRegistry(roots: [root], mode: .open, watchService: watch.service)
+        let registry = SkillsRegistry(roots: [root], mode: .open, watch: .service(watch.service))
         await watch.events.waitForHeldFirstStreamStart()
         await registry.stopWatching()
         watch.events.releaseFirstStreamStart()
@@ -117,7 +117,7 @@ struct StopWatchingTests {
         let root = try HotReloadTestSupport.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: "alpha", in: root)
-        let registry = SkillsRegistry(roots: [root], mode: .open)
+        let registry = SkillsRegistry(roots: [root], mode: .open, watch: .none)
 
         await registry.stopWatching()
         await registry.requestRebuild()
@@ -136,7 +136,7 @@ struct StopWatchingTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: "alpha", in: root)
         let watch = ReloadTestSupport.GivenWatch()
-        let registry = SkillsRegistry(roots: [root], mode: .open, watchService: watch.service)
+        let registry = SkillsRegistry(roots: [root], mode: .open, watch: .service(watch.service))
         await watch.makeLive(of: registry)
         let (opened, open) = AsyncStream<Void>.makeStream()
         let held = LockedCounter()
@@ -172,7 +172,7 @@ struct StopWatchingTests {
         defer { for root in roots { try? FileManager.default.removeItem(at: root) } }
         for root in roots { try ReloadTestSupport.writeSkillFile(id: "alpha", in: root) }
         let watch = ReloadTestSupport.GivenWatch()
-        var registry: SkillsRegistry? = SkillsRegistry(roots: roots, mode: .open, watchService: watch.service)
+        var registry: SkillsRegistry? = SkillsRegistry(roots: roots, mode: .open, watch: .service(watch.service))
         await watch.makeLive(of: try #require(registry))
         #expect(watch.events.watchedFolderCount > 0)
 

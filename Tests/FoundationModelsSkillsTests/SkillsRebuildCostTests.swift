@@ -26,7 +26,7 @@ struct SkillsRebuildCostTests {
             for id in SkillsRebuildCostTests.taggedIDs {
                 try ReloadTestSupport.writeSkillFile(id: id, in: root, body: "Hello {{ hostname }}.")
             }
-            registry = SkillsRegistry(roots: [root], mode: .open)
+            registry = SkillsRegistry(roots: [root], mode: .open, watch: .none)
         }
 
         func remove() {
@@ -83,7 +83,7 @@ struct SkillsRebuildCostTests {
         let root = try HotReloadTestSupport.makeTempDirectory()
         defer { LayerFixtureSupport.removeDirectories([root]) }
         try ReloadTestSupport.writeSkillFile(id: "shared", in: root, body: "Hello {{ hostname }}.")
-        let registries = (0..<Self.registryCount).map { _ in SkillsRegistry(roots: [root], mode: .open) }
+        let registries = (0..<Self.registryCount).map { _ in SkillsRegistry(roots: [root], mode: .open, watch: .none) }
 
         await withTaskGroup(of: Void.self) { group in
             for registry in registries {
@@ -134,7 +134,7 @@ struct SkillsRebuildCostTests {
     @Test func theMeasureOfTheQueueCountsItsDepthAndItsWait() async throws {
         let held = try HeldQueue()
         defer { held.fixture.remove() }
-        let others = (0..<Self.heldRequests).map { _ in SkillsRegistry(roots: [held.fixture.root], mode: .open) }
+        let others = (0..<Self.heldRequests).map { _ in SkillsRegistry(roots: [held.fixture.root], mode: .open, watch: .none) }
         let rebuildsBefore = SkillsRegistry.rebuildQueueMeasure.rebuilds
 
         await withTaskGroup(of: Void.self) { group in
@@ -159,7 +159,7 @@ struct SkillsRebuildCostTests {
     @Test func aStopDropsAQueuedRebuildAndDoesNotWaitForTheQueue() async throws {
         let held = try HeldQueue()
         defer { held.fixture.remove() }
-        let stopped = SkillsRegistry(roots: [held.fixture.root], mode: .open)
+        let stopped = SkillsRegistry(roots: [held.fixture.root], mode: .open, watch: .none)
 
         let holder = Task { await held.fixture.registry.requestRebuild() }
         while held.started.value == 0 { await Task.yield() }

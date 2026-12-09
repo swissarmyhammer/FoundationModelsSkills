@@ -124,7 +124,7 @@ struct SkillWriteTemplateTests {
             _ = try LayerFixtureSupport.writeTextFile(
                 SkillWriteTemplateTests.skillText,
                 at: "\(SkillWriteTemplateTests.skillID)/\(SkillDiscovery.skillFileName)", in: root)
-            registry = SkillsRegistry(layers: [DotfolderStack.Layer(source: .user, root: root)], mode: .open)
+            registry = SkillsRegistry(layers: [DotfolderStack.Layer(source: .user, root: root)], mode: .open, watch: .none)
         }
 
         /// Runs `updateSkill` of the skill with `content`, and with `path`

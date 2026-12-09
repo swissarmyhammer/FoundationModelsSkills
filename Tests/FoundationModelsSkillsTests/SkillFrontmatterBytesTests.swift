@@ -37,7 +37,7 @@ struct SkillFrontmatterBytesTests {
             root = try HotReloadTestSupport.makeTempDirectory()
             _ = try LayerFixtureSupport.writeTextFile(
                 text, at: "\(SkillFrontmatterBytesTests.skillID)/SKILL.md", in: root)
-            let registry = SkillsRegistry(layers: [DotfolderStack.Layer(source: .user, root: root)], mode: .open)
+            let registry = SkillsRegistry(layers: [DotfolderStack.Layer(source: .user, root: root)], mode: .open, watch: .none)
             tool = try SkillsTool.make(context: ResourceTestSupport.makeContext(registry: registry))
         }
 

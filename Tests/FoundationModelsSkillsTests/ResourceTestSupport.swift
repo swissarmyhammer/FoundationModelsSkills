@@ -38,7 +38,7 @@ enum ResourceTestSupport {
     static func makeContext(
         roots: [URL], mode: ToolMode = .open, policy: RenderPolicy = RenderPolicy()
     ) throws -> SkillsToolContext {
-        try makeContext(registry: SkillsRegistry(roots: roots, mode: mode, policy: policy))
+        try makeContext(registry: SkillsRegistry(roots: roots, mode: mode, policy: policy, watch: .none))
     }
 
     /// Builds a `SkillsToolContext` over an already-built registry -- what a

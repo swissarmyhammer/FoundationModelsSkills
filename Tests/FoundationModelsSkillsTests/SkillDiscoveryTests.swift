@@ -104,7 +104,7 @@ struct SkillDiscoveryTests {
         try Self.writeSkillFile(in: trash)
 
         #expect(SkillDiscovery(roots: [root]).discover().map(\.id) == ["live-skill"])
-        #expect(SkillsRegistry(roots: [root], mode: .open).metadata().map(\.id) == ["live-skill"])
+        #expect(SkillsRegistry(roots: [root], mode: .open, watch: .none).metadata().map(\.id) == ["live-skill"])
     }
 
     // MARK: - Depth bound: exactly one level below root, never the root itself

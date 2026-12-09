@@ -87,15 +87,15 @@ extension MarketplaceStoreFixture {
     /// that package knows no skill and no registry. This is the one call
     /// that a registry test of this package adds to it.
     ///
-    /// - Parameter watchService: The dotfolder watch service of every layer
-    ///   root, or `nil` (the default) to watch no folder.
+    /// - Parameter watch: The watch of every layer root, or `.none` to watch
+    ///   no folder.
     /// - Returns: The registry.
-    func makeRegistry(watchService: DotfolderWatchService? = nil) -> SkillsRegistry {
+    func makeRegistry(watch: SkillsRegistry.Watch) -> SkillsRegistry {
         var stack = DotfolderStack(
             name: dotfolderName, workingDirectory: localRoot,
             environment: [:])
         stack.layers = [DotfolderStack.Layer(source: .project, root: localRoot)]
-        return SkillsRegistry(marketplaces: store, stack: stack, mode: .open, watchService: watchService)
+        return SkillsRegistry(marketplaces: store, stack: stack, mode: .open, watch: watch)
     }
 }
 
@@ -144,12 +144,12 @@ final class FakeMarketplaceProvider: MarketplaceLayerProviding, Sendable {
     ///
     /// - Parameters:
     ///   - root: The root of the project layer.
-    ///   - watchService: The watch service of the registry, or `nil` for a
-    ///     registry that does not watch.
+    ///   - watch: The watch of the registry, or `.none` for a registry that
+    ///     does not watch.
     /// - Returns: The registry.
-    func makeRegistry(projectRoot root: URL, watchService: DotfolderWatchService? = nil) -> SkillsRegistry {
+    func makeRegistry(projectRoot root: URL, watch: SkillsRegistry.Watch) -> SkillsRegistry {
         var stack = DotfolderStack(name: "skills", workingDirectory: root, environment: [:])
         stack.layers = [DotfolderStack.Layer(source: .project, root: root)]
-        return SkillsRegistry(marketplaces: self, stack: stack, mode: .open, watchService: watchService)
+        return SkillsRegistry(marketplaces: self, stack: stack, mode: .open, watch: watch)
     }
 }

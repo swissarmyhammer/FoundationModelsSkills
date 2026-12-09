@@ -266,7 +266,7 @@ struct SkillTagWriteTests {
         defer { fixture.remove() }
         let projectRoot = try HotReloadTestSupport.makeTempDirectory()
         defer { LayerFixtureSupport.removeDirectories([projectRoot]) }
-        let registry = fixture.provider.makeRegistry(projectRoot: projectRoot)
+        let registry = fixture.provider.makeRegistry(projectRoot: projectRoot, watch: .none)
 
         let response = try await GraphQLTestSupport.response(
             to: GraphQLTestSupport.updateSkillDocument(id: Self.marketplaceSkillID, fields: fields),
@@ -612,7 +612,7 @@ struct SkillTagWriteTests {
             ])
             var stack = DotfolderStack(name: SkillsTool.toolName, workingDirectory: userRoot, environment: [:])
             stack.layers = [DotfolderStack.Layer(source: .user, root: userRoot)]
-            registry = SkillsRegistry(marketplaces: provider, stack: stack, mode: .open)
+            registry = SkillsRegistry(marketplaces: provider, stack: stack, mode: .open, watch: .none)
             tool = try SkillsTool.make(context: ResourceTestSupport.makeContext(registry: registry))
             graph = try #require(tool.graphQLEndpoints.first as? SkillsGraph)
         }

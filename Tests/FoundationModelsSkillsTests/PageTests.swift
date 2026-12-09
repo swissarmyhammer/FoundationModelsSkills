@@ -36,7 +36,7 @@ struct PageTests {
                 _ = try LayerFixtureSupport.writeTextFile(
                     "content", at: String(format: "skill-01/file-%02d.txt", number), in: root)
             }
-            context = try FixtureLibrary.makeSkillsToolContext(registry: SkillsRegistry(roots: [root], mode: .open))
+            context = try FixtureLibrary.makeSkillsToolContext(registry: SkillsRegistry(roots: [root], mode: .open, watch: .none))
         }
 
         func remove() {
@@ -198,7 +198,7 @@ struct PageTests {
             try ReloadTestSupport.writeSkillFile(
                 id: String(format: "skill-%02d", number), in: root, extraFrontmatter: "tags: [paged]\n")
         }
-        let context = try FixtureLibrary.makeSkillsToolContext(registry: SkillsRegistry(roots: [root], mode: .open))
+        let context = try FixtureLibrary.makeSkillsToolContext(registry: SkillsRegistry(roots: [root], mode: .open, watch: .none))
         let endpoint = try #require(try SkillsTool.make(context: context).graphQLEndpoints.first)
 
         let problems = await GraphQLPageConformance.problems(
@@ -237,7 +237,7 @@ struct PageTests {
         // One skill that loads, for the list `listResources` of the check of
         // the other lists. It gives no finding.
         try ReloadTestSupport.writeSkillFile(id: Self.liveSkillID, in: root)
-        let context = try FixtureLibrary.makeSkillsToolContext(registry: SkillsRegistry(roots: [root], mode: .open))
+        let context = try FixtureLibrary.makeSkillsToolContext(registry: SkillsRegistry(roots: [root], mode: .open, watch: .none))
         let endpoint = try #require(try SkillsTool.make(context: context).graphQLEndpoints.first)
 
         let pages = try await Self.pages { cursor in

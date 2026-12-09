@@ -314,7 +314,7 @@ private struct SandboxFixture {
             in: layerRoots[1], body: "Inline: \(inlineInjection)\n\n\(fencedInjection)\n",
             script: "#!/bin/sh\n\(Self.command(marker: "script", in: root))\n")
         registry = SkillsRegistry(
-            layers: zip(Self.sources, layerRoots).map { DotfolderStack.Layer(source: $0, root: $1) }, mode: mode)
+            layers: zip(Self.sources, layerRoots).map { DotfolderStack.Layer(source: $0, root: $1) }, mode: mode, watch: .none)
     }
 
     /// Removes the fixture folder.
@@ -380,7 +380,7 @@ private struct SandboxFixture {
                 case .tool(let arguments):
                     _ = try await tool.call(arguments: arguments)
                 case .endpoint(let document):
-                    _ = try await graph.execute(query: document, variables: [:], operationName: nil, viewer: nil)
+                    _ = try await GraphQLTestSupport.response(to: document, of: graph)
                 }
             }
         }

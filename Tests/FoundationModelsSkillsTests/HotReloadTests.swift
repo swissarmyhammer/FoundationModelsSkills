@@ -42,7 +42,7 @@ struct HotReloadTests {
         try ReloadTestSupport.writeSkillFile(id: "alpha", in: root, descriptionSuffix: "v1")
 
         let watch = ReloadTestSupport.GivenWatch()
-        let registry = SkillsRegistry(roots: [root], mode: .open, watchService: watch.service)
+        let registry = SkillsRegistry(roots: [root], mode: .open, watch: .service(watch.service))
         let embedGate = EmbedGate()
         let embedder = FakeEmbedder(vectorLength: 2, gate: embedGate)
         let diagnostics = Recorder<MetadataDiagnostic>()
@@ -97,7 +97,7 @@ struct HotReloadTests {
         try ReloadTestSupport.writeSkillFile(id: "alpha", in: root, descriptionSuffix: "v1")
 
         let watch = ReloadTestSupport.GivenWatch()
-        let registry = SkillsRegistry(roots: [root], mode: .open, watchService: watch.service)
+        let registry = SkillsRegistry(roots: [root], mode: .open, watch: .service(watch.service))
         let model = ScriptedLanguageModel(#"{"ids":["alpha"]}"#, #"{"ids":["bravo"]}"#)
         let searcher = MetadataSearcher(
             items: registry.metadata().filter(\.isModelVisible), mode: .selection,

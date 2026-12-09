@@ -49,11 +49,11 @@ struct HotReloadLiveTests {
         let config = SelectionConfig(model: SystemLanguageModel.default)
         // A real folder watcher -- the twin's whole point is to drive a REAL
         // reload through the registry, not to read a catalog frozen at
-        // construction time. `SkillsRegistry(roots:mode:)` alone watches no
+        // construction time. `SkillsRegistry(roots:mode:, watch: .none)` alone watches no
         // folder (`metadata()` never changes after `init`, regardless of
         // later filesystem writes). With a frozen catalog, `toolA` stays in
         // the catalog, and the removal assertion below proves nothing.
-        let registry = SkillsRegistry(roots: [root], mode: .open, watchService: Self.watchService)
+        let registry = SkillsRegistry(roots: [root], mode: .open, watch: .service(Self.watchService))
         let searcher = MetadataSearcher(
             items: registry.metadata().filter(\.isModelVisible), mode: .selection, selection: config)
         let agent = SkillSearchAgent(searcher: searcher)

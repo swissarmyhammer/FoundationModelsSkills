@@ -74,7 +74,7 @@ struct SkillsCatalogNoticeTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let watch = ReloadTestSupport.GivenWatch()
         let registry = SkillsRegistry(
-            layers: [DotfolderStack.Layer(source: .user, root: root)], mode: .open, watchService: watch.service)
+            layers: [DotfolderStack.Layer(source: .user, root: root)], mode: .open, watch: .service(watch.service))
         let tool = try await SkillsTool.make(registry: registry)
         let session = Session()
         session.mount(tool)
@@ -245,7 +245,7 @@ struct SkillsCatalogNoticeTests {
         let root = try HotReloadTestSupport.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: Self.seededSkillID, in: root)
-        let registry = SkillsRegistry(roots: [root], mode: .open)
+        let registry = SkillsRegistry(roots: [root], mode: .open, watch: .none)
         let seed = registry.metadata()
         let (reloads, publish) = AsyncStream.makeStream(of: [SkillMetadata].self)
         let (termination, terminate) = AsyncStream.makeStream(of: Never.self)
@@ -282,7 +282,7 @@ struct SkillsCatalogNoticeTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: Self.seededSkillID, in: root)
 
-        let unwatched = try await Self.makeContext(registry: SkillsRegistry(roots: [root], mode: .open, watchService: nil))
+        let unwatched = try await Self.makeContext(registry: SkillsRegistry(roots: [root], mode: .open, watch: .none))
 
         let follower = try #require(unwatched.catalogNoticeFollower)
         #expect(follower.board === unwatched.catalogNoticeBoard)
@@ -294,7 +294,7 @@ struct SkillsCatalogNoticeTests {
         try ReloadTestSupport.writeSkillFile(id: Self.seededSkillID, in: root)
 
         let context = try await Self.makeContext(
-            registry: SkillsRegistry(roots: [root], mode: .open, watchService: ReloadTestSupport.GivenWatch().service),
+            registry: SkillsRegistry(roots: [root], mode: .open, watch: .service(ReloadTestSupport.GivenWatch().service)),
             followReloads: false)
 
         #expect(context.reloadFollower == nil)
@@ -444,7 +444,7 @@ struct SkillsCatalogNoticeTests {
             // No watcher: each test calls `reload()` after a change, which
             // rebuilds before it returns, the same rebuild as a batch of the
             // folder watch.
-            registry = SkillsRegistry(roots: [root], mode: .open)
+            registry = SkillsRegistry(roots: [root], mode: .open, watch: .none)
             tool = try await SkillsTool.make(registry: registry)
         }
 

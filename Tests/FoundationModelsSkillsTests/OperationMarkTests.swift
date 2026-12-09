@@ -31,7 +31,7 @@ struct OperationMarkTests {
 
     /// The operations of the tool in the open mode, which has all of them.
     private static func descriptors() async throws -> [OperationDescriptor] {
-        try await SkillsTool.make(registry: SkillsRegistry(roots: [], mode: .open), sandboxProbe: .fixed(false))
+        try await SkillsTool.make(registry: SkillsRegistry(roots: [], mode: .open, watch: .none), sandboxProbe: .fixed(false))
             .operationDescriptors
     }
 
@@ -51,7 +51,7 @@ struct OperationMarkTests {
     /// skill` only reads.
     @Test(arguments: [(ToolMode.open, false), (ToolMode.sandboxed, true)])
     func useSkillOnlyReadsInTheSandboxedMode(mode: ToolMode, isReadOnly: Bool) throws {
-        let registry = SkillsRegistry(roots: [], mode: mode)
+        let registry = SkillsRegistry(roots: [], mode: mode, watch: .none)
         let agent = SkillSearchAgent(searcher: MetadataSearcher(items: [SkillMetadata]()))
         let context = try SkillsToolContext(
             registry: registry, searchAgent: agent, mode: mode, sandboxProbe: .fixed(false))

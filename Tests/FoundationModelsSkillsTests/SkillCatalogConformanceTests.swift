@@ -193,7 +193,7 @@ struct SkillCatalogConformanceTests {
         /// - Throws: Whatever a file write or an assembly throws.
         init() throws {
             root = try HotReloadTestSupport.makeTempDirectory()
-            registry = SkillsRegistry(layers: [DotfolderStack.Layer(source: .user, root: root)], mode: .open)
+            registry = SkillsRegistry(layers: [DotfolderStack.Layer(source: .user, root: root)], mode: .open, watch: .none)
             tool = try SkillsTool.make(context: ResourceTestSupport.makeContext(registry: registry))
             graph = try SkillsGraph(registry: registry)
             for (id, description) in [(skillID, "Greets a person."), (otherSkillID, "Says goodbye.")] {

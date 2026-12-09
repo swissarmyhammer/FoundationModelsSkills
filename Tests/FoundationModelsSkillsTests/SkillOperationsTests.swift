@@ -23,7 +23,7 @@ struct SkillOperationsTests {
     ///
     /// - Throws: Whatever `SkillsToolContext.init` throws.
     private static func makeFixtureContext() throws -> SkillsToolContext {
-        try FixtureLibrary.makeSkillsToolContext(registry: SkillsRegistry(roots: [projectSkillsRoot], mode: .open))
+        try FixtureLibrary.makeSkillsToolContext(registry: SkillsRegistry(roots: [projectSkillsRoot], mode: .open, watch: .none))
     }
 
     /// Builds the fused `skills` tool over `makeFixtureContext()`.
@@ -39,7 +39,7 @@ struct SkillOperationsTests {
     /// - Returns: The rendered body.
     /// - Throws: Whatever `SkillsRegistry.call(id:arguments:)` throws.
     private static func renderedCommitBody() async throws -> String {
-        try await SkillsRegistry(roots: [projectSkillsRoot], mode: .open).call(id: "commit", arguments: ["fix parser"])
+        try await SkillsRegistry(roots: [projectSkillsRoot], mode: .open, watch: .none).call(id: "commit", arguments: ["fix parser"])
     }
 
     /// The value of a successful outcome of any operation.
@@ -135,7 +135,7 @@ struct SkillOperationsTests {
     /// The index has the skill that the model cannot see, and the search does
     /// not give it.
     @Test func searchSkillNeverGivesAModelHiddenSkillOfTheIndex() async throws {
-        let registry = SkillsRegistry(roots: [Self.projectSkillsRoot], mode: .open)
+        let registry = SkillsRegistry(roots: [Self.projectSkillsRoot], mode: .open, watch: .none)
         let searcher = MetadataSearcher(items: registry.metadata())
         let context = try SkillsToolContext(
             registry: registry, searchAgent: SkillSearchAgent(searcher: searcher), mode: registry.mode)
@@ -282,7 +282,7 @@ struct SkillOperationsTests {
         argumentsLine: String = "", argumentHintLine: String = "", body: String = "Body text.\n"
     ) throws -> (context: SkillsToolContext, cleanup: () -> Void) {
         let root = try writeWidgetSkill(argumentsLine: argumentsLine, argumentHintLine: argumentHintLine, body: body)
-        let context = try FixtureLibrary.makeSkillsToolContext(registry: SkillsRegistry(roots: [root], mode: .open))
+        let context = try FixtureLibrary.makeSkillsToolContext(registry: SkillsRegistry(roots: [root], mode: .open, watch: .none))
         return (context, { try? FileManager.default.removeItem(at: root) })
     }
 
@@ -383,7 +383,7 @@ struct SkillOperationsTests {
         // snapshot, so `widget` still lists as usable there.
         let root = try Self.writeWidgetSkill()
         defer { try? FileManager.default.removeItem(at: root) }
-        let registry = SkillsRegistry(roots: [root], mode: .open)
+        let registry = SkillsRegistry(roots: [root], mode: .open, watch: .none)
         #expect(registry.metadata().map(\.id) == [Self.widgetSkillID])
 
         let searcher = MetadataSearcher(items: registry.metadata())

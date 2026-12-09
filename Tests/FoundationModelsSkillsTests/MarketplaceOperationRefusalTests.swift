@@ -148,7 +148,7 @@ struct MarketplaceOperationRefusalTests {
     /// - Parameter root: The folder of the one project layer.
     /// - Returns: The registry.
     private static func emptyRegistry(at root: URL) -> SkillsRegistry {
-        SkillsRegistry(layers: [DotfolderStack.Layer(source: .project, root: root)], mode: .open)
+        SkillsRegistry(layers: [DotfolderStack.Layer(source: .project, root: root)], mode: .open, watch: .none)
     }
 
     /// An empty skill layer and the tool over it.

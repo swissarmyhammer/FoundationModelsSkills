@@ -84,7 +84,7 @@ struct SkillsFieldMarkTests {
 
         let denial = await GraphQLGate.check(
             query: document, variables: [:], operationName: nil, endpoint: fixture.graph, viewer: nil,
-            checks: [check])
+            checks: [check], refusesUnknownCaller: false)
 
         #expect(denial == nil)
         #expect(check.ops.recorded.first == op)

@@ -47,7 +47,7 @@ let stack = DotfolderStack(
     userDirectory: userConfigURL)
 
 // This call reads only the cache. It never waits on the network.
-let registry = SkillsRegistry(marketplaces: store, stack: stack, mode: .open, watchService: hostWatchService)
+let registry = SkillsRegistry(marketplaces: store, stack: stack, mode: .open, watch: .service(hostWatchService))
 
 // Fetch a cold cache and check each remote one time. The registry rebuilds
 // its catalog on each update.

@@ -36,7 +36,7 @@ struct SkillsReloadFollowerTests {
         try ReloadTestSupport.writeSkillFile(id: Self.seededSkillID, in: root)
 
         let watch = ReloadTestSupport.GivenWatch()
-        let registry = SkillsRegistry(roots: [root], mode: .open, watchService: watch.service)
+        let registry = SkillsRegistry(roots: [root], mode: .open, watch: .service(watch.service))
         let tool = try await SkillsTool.make(registry: registry)
         var published = registry.onReload.makeAsyncIterator()
         await watch.makeLive(of: registry)
@@ -61,7 +61,7 @@ struct SkillsReloadFollowerTests {
         try ReloadTestSupport.writeSkillFile(id: Self.reloadedSkillID, in: root)
 
         let watch = ReloadTestSupport.GivenWatch()
-        let registry = SkillsRegistry(roots: [root], mode: .open, watchService: watch.service)
+        let registry = SkillsRegistry(roots: [root], mode: .open, watch: .service(watch.service))
         let tool = try await SkillsTool.make(registry: registry)
         var published = registry.onReload.makeAsyncIterator()
         await watch.makeLive(of: registry)
@@ -86,7 +86,7 @@ struct SkillsReloadFollowerTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: Self.seededSkillID, in: root)
 
-        let unwatched = try await Self.makeContext(registry: SkillsRegistry(roots: [root], mode: .open, watchService: nil))
+        let unwatched = try await Self.makeContext(registry: SkillsRegistry(roots: [root], mode: .open, watch: .none))
 
         #expect(unwatched.reloadFollower != nil, "reload() rebuilds a registry that does not watch")
     }
@@ -97,7 +97,7 @@ struct SkillsReloadFollowerTests {
         try ReloadTestSupport.writeSkillFile(id: Self.seededSkillID, in: root)
 
         let context = try await Self.makeContext(
-            registry: SkillsRegistry(roots: [root], mode: .open, watchService: ReloadTestSupport.GivenWatch().service),
+            registry: SkillsRegistry(roots: [root], mode: .open, watch: .service(ReloadTestSupport.GivenWatch().service)),
             followReloads: false)
 
         #expect(context.reloadFollower == nil, "a host that pumps the stream itself must get no follower")

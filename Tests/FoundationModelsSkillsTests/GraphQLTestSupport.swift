@@ -2,6 +2,7 @@ import Foundation
 import FoundationModelsExtras
 import FoundationModelsSkills
 import Testing
+import ULID
 
 /// Shared reads and writes of the `skills` GraphQL endpoint for the test
 /// suites.
@@ -13,6 +14,30 @@ import Testing
 enum GraphQLTestSupport {
     /// The code of an error of validation, for example of a wrong name.
     static let validationFailedCode = GraphQLToolkitError.unknownName(correction: "").code
+
+    /// Makes the context of one tool call of the model of a root session.
+    ///
+    /// The gate of the direct door of the endpoint refuses a mutation of a
+    /// call with no viewer and no `ToolContext` (`UNKNOWN_CALLER`). A run of
+    /// the agent in a test thus runs in this context.
+    ///
+    /// - Returns: The context.
+    static func modelCall() -> ToolContext {
+        ToolContext(
+            sessionID: ULID(), runPlane: RunPlane(), sink: BudgetedCall.SilentSink(), tool: "graphql", op: "query",
+            completionToken: RunPlane.makeCompletionToken(), isCancelled: { false })
+    }
+
+    /// Runs `operation` as a tool call of the model of a root session.
+    ///
+    /// - Parameter operation: The work of the call.
+    /// - Returns: The result of `operation`.
+    /// - Throws: The error of `operation`.
+    static func asModel<Output>(
+        _ operation: nonisolated(nonsending) () async throws -> Output
+    ) async throws -> Output {
+        try await ToolContext.$current.withValue(modelCall(), operation: operation)
+    }
 
     /// The selection set of a mutation that reads only the id of the skill.
     static let idSelection = "{ id }"
@@ -70,13 +95,19 @@ enum GraphQLTestSupport {
     ///   - query: The document.
     ///   - endpoint: The `skills` endpoint.
     ///   - viewer: The client that makes the call. The default is `nil`: the
-    ///     agent, which has no viewer.
+    ///     agent, which has no viewer, and runs in a tool call
+    ///     (``asModel(_:)``).
     /// - Returns: The JSON text of the response.
     /// - Throws: An error of the endpoint.
     static func response(to query: String, of endpoint: SkillsGraph, viewer: GraphQLViewer? = nil) async throws
         -> String
     {
-        try await endpoint.execute(query: query, variables: [:], operationName: nil, viewer: viewer)
+        guard let viewer else {
+            return try await asModel {
+                try await endpoint.execute(query: query, variables: [:], operationName: nil, viewer: nil)
+            }
+        }
+        return try await endpoint.execute(query: query, variables: [:], operationName: nil, viewer: viewer)
     }
 
     /// Runs `updateSkill` of one skill on `endpoint`, with no viewer.

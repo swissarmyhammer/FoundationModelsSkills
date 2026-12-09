@@ -222,7 +222,7 @@ struct TwoPartErrorTests {
                     in: directories[1])
             }
             let registry = SkillsRegistry(
-                layers: zip(sources, directories).map { DotfolderStack.Layer(source: $0, root: $1) }, mode: .open)
+                layers: zip(sources, directories).map { DotfolderStack.Layer(source: $0, root: $1) }, mode: .open, watch: .none)
             tool = try SkillsTool.make(context: ResourceTestSupport.makeContext(registry: registry))
             graph = try #require(tool.graphQLEndpoints.first as? SkillsGraph)
         }

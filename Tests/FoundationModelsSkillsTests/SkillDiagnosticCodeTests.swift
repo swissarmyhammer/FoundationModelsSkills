@@ -332,7 +332,7 @@ struct SkillDiagnosticCodeTests {
                 try LayerFixtureSupport.writeTextFile(
                     text, at: SkillDiagnosticCodeTests.skillFilePath, in: directory)
             }
-            registry = SkillsRegistry(roots: directories, mode: .open)
+            registry = SkillsRegistry(roots: directories, mode: .open, watch: .none)
         }
 
         /// The `SKILL.md` of one layer.

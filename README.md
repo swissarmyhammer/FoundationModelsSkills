@@ -47,7 +47,7 @@ let stack = DotfolderStack(
     userDirectory: userConfigURL)
 // `.open` runs shell injection and scripts. An App Sandbox host gives `.sandboxed`.
 // The host gives its one `DotfolderWatchService`, so that one stream watches each package.
-let registry = SkillsRegistry(stack: stack, mode: .open, watchService: hostWatchService)
+let registry = SkillsRegistry(stack: stack, mode: .open, watch: .service(hostWatchService))
 
 // One fused tool for the full catalog: search, list, use, resources, scripts.
 // The model you supply runs the selection tier. Nothing is hardcoded.

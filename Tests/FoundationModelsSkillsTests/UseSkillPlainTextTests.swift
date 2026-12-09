@@ -220,7 +220,7 @@ struct UseSkillPlainTextTests {
     }
 
     @Test func theSandboxedModeGivesNoRunCall() async throws {
-        let registry = SkillsRegistry(roots: [ResourceTestSupport.projectSkillsRoot], mode: .sandboxed)
+        let registry = SkillsRegistry(roots: [ResourceTestSupport.projectSkillsRoot], mode: .sandboxed, watch: .none)
         let tool = try FixtureLibrary.makeSkillsTool(registry: registry)
         let renderedBody = try await registry.call(id: Self.releaseNotesSkillID, arguments: [])
 
@@ -236,7 +236,7 @@ struct UseSkillPlainTextTests {
         try LayerFixtureSupport.writeTextFile(
             at: Self.generatedReferencePath,
             in: directories[0].appendingPathComponent(Self.generatedSkillID, isDirectory: true))
-        let registry = SkillsRegistry(roots: directories, mode: .open)
+        let registry = SkillsRegistry(roots: directories, mode: .open, watch: .none)
 
         let answer = try await Self.useAnswer(id: Self.generatedSkillID, registry: registry)
 
@@ -251,7 +251,7 @@ struct UseSkillPlainTextTests {
         try LayerFixtureSupport.writeTextFile(
             at: Self.generatedReferencePath, in: lower.appendingPathComponent(Self.generatedSkillID, isDirectory: true))
         try ResourceTestSupport.writeMinimalSkillFile(id: Self.generatedSkillID, in: higher)
-        let registry = SkillsRegistry(roots: [lower, higher], mode: .open)
+        let registry = SkillsRegistry(roots: [lower, higher], mode: .open, watch: .none)
 
         let answer = try await Self.useAnswer(id: Self.generatedSkillID, registry: registry)
 
@@ -268,7 +268,7 @@ struct UseSkillPlainTextTests {
         for path in paths {
             try LayerFixtureSupport.writeTextFile(at: path, in: skillDirectory)
         }
-        let registry = SkillsRegistry(roots: directories, mode: .open)
+        let registry = SkillsRegistry(roots: directories, mode: .open, watch: .none)
 
         let answer = try await Self.useAnswer(id: Self.generatedSkillID, registry: registry)
 

@@ -45,7 +45,7 @@ struct SkillToolFixture {
                 id: skill.id, in: root, descriptionSuffix: skill.descriptionSuffix,
                 extraFrontmatter: skill.extraFrontmatter, body: skill.body)
         }
-        let context = try FixtureLibrary.makeSkillsToolContext(registry: SkillsRegistry(roots: [root], mode: .open))
+        let context = try FixtureLibrary.makeSkillsToolContext(registry: SkillsRegistry(roots: [root], mode: .open, watch: .none))
         tool = try SkillsTool.make(context: context)
         graph = try #require(tool.graphQLEndpoints.first as? SkillsGraph)
     }

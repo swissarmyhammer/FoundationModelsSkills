@@ -235,7 +235,7 @@ struct SkillNounAliasTests {
             directories = try LayerFixtureSupport.makeLayerDirectories(count: sources.count)
             try Self.writeSkill(in: directories[0])
             registry = SkillsRegistry(
-                layers: zip(sources, directories).map { DotfolderStack.Layer(source: $0, root: $1) }, mode: .open)
+                layers: zip(sources, directories).map { DotfolderStack.Layer(source: $0, root: $1) }, mode: .open, watch: .none)
             tool = try await SkillsTool.make(registry: registry, sandboxProbe: .fixed(false))
             graph = try SkillsGraph(registry: registry)
         }
@@ -253,13 +253,13 @@ struct SkillNounAliasTests {
                 arguments: GeneratedContent(properties: pairs, uniquingKeysWith: { _, new in new }))
         }
 
-        /// Runs one document with no viewer.
+        /// Runs one document with no viewer, as the model.
         ///
         /// - Parameter query: The document.
         /// - Returns: The response.
         /// - Throws: An error of the endpoint.
         func run(_ query: String) async throws -> String {
-            try await graph.execute(query: query, variables: [:], operationName: nil, viewer: nil)
+            try await GraphQLTestSupport.response(to: query, of: graph)
         }
 
         /// Whether the layer of `source` holds the file at `path`.

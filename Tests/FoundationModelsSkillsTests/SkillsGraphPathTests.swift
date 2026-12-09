@@ -143,7 +143,7 @@ struct SkillsGraphPathTests {
                 DotfolderStack.Layer(source: .user, root: userRoot),
                 DotfolderStack.Layer(source: .project, root: projectRoot),
             ]
-            graph = try SkillsGraph(registry: SkillsRegistry(marketplaces: provider, stack: stack, mode: .open))
+            graph = try SkillsGraph(registry: SkillsRegistry(marketplaces: provider, stack: stack, mode: .open, watch: .none))
         }
 
         /// The resolved `path` of each skill of `skills`, by id.

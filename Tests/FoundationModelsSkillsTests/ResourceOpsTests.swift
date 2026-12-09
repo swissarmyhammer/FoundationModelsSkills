@@ -496,7 +496,7 @@ struct ResourceOpsTests {
     /// - Returns: The context of `SkillsCLI`.
     /// - Throws: Whatever `SkillsCLI.makeContext(registry:)` throws.
     private static func makeUserSurfaceContext() throws -> SkillsToolContext {
-        try SkillsCLI.makeContext(registry: SkillsRegistry(roots: [projectSkillsRoot], mode: .open))
+        try SkillsCLI.makeContext(registry: SkillsRegistry(roots: [projectSkillsRoot], mode: .open, watch: .none))
     }
 
     @Test func listResourceOnTheModelSurfaceReachesLintButRefusesDeploy() async throws {

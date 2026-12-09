@@ -77,7 +77,7 @@ struct SkillMarketplaceIDTests {
             }
             let layer = MarketplaceTestSupport.makeMarketplaceLayer(
                 root: marketplaceRoot, id: SkillMarketplaceIDTests.marketplaceID, sha: SkillMarketplaceIDTests.sha)
-            registry = FakeMarketplaceProvider(layers: [layer]).makeRegistry(projectRoot: projectRoot)
+            registry = FakeMarketplaceProvider(layers: [layer]).makeRegistry(projectRoot: projectRoot, watch: .none)
         }
 
         /// Deletes the two roots.

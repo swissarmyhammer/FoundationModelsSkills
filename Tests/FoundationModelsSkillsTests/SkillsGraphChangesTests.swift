@@ -377,7 +377,7 @@ struct SkillsGraphChangesTests {
             try ReloadTestSupport.writeSkillFile(id: SkillsGraphChangesTests.firstSkillID, in: root)
             let watch = watched ? ReloadTestSupport.GivenWatch() : nil
             self.watch = watch
-            registry = SkillsRegistry(roots: [root], mode: .open, watchService: watch?.service)
+            registry = SkillsRegistry(roots: [root], mode: .open, watch: watch.map { .service($0.service) } ?? .none)
             endpoint = Endpoint(graph: try SkillsGraph(registry: registry))
         }
 
@@ -441,7 +441,7 @@ struct SkillsGraphChangesTests {
             try ReloadTestSupport.writeSkillFile(id: SkillsGraphChangesTests.secondSkillID, in: root)
             var stack = DotfolderStack(name: "skills", workingDirectory: root, environment: [:])
             stack.layers = [DotfolderStack.Layer(source: .project, root: root)]
-            registry = SkillsRegistry(marketplaces: provider, stack: stack, mode: .open)
+            registry = SkillsRegistry(marketplaces: provider, stack: stack, mode: .open, watch: .none)
             endpoint = Endpoint(graph: try SkillsGraph(registry: registry, changeLog: changeLog))
         }
 

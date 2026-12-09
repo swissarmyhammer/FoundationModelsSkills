@@ -269,7 +269,7 @@ struct SkillQueryTests {
         try ReloadTestSupport.writeSkillFile(id: "alpha", in: root, body: "Do this before a commit.")
         try ReloadTestSupport.writeSkillFile(id: "commit", in: root, body: "Make the commit.")
         try ReloadTestSupport.writeSkillFile(id: "lint", in: root, extraFrontmatter: "license: MIT\n")
-        let registry = SkillsRegistry(roots: [root], mode: .open)
+        let registry = SkillsRegistry(roots: [root], mode: .open, watch: .none)
         let searcher = MetadataSearcher(
             items: registry.searchItems(), mode: .retrieval, embedder: FakeEmbedder(vectorLength: 2))
         await searcher.waitForEmbeddings()
@@ -292,7 +292,7 @@ struct SkillQueryTests {
     @Test func aSearchAfterAReloadDoesNotWaitForTheEmbedder() async throws {
         let root = try HotReloadTestSupport.makeTempDirectory()
         defer { LayerFixtureSupport.removeDirectories([root]) }
-        let registry = SkillsRegistry(roots: [root], mode: .open)
+        let registry = SkillsRegistry(roots: [root], mode: .open, watch: .none)
         let gate = EmbedGate()
         await gate.close()
         let searcher = MetadataSearcher(
@@ -315,7 +315,7 @@ struct SkillQueryTests {
     @Test func aReloadPublishesTheRowsWithTheirSearchMetadata() async throws {
         let root = try HotReloadTestSupport.makeTempDirectory()
         defer { LayerFixtureSupport.removeDirectories([root]) }
-        let registry = SkillsRegistry(roots: [root], mode: .open)
+        let registry = SkillsRegistry(roots: [root], mode: .open, watch: .none)
         var reloads = registry.onReload.makeAsyncIterator()
         try ReloadTestSupport.writeSkillFile(id: "bravo", in: root)
         registry.reload()
@@ -335,7 +335,7 @@ struct SkillQueryTests {
         await gate.close()
 
         let context = try await SkillsTool.makeContext(
-            registry: SkillsRegistry(roots: [root], mode: .open), mode: .retrieval,
+            registry: SkillsRegistry(roots: [root], mode: .open, watch: .none), mode: .retrieval,
             embedder: FakeEmbedder(vectorLength: 2, gate: gate), selection: nil, followReloads: false,
             visibilityPredicate: { $0.isModelVisible }, sandboxProbe: .fixed(false))
 
@@ -468,7 +468,7 @@ struct SkillQueryTests {
 
         init(files: [String: String], model: ScriptedLanguageModel? = nil) async throws {
             root = try HotReloadTestSupport.makeTempDirectory()
-            registry = SkillsRegistry(layers: [DotfolderStack.Layer(source: .user, root: root)], mode: .open)
+            registry = SkillsRegistry(layers: [DotfolderStack.Layer(source: .user, root: root)], mode: .open, watch: .none)
             context = try await SkillsTool.makeContext(
                 registry: registry, mode: model == nil ? .retrieval : .auto, embedder: nil,
                 selection: model.map { SelectionConfig(model: $0) }, followReloads: false,

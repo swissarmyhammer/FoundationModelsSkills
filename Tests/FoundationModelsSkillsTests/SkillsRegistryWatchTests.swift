@@ -42,7 +42,7 @@ struct SkillsRegistryWatchTests {
             }
             registry = SkillsRegistry(
                 layers: [DotfolderStack.Layer(source: .project, root: root)], mode: .open, policy: RenderPolicy(),
-                watchService: events.service, telemetry: SkillsTracing.Telemetry(tracer: tracer))
+                watch: .service(events.service), telemetry: SkillsTracing.Telemetry(tracer: tracer))
         }
 
         /// Makes the watch of the root live: waits until the registry
@@ -175,7 +175,7 @@ struct SkillsRegistryWatchTests {
         let root = try WatcherTestSupport.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
 
-        let registry = SkillsRegistry(roots: [root], mode: .open)
+        let registry = SkillsRegistry(roots: [root], mode: .open, watch: .none)
 
         #expect(await registry.watchStates.isEmpty)
         #expect(!registry.isFollowingChanges)
@@ -192,7 +192,7 @@ struct SkillsRegistryWatchTests {
         }
         let watch = ReloadTestSupport.GivenWatch()
 
-        let registry = SkillsRegistry(roots: roots, mode: .open, watchService: watch.service)
+        let registry = SkillsRegistry(roots: roots, mode: .open, watch: .service(watch.service))
         await watch.makeLive(of: registry)
 
         #expect(watch.events.streamStartCount == 1)
