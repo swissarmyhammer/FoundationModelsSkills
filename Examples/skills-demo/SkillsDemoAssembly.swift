@@ -4,17 +4,19 @@ import FoundationModelsSkills
 /// Builds the registry and the fused `skills` tool every demo mode shares,
 /// over the `FixtureStack` fixture library.
 enum SkillsDemoAssembly {
-    /// The folder watcher of the demo, the one watcher of this host, with the
-    /// measured default grouping latency of FolderWatch.
-    static let folderWatcher = FolderWatcher()
+    /// The dotfolder watch service of the demo, the one service of this
+    /// host. The demo is a host, thus it makes the service over its one
+    /// folder watcher, with the measured default grouping latency of
+    /// FolderWatch.
+    static let watchService = DotfolderWatchService(folderWatcher: FolderWatcher())
 
     /// Builds a `SkillsRegistry` over `FixtureStack.make()`.
     ///
-    /// - Parameter folderWatcher: The watcher of the stack, or `nil` to
+    /// - Parameter watchService: The watch service of the stack, or `nil` to
     ///   watch no folder.
     /// - Returns: The assembled registry.
-    static func makeRegistry(folderWatcher: FolderWatcher?) -> SkillsRegistry {
-        SkillsRegistry(stack: FixtureStack.make(), mode: .open, folderWatcher: folderWatcher)
+    static func makeRegistry(watchService: DotfolderWatchService?) -> SkillsRegistry {
+        SkillsRegistry(stack: FixtureStack.make(), mode: .open, watchService: watchService)
     }
 
     /// Builds the fused `skills` tool over `registry`, through the one-call

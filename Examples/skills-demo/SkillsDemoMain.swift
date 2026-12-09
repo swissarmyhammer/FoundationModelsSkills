@@ -56,7 +56,7 @@ internal enum SkillsDemoMain {
     ///   executable name.
     private static func runCLI(arguments: [String]) async {
         do {
-            let registry = SkillsDemoAssembly.makeRegistry(folderWatcher: nil)
+            let registry = SkillsDemoAssembly.makeRegistry(watchService: nil)
             let driver = try SkillsCLI.makeDriver(registry: registry)
             let result = await driver.run(arguments: arguments)
             report(output: result.output, exitCode: result.exitCode)

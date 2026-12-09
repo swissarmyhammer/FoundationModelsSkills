@@ -5,7 +5,7 @@ import Testing
 
 /// Tests of `SkillsRegistry.stopWatching()`.
 ///
-/// Each registry watches with the events that the test gives
+/// Each registry watches with the changes that the test gives
 /// (`ReloadTestSupport.GivenWatch`). Each wait is on a signal of the
 /// registry. No test waits on a clock.
 struct StopWatchingTests {
@@ -24,10 +24,10 @@ struct StopWatchingTests {
 
         let stoppedWatch = ReloadTestSupport.GivenWatch()
         let controlWatch = ReloadTestSupport.GivenWatch()
-        let stopped = SkillsRegistry(roots: [root], mode: .open, folderWatcher: stoppedWatch.watcher)
-        let control = SkillsRegistry(roots: [root], mode: .open, folderWatcher: controlWatch.watcher)
-        await stoppedWatch.makeLive(root, of: stopped)
-        await controlWatch.makeLive(root, of: control)
+        let stopped = SkillsRegistry(roots: [root], mode: .open, watchService: stoppedWatch.service)
+        let control = SkillsRegistry(roots: [root], mode: .open, watchService: controlWatch.service)
+        await stoppedWatch.makeLive(of: stopped)
+        await controlWatch.makeLive(of: control)
         #expect(stopped.isFollowingChanges)
         #expect(control.isFollowingChanges)
 
@@ -39,8 +39,8 @@ struct StopWatchingTests {
         // The stop waited for the end of the watch, thus the event of the
         // stopped watch reaches no rebuild.
         try ReloadTestSupport.writeSkillFile(id: "bravo", in: root)
-        stoppedWatch.events.give(changeAt: root)
-        await controlWatch.read(changeAt: root, of: control)
+        stoppedWatch.events.sendChange(ofLayerRoot: root, relativePaths: [""])
+        await controlWatch.read(changeOf: root, of: control)
 
         #expect(Self.ids(control.metadata()) == ["alpha", "bravo"])
         #expect(Self.ids(stopped.metadata()) == before)
@@ -58,8 +58,8 @@ struct StopWatchingTests {
         try ReloadTestSupport.writeSkillFile(id: "alpha", in: root)
 
         let watch = ReloadTestSupport.GivenWatch()
-        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: watch.watcher)
-        await watch.makeLive(root, of: registry)
+        let registry = SkillsRegistry(roots: [root], mode: .open, watchService: watch.service)
+        await watch.makeLive(of: registry)
         await registry.stopWatching()
         await registry.stopWatching()
         #expect(!registry.isFollowingChanges)
@@ -72,7 +72,7 @@ struct StopWatchingTests {
         #expect(!registry.isFollowingChanges)
     }
 
-    /// A registry with `folderWatcher: nil` and no provider follows no change, and
+    /// A registry with `watchService: nil` and no provider follows no change, and
     /// the call does nothing.
     @Test
     func unwatchedRegistryStopDoesNothing() async throws {
@@ -88,32 +88,24 @@ struct StopWatchingTests {
     }
 
     /// A watch that comes back after a stop began is stopped by its task, and
-    /// the stop does not wait for it: the stop returns while the watch is
-    /// held before the registry keeps it, and then the late watch is stopped.
+    /// the stop does not wait for it: the stop returns while the start of the
+    /// stream is held, and then the late watch is stopped, thus the watcher
+    /// watches no folder.
     @Test
     func aStopDoesNotWaitForALateWatchAndTheLateWatchIsStopped() async throws {
         let root = try HotReloadTestSupport.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: "alpha", in: root)
-        let (opened, open) = AsyncStream<Void>.makeStream()
-        let held = LockedCounter()
-        let rootPath = root.resolvingSymlinksInPath().path
-        SkillsRegistry.setBeforeKeepOfAWatch { watched in
-            guard watched.resolvingSymlinksInPath().path == rootPath else { return }
-            held.add()
-            for await _ in opened { break }
-        }
-        defer { SkillsRegistry.setBeforeKeepOfAWatch(nil) }
-        let watch = ReloadTestSupport.GivenWatch()
-        let lateBefore = SkillsRegistry.lateWatchesStopped
+        let watch = ReloadTestSupport.GivenWatch(holdingFirstStreamStart: true)
+        defer { watch.events.releaseFirstStreamStart() }
 
-        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: watch.watcher)
-        while held.value == 0 { await Task.yield() }
+        let registry = SkillsRegistry(roots: [root], mode: .open, watchService: watch.service)
+        await watch.events.waitForHeldFirstStreamStart()
         await registry.stopWatching()
-        open.yield()
-        open.finish()
-        while SkillsRegistry.lateWatchesStopped == lateBefore { await Task.yield() }
+        watch.events.releaseFirstStreamStart()
+        await registry.watchStarted()
 
+        #expect(watch.events.watchedFolderCount == 0)
         #expect(!registry.isFollowingChanges)
         #expect(registry.reloadPublicationCount == 0)
     }
@@ -144,13 +136,13 @@ struct StopWatchingTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: "alpha", in: root)
         let watch = ReloadTestSupport.GivenWatch()
-        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: watch.watcher)
-        await watch.makeLive(root, of: registry)
+        let registry = SkillsRegistry(roots: [root], mode: .open, watchService: watch.service)
+        await watch.makeLive(of: registry)
         let (opened, open) = AsyncStream<Void>.makeStream()
         let held = LockedCounter()
         let rootPath = root.resolvingSymlinksInPath().path
-        SkillsRegistry.setBeforeWatchStop { folders in
-            guard folders.contains(where: { $0.resolvingSymlinksInPath().path == rootPath }) else { return }
+        SkillsRegistry.setBeforeWatchStop { watchedRoots in
+            guard watchedRoots.contains(where: { $0.resolvingSymlinksInPath().path == rootPath }) else { return }
             held.add()
             for await _ in opened { break }
         }

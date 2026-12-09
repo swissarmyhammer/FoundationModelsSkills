@@ -1,5 +1,4 @@
-import FolderWatch
-import FolderWatchTestSupport
+import DotfolderWatchTestSupport
 import Foundation
 import FoundationModelsExtras
 import InMemoryTracing
@@ -7,13 +6,13 @@ import Testing
 
 @testable import FoundationModelsSkills
 
-/// The folder watch of a registry, with the events that the test gives
-/// (`GivenFolderEvents`) and no real FSEvents stream, debounce or time.
+/// The folder watch of a registry, with the changes that the test gives
+/// (`GivenDotfolderEvents`) and no real FSEvents stream, debounce or time.
 ///
-/// The registry reads its catalog first, then starts the watch. The first
-/// batch of a root that FSEvents proves (`.live`) reads the catalog again,
-/// thus a change in the time between the read and the start of the watch is
-/// in the catalog. Each batch gives exactly one rebuild.
+/// The registry reads its catalog first, then starts the watch. The proof
+/// of a layer (`.live`) gives a change that reads the whole layer, thus a
+/// change in the time between the read and the start of the watch is in the
+/// catalog. Each change gives exactly one rebuild.
 struct SkillsRegistryWatchTests {
     /// A layer root, a registry that watches it with fake events, and the
     /// tracer that counts its rebuilds.
@@ -21,7 +20,7 @@ struct SkillsRegistryWatchTests {
         /// The temporary folder of the test, which `remove()` deletes.
         let parent: URL
         let root: URL
-        let events = GivenFolderEvents()
+        let events = GivenDotfolderEvents()
         let tracer = InMemoryTracer()
         let registry: SkillsRegistry
 
@@ -41,26 +40,23 @@ struct SkillsRegistryWatchTests {
             for id in skillIDs {
                 try ReloadTestSupport.writeSkillFile(id: id, in: root)
             }
-            let watcher = FolderWatcher(
-                events: events, clock: GivenClock())
             registry = SkillsRegistry(
                 layers: [DotfolderStack.Layer(source: .project, root: root)], mode: .open, policy: RenderPolicy(),
-                folderWatcher: watcher, telemetry: SkillsTracing.Telemetry(tracer: tracer))
+                watchService: events.service, telemetry: SkillsTracing.Telemetry(tracer: tracer))
         }
 
-        /// Makes the watch of the root live: waits for the marker of the
-        /// watcher, and gives its event.
+        /// Makes the watch of the root live: waits until the registry
+        /// started its watch, and sends the proof of the root.
         func makeLive() async {
-            _ = await events.nextMarker()
-            events.give(markerOf: root)
+            await registry.watchStarted()
+            events.sendProof(ofLayerRoot: root)
         }
 
-        /// Makes the root with one skill in one step, and gives the event of
-        /// its creation.
+        /// Makes the root with one skill in one step, and sends its creation.
         func makeRoot(withSkill id: String) throws {
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
             try ReloadTestSupport.writeSkillFile(id: id, in: root)
-            events.give(creationOf: root)
+            events.sendCreation(ofLayerRoot: root)
         }
 
         /// The number of rebuilds: the catalog-load spans less the one of
@@ -90,21 +86,22 @@ struct SkillsRegistryWatchTests {
         let atLive = try #require(await published.next())
 
         try ReloadTestSupport.writeSkillFile(id: "after", in: fixture.root)
-        fixture.events.give(changeAt: fixture.root.appendingPathComponent("after"))
+        fixture.events.sendChange(ofLayerRoot: fixture.root, relativePaths: ["after"])
         let afterChange = try #require(await published.next())
 
         #expect(atLive.map(\.id).sorted() == ["first", "in-the-window"])
         #expect(afterChange.map(\.id).sorted() == ["after", "first", "in-the-window"])
-        #expect(Array(fixture.registry.watchStates.values) == [FolderWatchState.live])
+        #expect(Array(await fixture.registry.watchStates.values) == [DotfolderWatchState.live])
     }
 
-    /// Each batch gives exactly one rebuild: the `.live` batch, a batch of a
-    /// file deep in a skill folder, and a batch of the edit of a skill.
+    /// Each change gives exactly one rebuild: the change of the proof, a
+    /// change of a file deep in a skill folder, and a change of the edit of
+    /// a skill.
     ///
     /// A reference file is not part of the catalog, thus its rebuild finds
     /// the same catalog and publishes nothing. The test waits for the signal
-    /// of each batch (`watchBatchesRead`) before it writes the next change,
-    /// thus no rebuild reads a change of a later batch.
+    /// of each change (`watchBatchesRead`) before it writes the next change,
+    /// thus no rebuild reads a later change.
     @Test func eachBatchGivesExactlyOneRebuild() async throws {
         let fixture = try Fixture(skillIDs: ["deep-skill"])
         defer { fixture.remove() }
@@ -118,11 +115,11 @@ struct SkillsRegistryWatchTests {
         let afterLive = fixture.rebuildCount
         let notes = references.appendingPathComponent("notes.md")
         try "Reference text.\n".write(to: notes, atomically: true, encoding: .utf8)
-        fixture.events.give(changeAt: notes)
+        fixture.events.sendChange(ofLayerRoot: fixture.root, relativePaths: ["deep-skill/references/notes.md"])
         _ = await batches.next()
         let afterNotes = fixture.rebuildCount
         try ReloadTestSupport.writeSkillFile(id: "deep-skill", in: fixture.root, descriptionSuffix: "edited")
-        fixture.events.give(changeAt: fixture.root.appendingPathComponent("deep-skill/SKILL.md"))
+        fixture.events.sendChange(ofLayerRoot: fixture.root, relativePaths: ["deep-skill/SKILL.md"])
         _ = await batches.next()
         let edited = try #require(await published.next())
 
@@ -144,7 +141,7 @@ struct SkillsRegistryWatchTests {
         var published = fixture.registry.onReload.makeAsyncIterator()
         #expect(fixture.registry.metadata().isEmpty)
 
-        _ = await fixture.events.nextMarker()
+        await fixture.registry.watchStarted()
         try fixture.makeRoot(withSkill: "late")
         let appeared = try #require(await published.next())
 
@@ -158,14 +155,12 @@ struct SkillsRegistryWatchTests {
         defer { fixture.remove() }
         var published = fixture.registry.onReload.makeAsyncIterator()
 
-        _ = await fixture.events.nextMarker()
+        await fixture.registry.watchStarted()
         try fixture.makeRoot(withSkill: "first")
         let made = try #require(await published.next())
-        _ = await fixture.events.nextMarker()
         try FileManager.default.removeItem(at: fixture.root)
-        fixture.events.give(removalOf: fixture.root)
+        fixture.events.sendChange(ofLayerRoot: fixture.root, relativePaths: [""])
         let removed = try #require(await published.next())
-        _ = await fixture.events.nextMarker()
         try fixture.makeRoot(withSkill: "second")
         let madeAgain = try #require(await published.next())
 
@@ -174,20 +169,20 @@ struct SkillsRegistryWatchTests {
         #expect(madeAgain.map(\.id) == ["second"])
     }
 
-    /// A registry with no watcher starts no watch, and has no watch state.
-    @Test func aRegistryWithNoWatcherHasNoWatchState() throws {
+    /// A registry with no watch service starts no watch, and has no watch
+    /// state.
+    @Test func aRegistryWithNoWatchServiceHasNoWatchState() async throws {
         let root = try WatcherTestSupport.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
 
         let registry = SkillsRegistry(roots: [root], mode: .open)
 
-        #expect(registry.watchStates.isEmpty)
+        #expect(await registry.watchStates.isEmpty)
         #expect(!registry.isFollowingChanges)
     }
 
-    /// The watch of N roots is ONE call to the watcher: the stream starts
-    /// one time, with each root, not one time for each root (FolderWatch
-    /// `watch(folders:)`).
+    /// The watch of N roots is ONE watch of the stack of the roots: the
+    /// stream starts one time, not one time for each root.
     @Test
     func theWatchOfThreeRootsStartsTheStreamOneTime() async throws {
         let roots = try (0..<3).map { _ in try HotReloadTestSupport.makeTempDirectory() }
@@ -197,10 +192,10 @@ struct SkillsRegistryWatchTests {
         }
         let watch = ReloadTestSupport.GivenWatch()
 
-        let registry = SkillsRegistry(roots: roots, mode: .open, folderWatcher: watch.watcher)
-        try await watch.makeLive(rootCount: roots.count, of: registry)
+        let registry = SkillsRegistry(roots: roots, mode: .open, watchService: watch.service)
+        await watch.makeLive(of: registry)
 
-        #expect(watch.events.startedPaths.count == 1)
-        #expect(watch.events.startedPaths.first?.count == roots.count)
+        #expect(watch.events.streamStartCount == 1)
+        #expect(roots.allSatisfy { watch.events.newestStreamWatches(layerRoot: $0) })
     }
 }

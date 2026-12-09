@@ -11,7 +11,7 @@ import Testing
 /// |---|---|
 /// | fetch a marketplace and materialize a layer root | Marketplaces, `Marketplace` |
 /// | find a file in the combined view of the layers | Extras, `DotfolderStack` |
-/// | say that a layer root changed | FolderWatch, `FolderWatcher` |
+/// | say that a layer root changed | Extras, `DotfolderStackWatch` |
 /// | split the frontmatter from the body | Extras, `FrontmatterDocumentStack` |
 /// | render with Stencil, with the trust of the layer | Extras, `StenciledDotfolderStack` |
 /// | everything above: the skill schema | here |
@@ -157,15 +157,22 @@ struct LoadingBoundaryTests {
             exemptFiles: []),
         Rule(
             name: "DispatchSource",
-            reason: "FolderWatcher of FolderWatch holds the watch of each layer root",
+            reason: "the dotfolder watch of Extras holds the watch of each layer root",
             exemptFiles: []),
         Rule(
             name: "O_EVTONLY",
-            reason: "FolderWatcher of FolderWatch opens the FSEvents stream of a watch",
+            reason: "the dotfolder watch of Extras opens the FSEvents stream of a watch",
             exemptFiles: []),
         Rule(
             name: "SkillWatcher",
-            reason: "the local watcher is retired; FolderWatcher of FolderWatch replaced it",
+            reason: "the local watcher is retired; the dotfolder watch of Extras replaced it",
+            exemptFiles: []),
+        Rule(
+            name: "FolderWatch",
+            reason: """
+                the dotfolder watch of Extras (`DotfolderWatchService`) holds the one folder watcher of \
+                the host, thus this package names no FolderWatch type
+                """,
             exemptFiles: []),
         Rule(
             name: "resolvingSymlinksInPath",

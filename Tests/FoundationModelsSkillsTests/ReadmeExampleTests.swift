@@ -50,7 +50,7 @@ struct ReadmeExampleTests {
         let projectDirectory = FixtureLibrary.url(relativePath: "project")
         let shippedSkillsURL = FixtureLibrary.url(relativePath: "defaults")
         let userConfigURL = FixtureLibrary.url(relativePath: "user")
-        let hostFolderWatcher = ReloadTestSupport.GivenWatch().watcher
+        let hostWatchService = ReloadTestSupport.GivenWatch().service
 
         // The README usage block starts here.
         // The host selects the layer roots. The usual way is a "skills" dotfolder stack:
@@ -60,8 +60,8 @@ struct ReadmeExampleTests {
             defaultsDirectory: shippedSkillsURL,
             userDirectory: userConfigURL)
         // `.open` runs shell injection and scripts. An App Sandbox host gives `.sandboxed`.
-        // The host gives its one `FolderWatcher`, so that one stream watches each package.
-        let registry = SkillsRegistry(stack: stack, mode: .open, folderWatcher: hostFolderWatcher)
+        // The host gives its one `DotfolderWatchService`, so that one stream watches each package.
+        let registry = SkillsRegistry(stack: stack, mode: .open, watchService: hostWatchService)
 
         // One fused tool for the full catalog: search, list, use, resources, scripts.
         // The model you supply runs the selection tier. Nothing is hardcoded.

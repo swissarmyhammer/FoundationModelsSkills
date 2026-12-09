@@ -42,7 +42,7 @@ struct HotReloadTests {
         try ReloadTestSupport.writeSkillFile(id: "alpha", in: root, descriptionSuffix: "v1")
 
         let watch = ReloadTestSupport.GivenWatch()
-        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: watch.watcher)
+        let registry = SkillsRegistry(roots: [root], mode: .open, watchService: watch.service)
         let embedGate = EmbedGate()
         let embedder = FakeEmbedder(vectorLength: 2, gate: embedGate)
         let diagnostics = Recorder<MetadataDiagnostic>()
@@ -63,7 +63,7 @@ struct HotReloadTests {
         let agent = SkillSearchAgent(searcher: searcher)
         var scenario = Scenario(
             root: root, watch: watch, feed: ReloadTestSupport.SearchAgentFeed(from: registry, to: agent))
-        await watch.makeLive(root, of: registry)
+        await watch.makeLive(of: registry)
 
         let tool = try SkillsTool.make(
             context: try SkillsToolContext(registry: registry, searchAgent: agent, mode: registry.mode))
@@ -97,7 +97,7 @@ struct HotReloadTests {
         try ReloadTestSupport.writeSkillFile(id: "alpha", in: root, descriptionSuffix: "v1")
 
         let watch = ReloadTestSupport.GivenWatch()
-        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: watch.watcher)
+        let registry = SkillsRegistry(roots: [root], mode: .open, watchService: watch.service)
         let model = ScriptedLanguageModel(#"{"ids":["alpha"]}"#, #"{"ids":["bravo"]}"#)
         let searcher = MetadataSearcher(
             items: registry.metadata().filter(\.isModelVisible), mode: .selection,
@@ -105,7 +105,7 @@ struct HotReloadTests {
         let agent = SkillSearchAgent(searcher: searcher)
         var scenario = Scenario(
             root: root, watch: watch, feed: ReloadTestSupport.SearchAgentFeed(from: registry, to: agent))
-        await watch.makeLive(root, of: registry)
+        await watch.makeLive(of: registry)
 
         let preReloadMatches = try await agent.search(query: "anything", limit: 5)
         #expect(preReloadMatches.map(\.id) == ["alpha"])
@@ -392,7 +392,7 @@ struct HotReloadTests {
         /// - Throws: A failure of `#require` when the stream of the registry
         ///   ended.
         mutating func readChanges() async throws {
-            await watch.read(changeAt: root, of: registry)
+            await watch.read(changeOf: root, of: registry)
             try await feed.forwardEachPublication()
         }
     }

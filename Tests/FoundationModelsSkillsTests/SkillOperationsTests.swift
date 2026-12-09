@@ -269,7 +269,7 @@ struct SkillOperationsTests {
     }
 
     /// Writes a single `widget` skill via `writeWidgetSkill`, then builds a
-    /// static (`folderWatcher: nil`) `SkillsToolContext` over just that root.
+    /// static (`watchService: nil`) `SkillsToolContext` over just that root.
     ///
     /// - Parameters:
     ///   - argumentsLine: Forwarded to `writeWidgetSkill`.

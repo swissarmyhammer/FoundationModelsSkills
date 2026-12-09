@@ -1,4 +1,4 @@
-import FolderWatch
+import DotfolderWatchTestSupport
 import Foundation
 import FoundationModelsExtras
 import FoundationModelsSkills
@@ -184,8 +184,8 @@ struct SlashCommandProvidingTests {
 
     @Test func editingASkillFileProducesACommandUpdatesTickWithTheChangedCommandSet() async throws {
         let watch = ReloadTestSupport.GivenWatch()
-        let command = try await Self.firstCommandUpdateAfterAnEdit(watch: watch) { _, skillFile in
-            watch.events.give(changeAt: skillFile)
+        let command = try await Self.firstCommandUpdateAfterAnEdit(watch: watch) { _, root in
+            watch.events.sendChange(ofLayerRoot: root, relativePaths: ["\(Self.editedCommandID)/SKILL.md"])
         }
         #expect(command.description == Self.editedDescription)
     }
@@ -218,8 +218,8 @@ struct SlashCommandProvidingTests {
     /// - Parameters:
     ///   - watch: The fake watch of the root, or `nil` to watch no folder.
     ///   - afterEdit: What the test does after the edit, with the registry
-    ///     and the edited `SKILL.md`: for example `reload()`, or the event of
-    ///     the edit.
+    ///     and the layer root of the edited skill: for example `reload()`, or
+    ///     the change of the edit.
     /// - Returns: The command of the edited skill in the first command set.
     /// - Throws: Whatever a file write throws, or a failure of `#require`.
     private static func firstCommandUpdateAfterAnEdit(
@@ -228,14 +228,14 @@ struct SlashCommandProvidingTests {
         let root = try makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         try writeEditedCommand(description: "before edit", in: root)
-        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: watch?.watcher)
+        let registry = SkillsRegistry(roots: [root], mode: .open, watchService: watch?.service)
         var updates = try #require(registry.commandUpdates).makeAsyncIterator()
         if let watch {
-            await watch.makeLive(root)
+            await watch.makeLive(of: registry)
         }
 
         try writeEditedCommand(description: editedDescription, in: root)
-        afterEdit(registry, root.appendingPathComponent("\(editedCommandID)/SKILL.md"))
+        afterEdit(registry, root)
 
         let updated = try #require(await updates.next())
         return try #require(updated.first { $0.name == editedCommandID })

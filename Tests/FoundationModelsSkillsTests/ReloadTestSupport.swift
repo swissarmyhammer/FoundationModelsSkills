@@ -1,11 +1,11 @@
-import FolderWatch
-import FolderWatchTestSupport
+import DotfolderWatchTestSupport
 import Foundation
+import FoundationModelsExtras
 import Testing
 
 @testable import FoundationModelsSkills
 
-/// Shared reload/watcher test-support helpers: the watch over the events
+/// Shared reload/watcher test-support helpers: the watch over the changes
 /// that the test gives (`GivenWatch`), the count of the `onReload`
 /// publications, the feed of a search agent, and the `SKILL.md`
 /// fixture-writing helpers -- each previously reimplemented in parallel
@@ -16,82 +16,67 @@ import Testing
 /// The marketplace suites also use the `SKILL.md` helpers, so that the test
 /// target has one builder of `SKILL.md` text.
 enum ReloadTestSupport {
-    /// A folder watcher whose events the test gives (`GivenFolderEvents`),
-    /// with a clock that the test owns: no real FSEvents stream and no wait
-    /// for a time.
+    /// A dotfolder watch service whose changes the test gives
+    /// (`GivenDotfolderEvents`): no real FSEvents stream and no wait for a
+    /// time.
     struct GivenWatch {
-        /// The events of the test.
-        let events = GivenFolderEvents()
+        /// The changes of the test.
+        let events: GivenDotfolderEvents
 
-        /// The watcher to give a registry.
-        let watcher: FolderWatcher
-
-        init() {
-            watcher = FolderWatcher(events: events, clock: GivenClock())
+        /// Makes the watch.
+        ///
+        /// - Parameter holdingFirstStreamStart: `true` to hold the first
+        ///   start of a stream until `events.releaseFirstStreamStart()`. The
+        ///   default is `false`.
+        init(holdingFirstStreamStart: Bool = false) {
+            events = GivenDotfolderEvents(holdingFirstStreamStart: holdingFirstStreamStart)
         }
 
-        /// Makes the watch of `root` live: waits for the marker of the
-        /// watcher, and gives its event. The registry then reads again.
-        ///
-        /// - Parameter root: The watched root.
-        func makeLive(_ root: URL) async {
-            _ = await events.nextMarker()
-            events.give(markerOf: root)
+        /// The service to give a registry.
+        var service: DotfolderWatchService {
+            events.service
         }
 
-        /// Makes the watch of `root` live, and returns when `registry` read
-        /// the live batch.
+        /// Makes the watch of each layer of `registry` live, and returns
+        /// when `registry` read the change of each proof.
         ///
-        /// - Parameters:
-        ///   - root: The watched root.
-        ///   - registry: The registry that this watch watches for.
-        func makeLive(_ root: URL, of registry: SkillsRegistry) async {
+        /// The function waits until the registry started its watch, then
+        /// sends the proof of each watched layer root. The proof of a layer
+        /// gives one change that reads the whole layer, thus one rebuild.
+        ///
+        /// - Parameter registry: The registry that this watch watches for.
+        func makeLive(of registry: SkillsRegistry) async {
             var batches = registry.watchBatchesRead.makeAsyncIterator()
-            await makeLive(root)
-            _ = await batches.next()
-        }
-
-        /// Makes the watch of each root of `registry` live, and returns when
-        /// `registry` read the live batch of each root.
-        ///
-        /// The registry starts the watch of its roots in any order, thus the
-        /// function makes live each folder that the watcher marks, in the
-        /// order of the markers.
-        ///
-        /// - Parameters:
-        ///   - rootCount: The number of roots that `registry` watches.
-        ///   - registry: The registry that this watch watches for.
-        /// - Throws: A failure of `#require` when the markers ended.
-        func makeLive(rootCount: Int, of registry: SkillsRegistry) async throws {
-            var batches = registry.watchBatchesRead.makeAsyncIterator()
-            for _ in 0..<rootCount {
-                let folder = try #require(await events.nextMarker())
-                events.give(markerOf: URL(fileURLWithPath: folder, isDirectory: true))
+            await registry.watchStarted()
+            let layers = await registry.watchStates.keys
+            for layer in layers {
+                events.sendProof(ofLayerRoot: layer.root)
             }
-            for _ in 0..<rootCount {
+            for _ in layers {
                 _ = await batches.next()
             }
         }
 
-        /// Gives the event of a change at `path`, and returns when `registry`
-        /// read its batch: the rebuild of the batch and its publication are
-        /// then complete.
+        /// Sends the change of some paths below a layer root, and returns
+        /// when `registry` read its change: the rebuild of the change and
+        /// its publication are then complete.
         ///
         /// - Parameters:
-        ///   - path: The changed file or folder. A folder that exists stands
-        ///     for each change below it.
+        ///   - root: The root of the changed layer.
+        ///   - relativePaths: The changed paths, relative to `root`. The
+        ///     default, an empty path, is the root itself.
         ///   - registry: The registry that this watch watches for.
-        func read(changeAt path: URL, of registry: SkillsRegistry) async {
+        func read(changeOf root: URL, relativePaths: [String] = [""], of registry: SkillsRegistry) async {
             var batches = registry.watchBatchesRead.makeAsyncIterator()
-            events.give(changeAt: path)
+            events.sendChange(ofLayerRoot: root, relativePaths: relativePaths)
             _ = await batches.next()
         }
     }
 
     /// Expects that `registry` published exactly `count` `onReload` values.
     ///
-    /// The count is final after a `reload()` and after the read of a batch
-    /// (`GivenWatch.read(changeAt:of:)`), thus the check waits for no time
+    /// The count is final after a `reload()` and after the read of a change
+    /// (`GivenWatch.read(changeOf:relativePaths:of:)`), thus the check waits for no time
     /// and no task.
     ///
     /// - Parameters:

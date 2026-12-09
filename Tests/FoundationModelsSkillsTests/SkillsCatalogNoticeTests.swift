@@ -74,18 +74,18 @@ struct SkillsCatalogNoticeTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let watch = ReloadTestSupport.GivenWatch()
         let registry = SkillsRegistry(
-            layers: [DotfolderStack.Layer(source: .user, root: root)], mode: .open, folderWatcher: watch.watcher)
+            layers: [DotfolderStack.Layer(source: .user, root: root)], mode: .open, watchService: watch.service)
         let tool = try await SkillsTool.make(registry: registry)
         let session = Session()
         session.mount(tool)
-        await watch.makeLive(root, of: registry)
+        await watch.makeLive(of: registry)
         // This iterator starts after the live batch, thus it gives only the
         // batches of the writes below.
         var batches = registry.watchBatchesRead.makeAsyncIterator()
         // The watch sees each change below the root: the event of each write,
         // and then the signal that its batch was read.
         let giveEvent = {
-            watch.events.give(changeAt: root)
+            watch.events.sendChange(ofLayerRoot: root, relativePaths: [""])
         }
 
         try await Self.expectExactlyOneNotice(on: session, root: root, refresh: giveEvent) {
@@ -97,7 +97,7 @@ struct SkillsCatalogNoticeTests {
             #expect(reply.codes.isEmpty)
             // `addSkill` reloads the registry itself; the watch then sees the
             // same file in its own batch, which must give no second notice.
-            watch.events.give(changeAt: root.appendingPathComponent(Self.firstAddedSkillID))
+            watch.events.sendChange(ofLayerRoot: root, relativePaths: [Self.firstAddedSkillID])
             _ = await batches.next()
         }
     }
@@ -282,7 +282,7 @@ struct SkillsCatalogNoticeTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: Self.seededSkillID, in: root)
 
-        let unwatched = try await Self.makeContext(registry: SkillsRegistry(roots: [root], mode: .open, folderWatcher: nil))
+        let unwatched = try await Self.makeContext(registry: SkillsRegistry(roots: [root], mode: .open, watchService: nil))
 
         let follower = try #require(unwatched.catalogNoticeFollower)
         #expect(follower.board === unwatched.catalogNoticeBoard)
@@ -294,7 +294,7 @@ struct SkillsCatalogNoticeTests {
         try ReloadTestSupport.writeSkillFile(id: Self.seededSkillID, in: root)
 
         let context = try await Self.makeContext(
-            registry: SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.GivenWatch().watcher),
+            registry: SkillsRegistry(roots: [root], mode: .open, watchService: ReloadTestSupport.GivenWatch().service),
             followReloads: false)
 
         #expect(context.reloadFollower == nil)

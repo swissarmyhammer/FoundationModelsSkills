@@ -69,7 +69,7 @@ struct TelemetryContentSafetyTests {
                 tracer: context.tracer, metricsFactory: context.metricsFactory, logger: context.logger)
             let registry = SkillsRegistry(
                 layers: [DotfolderStack.Layer(source: .project, root: root)], mode: .open, policy: RenderPolicy(),
-                folderWatcher: nil,
+                watchService: nil,
                 telemetry: telemetry)
 
             try await Self.search(registry: registry, telemetry: telemetry)

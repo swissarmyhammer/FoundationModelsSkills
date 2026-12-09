@@ -1,5 +1,3 @@
-import FolderWatch
-import FolderWatchTestSupport
 import Foundation
 import FoundationModelsExtras
 import MarketplaceFixtures
@@ -74,13 +72,14 @@ struct MarketplaceLocalSourceTests {
         let fixture = try MarketplaceStoreFixture(
             sources: [MarketplaceSource(Self.url(ofFolder: folder))])
         let watch = ReloadTestSupport.GivenWatch()
-        let registry = fixture.makeRegistry(folderWatcher: watch.watcher)
-        try await watch.makeLive(rootCount: Self.watchedRootCount, of: registry)
+        let registry = fixture.makeRegistry(watchService: watch.service)
+        await watch.makeLive(of: registry)
+        #expect(await registry.watchStates.count == Self.watchedRootCount)
 
         let skills = folder.appendingPathComponent("skills", isDirectory: true)
         try ReloadTestSupport.writeSkillFile(id: Self.skillID, in: skills, body: "local folder body v2")
 
-        await watch.read(changeAt: skills, of: registry)
+        await watch.read(changeOf: skills, of: registry)
         ReloadTestSupport.expectPublications(1, of: registry)
         #expect(try await registry.call(id: Self.skillID).contains("local folder body v2"))
     }
@@ -98,8 +97,8 @@ struct MarketplaceLocalSourceTests {
 
     /// The watch of a registry watches the local roots and not the root of
     /// a cache-backed marketplace layer, which reloads on `layerUpdates`
-    /// only. The test reads the folders of the stream that the watcher
-    /// started, with the events of the test and no real FSEvents stream.
+    /// only. The test reads the folders of the stream that the watch
+    /// started, with the changes of the test and no real FSEvents stream.
     @Test func aMarketplaceRootThatIsNotWatchableIsNotInTheWatch() async throws {
         let root = try MarketplaceTestSupport.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -110,17 +109,14 @@ struct MarketplaceLocalSourceTests {
             layers: [MarketplaceTestSupport.makeMarketplaceLayer(root: root, id: "cached", sha: "sha-1")])
         var stack = DotfolderStack(name: "skills", workingDirectory: localRoot, environment: [:])
         stack.layers = [DotfolderStack.Layer(source: .project, root: localRoot)]
-        let events = GivenFolderEvents()
-        let watcher = FolderWatcher(
-            events: events, clock: GivenClock())
-        let registry = SkillsRegistry(marketplaces: provider, stack: stack, mode: .open, folderWatcher: watcher)
+        let watch = ReloadTestSupport.GivenWatch()
+        let registry = SkillsRegistry(marketplaces: provider, stack: stack, mode: .open, watchService: watch.service)
 
-        _ = await events.nextMarker()
+        await registry.watchStarted()
         await registry.stopWatching()
 
-        let watched = Set(events.startedPaths.flatMap { $0 })
-        #expect(watched.contains(FolderWatcher.eventPath(of: localRoot)))
-        #expect(!watched.contains(FolderWatcher.eventPath(of: root)))
+        #expect(watch.events.newestStreamWatches(layerRoot: localRoot))
+        #expect(!watch.events.newestStreamWatches(layerRoot: root))
     }
 
     // MARK: - The read-only seed folder

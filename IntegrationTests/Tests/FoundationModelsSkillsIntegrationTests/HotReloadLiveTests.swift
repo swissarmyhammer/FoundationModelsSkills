@@ -29,9 +29,10 @@ import Testing
 /// has Apple Intelligence.
 @Suite("Gated live-model hot-reload twin")
 struct HotReloadLiveTests {
-    /// The one real folder watcher of this test, as a host has one, with the
-    /// measured default grouping latency of FolderWatch.
-    private static let folderWatcher = FolderWatcher()
+    /// The one real dotfolder watch service of this test, as a host has
+    /// one, over a real folder watcher with the measured default grouping
+    /// latency of FolderWatch.
+    private static let watchService = DotfolderWatchService(folderWatcher: FolderWatcher())
 
     @Test(
         "an MCP-style add/remove burst stays searchable through a real .selection MetadataSearcher backed by the on-device model",
@@ -52,7 +53,7 @@ struct HotReloadLiveTests {
         // folder (`metadata()` never changes after `init`, regardless of
         // later filesystem writes). With a frozen catalog, `toolA` stays in
         // the catalog, and the removal assertion below proves nothing.
-        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: Self.folderWatcher)
+        let registry = SkillsRegistry(roots: [root], mode: .open, watchService: Self.watchService)
         let searcher = MetadataSearcher(
             items: registry.metadata().filter(\.isModelVisible), mode: .selection, selection: config)
         let agent = SkillSearchAgent(searcher: searcher)

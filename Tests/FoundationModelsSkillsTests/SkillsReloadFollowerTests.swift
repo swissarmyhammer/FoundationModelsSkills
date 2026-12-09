@@ -36,12 +36,12 @@ struct SkillsReloadFollowerTests {
         try ReloadTestSupport.writeSkillFile(id: Self.seededSkillID, in: root)
 
         let watch = ReloadTestSupport.GivenWatch()
-        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: watch.watcher)
+        let registry = SkillsRegistry(roots: [root], mode: .open, watchService: watch.service)
         let tool = try await SkillsTool.make(registry: registry)
         var published = registry.onReload.makeAsyncIterator()
-        await watch.makeLive(root)
+        await watch.makeLive(of: registry)
         try ReloadTestSupport.writeSkillFile(id: Self.reloadedSkillID, in: root)
-        watch.events.give(changeAt: root.appendingPathComponent(Self.reloadedSkillID, isDirectory: true))
+        watch.events.sendChange(ofLayerRoot: root, relativePaths: [Self.reloadedSkillID])
         _ = await published.next()
 
         let answer = try await Self.searchText(through: tool, query: Self.reloadedSkillID)
@@ -61,10 +61,10 @@ struct SkillsReloadFollowerTests {
         try ReloadTestSupport.writeSkillFile(id: Self.reloadedSkillID, in: root)
 
         let watch = ReloadTestSupport.GivenWatch()
-        let registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: watch.watcher)
+        let registry = SkillsRegistry(roots: [root], mode: .open, watchService: watch.service)
         let tool = try await SkillsTool.make(registry: registry)
         var published = registry.onReload.makeAsyncIterator()
-        await watch.makeLive(root)
+        await watch.makeLive(of: registry)
         let seeded = try await Self.searchText(through: tool, query: Self.reloadedSkillID)
         #expect(
             Self.lists(Self.reloadedSkillID, in: seeded),
@@ -72,7 +72,7 @@ struct SkillsReloadFollowerTests {
 
         let removed = root.appendingPathComponent(Self.reloadedSkillID, isDirectory: true)
         try FileManager.default.removeItem(at: removed)
-        watch.events.give(changeAt: removed)
+        watch.events.sendChange(ofLayerRoot: root, relativePaths: [Self.reloadedSkillID])
         _ = await published.next()
         let answer = try await Self.searchText(through: tool, query: Self.reloadedSkillID)
 
@@ -86,7 +86,7 @@ struct SkillsReloadFollowerTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try ReloadTestSupport.writeSkillFile(id: Self.seededSkillID, in: root)
 
-        let unwatched = try await Self.makeContext(registry: SkillsRegistry(roots: [root], mode: .open, folderWatcher: nil))
+        let unwatched = try await Self.makeContext(registry: SkillsRegistry(roots: [root], mode: .open, watchService: nil))
 
         #expect(unwatched.reloadFollower != nil, "reload() rebuilds a registry that does not watch")
     }
@@ -97,7 +97,7 @@ struct SkillsReloadFollowerTests {
         try ReloadTestSupport.writeSkillFile(id: Self.seededSkillID, in: root)
 
         let context = try await Self.makeContext(
-            registry: SkillsRegistry(roots: [root], mode: .open, folderWatcher: ReloadTestSupport.GivenWatch().watcher),
+            registry: SkillsRegistry(roots: [root], mode: .open, watchService: ReloadTestSupport.GivenWatch().service),
             followReloads: false)
 
         #expect(context.reloadFollower == nil, "a host that pumps the stream itself must get no follower")

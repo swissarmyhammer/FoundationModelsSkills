@@ -42,11 +42,17 @@ let metricsPackage = "swift-metrics"
 /// `FoundationModelsExtras`. Only the test target links it.
 let ulidPackage = "ULID.swift"
 
-/// The package of the folder watcher, a sibling of the family: one FSEvents
-/// stream, and a folder that is "not watched" until an event of the folder
-/// proves the stream (decision of the user, 2026-12-07: the folder watcher
-/// is a package of its own).
+/// The package of the folder watcher. Only the `skills-demo` executable
+/// links it: the demo is a host, and a host makes its one
+/// `DotfolderWatchService` over its one `FolderWatcher`. The library and the
+/// tests name no FolderWatch type; they get the watch of the layers through
+/// the dotfolder watch of `FoundationModelsExtras`.
 let folderWatchPackage = "FolderWatch"
+
+/// The revision of `folderWatchPackage`: the revision that
+/// `FoundationModelsExtras` pins. Two different requirements of one package
+/// do not resolve, thus this pin follows the pin of Extras.
+let folderWatchRevision = "a85c85aa9bee7888e631415af5b1c9505d6245b6"
 
 /// The GitHub URL base of the GraphQL engine and the schema builder.
 let graphQLSwiftOrg = "https://github.com/GraphQLSwift/"
@@ -102,9 +108,6 @@ let commonDependencies: [Target.Dependency] = [
     // The test target reads the schema and gives variables as `Map` values.
     .product(name: graphQLPackage, package: graphQLPackage),
     .product(name: graphitiPackage, package: graphitiPackage),
-    // The watch of the layer folders: one FSEvents stream that a host can
-    // share with each package (see `folderWatchPackage`).
-    .product(name: folderWatchPackage, package: folderWatchPackage),
 ]
 
 /// The fixtures of the marketplace, which only the test target links.
@@ -128,9 +131,9 @@ let testOnlyDependencies: [Target.Dependency] = [
     .product(name: "MetricsTestKit", package: metricsPackage),
     .product(name: "TelemetryTestSupport", package: "FoundationModelsExtras"),
     .product(name: "ULID", package: ulidPackage),
-    // `GivenFolderEvents` and `GivenClock`: a test gives the folder events
+    // `GivenDotfolderEvents`: a test gives the changes of the layer roots
     // itself, with no real FSEvents stream and no real time.
-    .product(name: "FolderWatchTestSupport", package: folderWatchPackage),
+    .product(name: "DotfolderWatchTestSupport", package: "FoundationModelsExtras"),
 ]
 
 /// The `FoundationModelsSkills` SwiftPM package definition.
@@ -165,8 +168,14 @@ let package = Package(
         // Layers 1-2 substrate: `DotfolderStack`, `FrontmatterDocument`,
         // `TemplateEngine` (imported, not built here) -- plus the
         // `Operations` / `OperationsCLI` modules: `OperationTool`/`@Operation`
-        // macro fusion and `OperationCLIDriver` for the dual-use CLI.
-        .package(url: "\(swissArmyHammerOrg)FoundationModelsExtras.git", branch: "main"),
+        // macro fusion and `OperationCLIDriver` for the dual-use CLI -- and
+        // the watch of the layer roots (`DotfolderWatchService`), over the
+        // one FSEvents stream of the host.
+        //
+        // TEMPORARY BRANCH: the dotfolder watch is on the Extras branch
+        // `dotfolder-folderwatch` until the merge window of the release.
+        // At the merge window, this entry goes back to `branch: "main"`.
+        .package(url: "\(swissArmyHammerOrg)FoundationModelsExtras.git", branch: "dotfolder-folderwatch"),
         // The marketplace engine: the `Marketplace` product, and the
         // `MarketplaceFixtures` product of the tests.
         .package(url: "\(swissArmyHammerOrg)FoundationModelsMarketplaces.git", branch: "main"),
@@ -174,8 +183,6 @@ let package = Package(
         // RRF) and its selection tier, which asks a FoundationModels
         // `LanguageModel`, via `MetadataSearcher<SkillMetadata>`.
         .package(url: "\(swissArmyHammerOrg)FoundationModelsMetadataRegistry.git", branch: "main"),
-        // The watch of the layer folders (see `folderWatchPackage`).
-        .package(url: "\(swissArmyHammerOrg)\(folderWatchPackage).git", branch: "main"),
         // YAML frontmatter decoding stays ours, with Yams, because Extras
         // decodes no YAML. Pinned `exact:`, matching
         // `FoundationModelsExtras`' own Yams pin.
@@ -186,6 +193,8 @@ let package = Package(
         .package(url: "https://github.com/apple/\(tracingPackage).git", from: "1.5.0"),
         .package(url: "https://github.com/apple/\(loggingPackage).git", from: "1.15.1"),
         .package(url: "https://github.com/apple/\(metricsPackage).git", from: "2.11.0"),
+        // The folder watcher of the demo host (see `folderWatchPackage`).
+        .package(url: "\(swissArmyHammerOrg)\(folderWatchPackage).git", revision: folderWatchRevision),
         // The session ids of the tests (see `testOnlyDependencies`). The range
         // is the range that `FoundationModelsExtras` declares.
         .package(url: "https://github.com/yaslab/\(ulidPackage).git", from: "1.3.1"),
@@ -204,7 +213,10 @@ let package = Package(
         // build` covers library and demo alike.
         .executableTarget(
             name: "skills-demo",
-            dependencies: [.byName(name: packageName)] + commonDependencies,
+            dependencies: [
+                .byName(name: packageName),
+                .product(name: folderWatchPackage, package: folderWatchPackage),
+            ] + commonDependencies,
             path: "Examples/skills-demo"
         ),
         .testTarget(

@@ -25,8 +25,14 @@ let skillsPackage = "FoundationModelsSkills"
 /// root manifest, thus the package identity stays one.
 let registryPackage = "FoundationModelsMetadataRegistry"
 
-/// The folder watcher that the live test gives the registry, as a host does.
+/// The folder watcher that the live test makes its dotfolder watch service
+/// over, as a host does.
 let folderWatchPackage = "FolderWatch"
+
+/// The revision of `folderWatchPackage`: the revision that
+/// `FoundationModelsExtras` pins. Two different requirements of one package
+/// do not resolve, thus this pin follows the pin of Extras.
+let folderWatchRevision = "a85c85aa9bee7888e631415af5b1c9505d6245b6"
 
 let package = Package(
     name: "IntegrationTests",
@@ -37,7 +43,7 @@ let package = Package(
     dependencies: [
         .package(path: ".."),
         .package(url: "git@github.com:swissarmyhammer/\(registryPackage).git", branch: "main"),
-        .package(url: "git@github.com:swissarmyhammer/\(folderWatchPackage).git", branch: "main"),
+        .package(url: "git@github.com:swissarmyhammer/\(folderWatchPackage).git", revision: folderWatchRevision),
     ],
     targets: [
         .testTarget(

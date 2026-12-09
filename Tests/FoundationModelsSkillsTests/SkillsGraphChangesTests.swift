@@ -1,4 +1,4 @@
-import FolderWatch
+import DotfolderWatchTestSupport
 import Foundation
 import FoundationModelsExtras
 import Testing
@@ -49,7 +49,7 @@ struct SkillsGraphChangesTests {
         let start = try await fixture.liveCursor()
 
         try ReloadTestSupport.writeSkillFile(id: Self.addedSkillID, in: fixture.root)
-        fixture.give(changeAt: fixture.root.appendingPathComponent(Self.addedSkillID))
+        fixture.give(changeOf: Self.addedSkillID)
         let event = try await fixture.endpoint.firstEvent(after: start)
 
         #expect(event.ids == ChangedIDs(added: [Self.addedSkillID]))
@@ -63,7 +63,7 @@ struct SkillsGraphChangesTests {
         let start = try await fixture.liveCursor()
 
         try ReloadTestSupport.writeSkillFile(id: Self.firstSkillID, in: fixture.root, body: "An edited body.")
-        fixture.give(changeAt: fixture.root.appendingPathComponent("\(Self.firstSkillID)/SKILL.md"))
+        fixture.give(changeOf: "\(Self.firstSkillID)/SKILL.md")
         let event = try await fixture.endpoint.firstEvent(after: start)
 
         #expect(event.ids == ChangedIDs(changed: [Self.firstSkillID]))
@@ -77,7 +77,7 @@ struct SkillsGraphChangesTests {
         let start = try await fixture.liveCursor()
 
         try FileManager.default.removeItem(at: fixture.root.appendingPathComponent(Self.firstSkillID))
-        fixture.give(changeAt: fixture.root.appendingPathComponent(Self.firstSkillID))
+        fixture.give(changeOf: Self.firstSkillID)
         let event = try await fixture.endpoint.firstEvent(after: start)
 
         #expect(event.ids == ChangedIDs(removed: [Self.firstSkillID]))
@@ -92,7 +92,7 @@ struct SkillsGraphChangesTests {
 
         try ReloadTestSupport.writeSkillFile(
             id: Self.firstSkillID, in: fixture.root, extraFrontmatter: "enabled: false\n")
-        fixture.give(changeAt: fixture.root.appendingPathComponent("\(Self.firstSkillID)/SKILL.md"))
+        fixture.give(changeOf: "\(Self.firstSkillID)/SKILL.md")
         let event = try await fixture.endpoint.firstEvent(after: start)
 
         #expect(event.ids == ChangedIDs(changed: [Self.firstSkillID]))
@@ -377,7 +377,7 @@ struct SkillsGraphChangesTests {
             try ReloadTestSupport.writeSkillFile(id: SkillsGraphChangesTests.firstSkillID, in: root)
             let watch = watched ? ReloadTestSupport.GivenWatch() : nil
             self.watch = watch
-            registry = SkillsRegistry(roots: [root], mode: .open, folderWatcher: watch?.watcher)
+            registry = SkillsRegistry(roots: [root], mode: .open, watchService: watch?.service)
             endpoint = Endpoint(graph: try SkillsGraph(registry: registry))
         }
 
@@ -390,15 +390,16 @@ struct SkillsGraphChangesTests {
         /// - Returns: The cursor of the newest event.
         /// - Throws: An error of the endpoint.
         func liveCursor() async throws -> String {
-            await watch?.makeLive(root, of: registry)
+            await watch?.makeLive(of: registry)
             return try await endpoint.cursor()
         }
 
-        /// Gives the event of a change below the root.
+        /// Sends the change of a path below the root.
         ///
-        /// - Parameter path: The changed file or folder.
-        func give(changeAt path: URL) {
-            watch?.events.give(changeAt: path)
+        /// - Parameter relativePath: The changed file or folder, relative to
+        ///   the root.
+        func give(changeOf relativePath: String) {
+            watch?.events.sendChange(ofLayerRoot: root, relativePaths: [relativePath])
         }
 
         /// Deletes the temporary root.

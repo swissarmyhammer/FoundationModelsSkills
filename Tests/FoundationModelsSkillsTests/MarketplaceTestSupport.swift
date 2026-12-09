@@ -1,4 +1,3 @@
-import FolderWatch
 import Foundation
 import FoundationModelsExtras
 import Marketplace
@@ -78,7 +77,7 @@ enum MarketplaceTestSupport {
 }
 
 extension MarketplaceStoreFixture {
-    /// The dotfolder name of the stack that ``makeRegistry(folderWatcher:)`` builds.
+    /// The dotfolder name of the stack that ``makeRegistry(watchService:)`` builds.
     private var dotfolderName: String { "skills" }
 
     /// Makes a registry over the layers of the store and one empty local
@@ -88,15 +87,15 @@ extension MarketplaceStoreFixture {
     /// that package knows no skill and no registry. This is the one call
     /// that a registry test of this package adds to it.
     ///
-    /// - Parameter folderWatcher: The watcher of every layer root, or `nil`
-    ///   (the default) to watch no folder.
+    /// - Parameter watchService: The dotfolder watch service of every layer
+    ///   root, or `nil` (the default) to watch no folder.
     /// - Returns: The registry.
-    func makeRegistry(folderWatcher: FolderWatcher? = nil) -> SkillsRegistry {
+    func makeRegistry(watchService: DotfolderWatchService? = nil) -> SkillsRegistry {
         var stack = DotfolderStack(
             name: dotfolderName, workingDirectory: localRoot,
             environment: [:])
         stack.layers = [DotfolderStack.Layer(source: .project, root: localRoot)]
-        return SkillsRegistry(marketplaces: store, stack: stack, mode: .open, folderWatcher: folderWatcher)
+        return SkillsRegistry(marketplaces: store, stack: stack, mode: .open, watchService: watchService)
     }
 }
 
