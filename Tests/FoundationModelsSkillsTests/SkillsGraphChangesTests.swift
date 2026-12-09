@@ -35,6 +35,11 @@ struct SkillsGraphChangesTests {
     /// A text that is not a cursor.
     private static let notACursor = "not-a-cursor"
 
+    /// The number of changes that the change log keeps in
+    /// ``aReaderFarBehindGetsTheNewestChangeOfEachSkill()``: one for each of
+    /// its two skills.
+    private static let newestChangeCount = 2
+
     /// The text between the epoch and the sequence number of a cursor of the
     /// toolkit change log, whose wire form is `<epoch>:<sequence>`.
     private static let cursorSeparator: Character = ":"
@@ -169,6 +174,29 @@ struct SkillsGraphChangesTests {
         #expect(later.ids == ChangedIDs(added: [Self.laterSkillID]))
     }
 
+    /// A reader that is far behind gets only the newest change of each
+    /// skill, in the order of the reloads, and no `RESYNC_REQUIRED`: the edit
+    /// of a skill takes the place of its add.
+    @Test func aReaderFarBehindGetsTheNewestChangeOfEachSkill() async throws {
+        let fixture = try ProviderFixture()
+        defer { fixture.remove() }
+        let start = try await fixture.endpoint.cursor()
+        try ReloadTestSupport.writeSkillFile(id: Self.addedSkillID, in: fixture.root)
+        fixture.reload()
+        let added = try await fixture.endpoint.firstEvent(after: start)
+        try ReloadTestSupport.writeSkillFile(id: Self.addedSkillID, in: fixture.root, body: "An edited body.")
+        fixture.reload()
+        let edited = try await fixture.endpoint.firstEvent(after: added.cursor)
+        try ReloadTestSupport.writeSkillFile(id: Self.laterSkillID, in: fixture.root)
+        fixture.reload()
+        _ = try await fixture.endpoint.firstEvent(after: edited.cursor)
+
+        let events = try await fixture.endpoint.events(Self.newestChangeCount, after: start)
+
+        #expect(
+            events.map(\.ids) == [ChangedIDs(changed: [Self.addedSkillID]), ChangedIDs(added: [Self.laterSkillID])])
+    }
+
     // MARK: - RESYNC_REQUIRED
 
     /// A text that is not a cursor gives `RESYNC_REQUIRED`.
@@ -200,24 +228,6 @@ struct SkillsGraphChangesTests {
         let newest = try await fixture.endpoint.cursor()
 
         let codes = try await fixture.endpoint.codes(after: try Self.cursor(after: newest))
-
-        #expect(codes == [Self.resyncCode])
-    }
-
-    /// A cursor whose later events left the buffer of the change log gives
-    /// `RESYNC_REQUIRED`.
-    @Test func aCursorTooOldForTheBufferGivesResyncRequired() async throws {
-        let fixture = try ProviderFixture(changeLog: ChangeLog(capacity: 1))
-        defer { fixture.remove() }
-        let start = try await fixture.endpoint.cursor()
-        try ReloadTestSupport.writeSkillFile(id: Self.addedSkillID, in: fixture.root)
-        fixture.reload()
-        let earlier = try await fixture.endpoint.firstEvent(after: start)
-        try ReloadTestSupport.writeSkillFile(id: Self.laterSkillID, in: fixture.root)
-        fixture.reload()
-        _ = try await fixture.endpoint.firstEvent(after: earlier.cursor)
-
-        let codes = try await fixture.endpoint.codes(after: start)
 
         #expect(codes == [Self.resyncCode])
     }
@@ -338,6 +348,23 @@ struct SkillsGraphChangesTests {
                 response: GraphQLTestSupport.firstChangesResponse(after: start, selection: Self.eventFields, in: graph))
         }
 
+        /// Gives the first events after a cursor, in the order of the
+        /// subscription.
+        ///
+        /// - Parameters:
+        ///   - count: The number of events to read.
+        ///   - start: The cursor to resume after.
+        /// - Returns: The events. The list is shorter than `count` when the
+        ///   subscription ends first.
+        /// - Throws: An error of the endpoint, or a failure of `#require`.
+        func events(_ count: Int, after start: String) async throws -> [ChangeEvent] {
+            let query = "subscription { changes(after: \"\(start)\") { \(Self.eventFields) } }"
+            let stream = try await graph.subscribe(query: query, variables: [:], operationName: nil, viewer: nil)
+            return try await stream.prefix(count).reduce(into: []) { events, response in
+                events.append(try ChangeEvent(response: response))
+            }
+        }
+
         /// Gives the error codes of a subscription after a cursor.
         ///
         /// - Parameter cursor: The cursor to resume after.
@@ -431,18 +458,16 @@ struct SkillsGraphChangesTests {
 
         /// Writes the skills into a new root, and builds the endpoint.
         ///
-        /// - Parameter changeLog: The change log of the endpoint. The default
-        ///   is a log of the default size.
         /// - Throws: Whatever the directory, a file write, or the schema
         ///   builder throws.
-        init(changeLog: ChangeLog<ChangedIDs> = ChangeLog()) throws {
+        init() throws {
             root = try WatcherTestSupport.makeTempDirectory()
             try ReloadTestSupport.writeSkillFile(id: SkillsGraphChangesTests.firstSkillID, in: root)
             try ReloadTestSupport.writeSkillFile(id: SkillsGraphChangesTests.secondSkillID, in: root)
             var stack = DotfolderStack(name: "skills", workingDirectory: root, environment: [:])
             stack.layers = [DotfolderStack.Layer(source: .project, root: root)]
             registry = SkillsRegistry(marketplaces: provider, stack: stack, mode: .open, watch: .none)
-            endpoint = Endpoint(graph: try SkillsGraph(registry: registry, changeLog: changeLog))
+            endpoint = Endpoint(graph: try SkillsGraph(registry: registry))
         }
 
         /// Reloads the registry one time.

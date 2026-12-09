@@ -75,13 +75,13 @@ public enum SkillsTool {
     ///   expected for this fixed operation set, but propagated per
     ///   `OperationTool.init`'s contract); rethrows `GenerationSchema.SchemaError`
     ///   on any other schema-fusion failure, and an error of the GraphQL
-    ///   schema builder from `SkillsGraph.init(registry:)`.
+    ///   schema builder from `SkillsGraph.init(context:descriptors:)`.
     public static func make(
         context: SkillsToolContext, catalogCharacterLimit: Int? = nil
     ) throws -> SkillsCatalogTool {
         let catalog = context.visibleSkills
         let descriptors = try operationDescriptors(for: context)
-        let skillsGraph = try SkillsGraph(context: context, descriptors: descriptors, changeLog: ChangeLog())
+        let skillsGraph = try SkillsGraph(context: context, descriptors: descriptors)
         let groupGuidance = skillsGraph.catalogGroup.toolGuidance(operations: descriptors)
         return try SkillsCatalogTool(
             context: context, name: toolName,

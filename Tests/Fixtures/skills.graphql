@@ -678,7 +678,7 @@ type Mutation {
 
 type Subscription {
   """
-  One change for each reload that adds, changes or removes a skill. A cursor that cannot resume gives RESYNC_REQUIRED.
+  One change for each reload that adds, changes or removes a skill. A change means: read its skills again. A client that is behind gets the newest change of each skill. A cursor that cannot resume gives RESYNC_REQUIRED.
   """
   changes(
     """

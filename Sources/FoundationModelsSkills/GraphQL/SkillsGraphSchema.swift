@@ -233,27 +233,40 @@ struct SkillsGraphResolver: Sendable {
     /// tool.
     let toolContext: SkillsToolContext
 
+    /// The reader of the change log. Each viewer of the endpoint sees each
+    /// skill, thus each viewer is trusted, and gets the plain cursors of the
+    /// log.
+    private static let audience = ChangeLogAudience<String>.trusted
+
     /// The change log that `SkillChangeFeed` fills from the reloads of
-    /// ``registry``.
-    let changeLog: ChangeLog<ChangedIDs>
+    /// ``registry``, keyed by the skill id.
+    let changeLog: KeyedChangeLog<ChangedIDs, String>
 
     /// Resolves `Query.cursor`.
     ///
+    /// The error of the log goes to the caller as the error of the field. A
+    /// trusted cursor is plain text, and only the seal of a restricted cursor
+    /// can fail, thus the endpoint does not expect the error. The field does
+    /// not give a cursor in its place: a wrong cursor makes the client miss
+    /// changes.
+    ///
     /// - Returns: The cursor of the newest change of the skills.
-    func cursor(context _: SkillsGraphContext, arguments _: NoArguments) async -> String {
-        await changeLog.cursor
+    /// - Throws: The error of `KeyedChangeLog.cursor(for:)`.
+    func cursor(context _: SkillsGraphContext, arguments _: NoArguments) async throws -> String {
+        try await changeLog.cursor(for: Self.audience)
     }
 
     /// Resolves the source stream of `Subscription.changes`.
     ///
     /// - Parameter arguments: The cursor to resume after.
     /// - Returns: The changes after the cursor, or only the new changes when
-    ///   there is no cursor. The stream ends with `RESYNC_REQUIRED` when the
-    ///   log cannot resume after the cursor.
+    ///   there is no cursor: the newest change of each skill, in the order of
+    ///   the reloads. The stream ends with `RESYNC_REQUIRED` when the log
+    ///   cannot resume after the cursor.
     func changes(
         context _: SkillsGraphContext, arguments: SkillsGraphChangesArguments
-    ) async -> ChangeLog<ChangedIDs>.Changes {
-        await changeLog.changes(after: arguments.after)
+    ) async -> KeyedChangeLog<ChangedIDs, String>.Changes {
+        await changeLog.changes(after: arguments.after, for: Self.audience)
     }
 
     /// Resolves `Query.skills`.
@@ -562,9 +575,9 @@ struct SkillsGraphAPI: API {
             .addSubscription {
                 SubscriptionField(
                     "changes",
-                    at: { (entry: ChangeLogEntry<ChangedIDs>) in
+                    at: { (entry: KeyedChangeLogEntry<ChangedIDs, String>) in
                         { (_: SkillsGraphContext, _: SkillsGraphChangesArguments) async throws -> IDChange in
-                            IDChange(entry)
+                            IDChange(cursor: entry.cursor, at: entry.at, ids: entry.event)
                         }
                     },
                     atSub: SkillsGraphResolver.changes
@@ -573,7 +586,8 @@ struct SkillsGraphAPI: API {
                         .description("The cursor to resume after, from cursor or a change. Omit it for the new changes only.")
                 }
                 .description(
-                    "One change for each reload that adds, changes or removes a skill. "
+                    "One change for each reload that adds, changes or removes a skill. A change means: read "
+                        + "its skills again. A client that is behind gets the newest change of each skill. "
                         + "A cursor that cannot resume gives RESYNC_REQUIRED.")
             }
         Self.addTrash(to: builder)

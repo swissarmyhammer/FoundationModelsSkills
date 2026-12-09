@@ -177,34 +177,18 @@ public final class SkillsGraph: GraphQLEndpoint {
     // periphery:ignore
     private let feed: SkillChangeFeed
 
-    /// Makes the endpoint over a registry, with a new change log of the
-    /// default size.
+    /// Makes the endpoint over a registry, with a search of its own that uses
+    /// no model.
     ///
     /// - Parameter registry: The registry whose skills the endpoint gives. Each
     ///   call reads its current catalog generation, and each reload feeds the
     ///   change log.
-    /// - Throws: An error of the schema builder.
-    public convenience init(registry: SkillsRegistry) throws {
-        try self.init(registry: registry, changeLog: ChangeLog())
-    }
-
-    /// Makes the endpoint over a registry and a change log, with a search of
-    /// its own that uses no model.
-    ///
-    /// A test gives a small change log, so that a cursor can fall out of its
-    /// buffer.
-    ///
-    /// - Parameters:
-    ///   - registry: The registry whose skills the endpoint gives.
-    ///   - changeLog: The change log of the endpoint. The endpoint is its one
-    ///     writer.
     /// - Throws: An error of the schema builder, or the error of the mode of
     ///   the registry (`ToolMode.validate(probe:)`).
-    convenience init(registry: SkillsRegistry, changeLog: ChangeLog<ChangedIDs>) throws {
+    public convenience init(registry: SkillsRegistry) throws {
         let agent = SkillSearchAgent(searcher: MetadataSearcher(items: registry.searchItems(), mode: .retrieval))
         let context = try SkillsToolContext(registry: registry, searchAgent: agent, mode: registry.mode)
-        try self.init(
-            context: context, descriptors: SkillsTool.operationDescriptors(for: context), changeLog: changeLog)
+        try self.init(context: context, descriptors: SkillsTool.operationDescriptors(for: context))
     }
 
     /// Makes the endpoint over the context of a `skills` tool, thus the tool
@@ -212,15 +196,18 @@ public final class SkillsGraph: GraphQLEndpoint {
     /// `useSkill` and `runScript` run the operations of the tool with the
     /// same mode and the same gates.
     ///
+    /// The endpoint makes its change log, and it is the one writer of the
+    /// log. The log keeps the newest change of each skill id, thus it needs
+    /// no capacity.
+    ///
     /// - Parameters:
     ///   - context: The context of the tool, with the registry whose skills
     ///     the endpoint gives and its search.
     ///   - descriptors: The operations of the tool, which the field marks
     ///     name.
-    ///   - changeLog: The change log of the endpoint. The endpoint is its one
-    ///     writer.
     /// - Throws: An error of the schema builder.
-    init(context: SkillsToolContext, descriptors: [OperationDescriptor], changeLog: ChangeLog<ChangedIDs>) throws {
+    init(context: SkillsToolContext, descriptors: [OperationDescriptor]) throws {
+        let changeLog = KeyedChangeLog<ChangedIDs, String>()
         api = try SkillsGraphAPI(
             resolver: SkillsGraphResolver(
                 registry: context.registry, search: context.search, toolContext: context, changeLog: changeLog))
@@ -316,8 +303,9 @@ public final class SkillsGraph: GraphQLEndpoint {
     /// Starts one GraphQL subscription.
     ///
     /// `changes(after:)` gives one response for each change after the
-    /// cursor. A cursor that the change log cannot resume after gives one
-    /// final response with `RESYNC_REQUIRED`, and the stream then ends.
+    /// cursor that is still the newest change of one of its skills. A cursor
+    /// that the change log cannot resume after gives one final response with
+    /// `RESYNC_REQUIRED`, and the stream then ends.
     ///
     /// - Parameters:
     ///   - query: The subscription document.

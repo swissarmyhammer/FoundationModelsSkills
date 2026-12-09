@@ -21,6 +21,16 @@ import FoundationModelsExtras
 /// A client that reads the skills and then the cursor can read a generation
 /// whose event the feed did not append yet. That client gets the event after
 /// the cursor, thus it sees the change two times and never misses it.
+///
+/// The log is a `KeyedChangeLog` whose key is the skill id. The feed appends
+/// each event with each id of it as a key: the first id is the key, and the
+/// other ids are the related keys. An event means "read these skills again":
+/// a client reads each skill of the event again, and a skill that is gone
+/// means "remove it". An event is never a difference that a client applies to
+/// its copy. Thus the log keeps only the newest change of each id, and a
+/// client that is far behind gets the newest change of each id, and no
+/// `RESYNC_REQUIRED`. A removal is the newest change of its id, thus a client
+/// that is behind still gets it.
 final class SkillChangeFeed: Sendable {
     /// The task that appends the events.
     private let task: Task<Void, Never>
@@ -33,8 +43,8 @@ final class SkillChangeFeed: Sendable {
     /// - Parameters:
     ///   - registry: The registry whose reloads feed the log.
     ///   - changeLog: The change log that gets one event for each reload that
-    ///     changes a skill.
-    init(registry: SkillsRegistry, changeLog: ChangeLog<ChangedIDs>) {
+    ///     changes a skill, keyed by the skill id.
+    init(registry: SkillsRegistry, changeLog: KeyedChangeLog<ChangedIDs, String>) {
         let reloads = registry.onReload
         let reader = registry.detachedReader
         let seed = (contents: reader.skillContents(), facts: reader.skillFacts)
@@ -46,7 +56,7 @@ final class SkillChangeFeed: Sendable {
                 if let event = SkillChangeFeed.changes(
                     from: previous.contents, to: next.contents, alsoChanged: factsChanged)
                 {
-                    await changeLog.append(event)
+                    await SkillChangeFeed.append(event, to: changeLog)
                 }
                 previous = next
             }
@@ -56,6 +66,21 @@ final class SkillChangeFeed: Sendable {
     /// Stops the feed: the task ends at its next wait on `onReload`.
     deinit {
         task.cancel()
+    }
+
+    /// Appends one event with each of its ids as a key, in the order added,
+    /// changed, removed.
+    ///
+    /// - Parameters:
+    ///   - event: The event of one reload.
+    ///   - changeLog: The change log.
+    private static func append(_ event: ChangedIDs, to changeLog: KeyedChangeLog<ChangedIDs, String>) async {
+        let ids = event.added + event.changed + event.removed
+        // An event with no id names no skill, thus no client has a skill to read again.
+        guard let key = ids.first else {
+            return
+        }
+        await changeLog.append(event, key: key, relatedKeys: Array(ids.dropFirst()))
     }
 
     /// Gives the change between two snapshots, by id.
