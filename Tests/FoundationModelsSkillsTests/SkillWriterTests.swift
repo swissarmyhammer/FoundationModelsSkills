@@ -566,14 +566,18 @@ struct SkillWriterTests {
         #expect(refusal != nil)
     }
 
-    @Test func trashOfASkillThatIsOnlyInTheDefaultsLayerGivesTheReadOnlyCorrectiveOfTheTrash() throws {
+    /// The correction names the path to hide the skill that a model can
+    /// take: `enabled: false` of `update`, in the group `skills`, through the
+    /// `graphql` tool. `disable skill` is in the GraphQL group only.
+    @Test func trashOfASkillThatIsOnlyInTheDefaultsLayerGivesTheCorrectiveThatNamesTheGroup() throws {
         let fixture = try WriterFixture()
         defer { fixture.remove() }
         try fixture.writeSkill(Self.skillName, in: .defaults)
 
         let refusal = Self.refusal { try fixture.writer.trash(name: Self.skillName) }
 
-        let corrective = Trash.readOnlyCorrective(id: Self.skillName, noun: "skill")
+        let corrective = "\(Self.skillName) is read-only, so it cannot go to the Trash. To hide it, use "
+            + "`enabled: false` of `update` in the group `skills`, through the `graphql` tool."
         #expect(refusal?.correction?.hasSuffix(corrective) == true)
     }
 

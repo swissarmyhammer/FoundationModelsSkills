@@ -148,6 +148,27 @@ struct TwoPartErrorTests {
         #expect(error.correction?.isEmpty == false)
     }
 
+    /// A correction that names a next step of an operation in the GraphQL
+    /// group only names the path that a model can take: the group `skills`,
+    /// through the `graphql` tool. A model cannot call such an operation
+    /// through the tool.
+    @Test(arguments: rows)
+    func aCorrectionNamesTheGroupForAGraphQLOnlyStep(row: Row) async throws {
+        let fixture = try Fixture(hasUserLayer: row.hasUserLayer)
+        defer { fixture.remove() }
+        let graphQLOnly = fixture.tool.operationDescriptors.filter { !$0.exposure.includesTool }
+        let names = graphQLOnly.map { "`\($0.modelName(inTool: fixture.tool.name).op)`" } + graphQLOnly.map(\.opString)
+
+        let correction = try #require(try await fixture.endpointError(of: row).correction)
+
+        if names.contains(where: correction.contains) {
+            #expect(correction.contains(Self.groupPath), "\(correction)")
+        }
+    }
+
+    /// The words of a correction that name the path of a GraphQL-only step.
+    private static let groupPath = "in the group `skills`, through the `graphql` tool"
+
     // MARK: - The tool
 
     /// The tool answers the same call of a tool operation with `toolAnswer`:

@@ -5,6 +5,18 @@ flat union: an `op` discriminator plus every field as an optional. The `id`
 field is a plain string. An invalid input does not throw. The tool returns a
 corrective message that tells the model how to correct the call.
 
+Each operation states its exposure (FoundationModelsExtras
+`docs/SHARED-SURFACES.md`, "The unified namespace", part 1). A model sees only
+the tool operations: `search skills`, `use skill`, `list resource`,
+`read resource` and `run script`. `use skill` and `run script` are in the tool
+only (`.tool`): a model does that work, and the app never shows it. `search
+skills`, `list resource` and `read resource` are in the tool and in the
+GraphQL group `skills` (`.both`). The other 12 operations are in the group
+`skills` only (`.graphQL`): a model reaches them through the `graphql` tool. A
+call of one of them through the tool gets the corrective
+`GRAPHQL_ONLY_OPERATION`, which names the group. See
+[The operations of the group `skills` only](#the-operations-of-the-group-skills-only).
+
 ## The tool description and the `id` field
 
 A model reads the name, the description, and the schema of a tool before it
@@ -12,15 +24,22 @@ plans. Thus `SkillsTool.make` puts the catalog in the description. It reads
 `registry.metadata()` one time, keeps the skills that the visibility
 predicate accepts, and keeps the catalog order.
 
-The description has three fixed lines, then one line for each skill. The
-first line tells what a skill is. The second line is the use rule. The third
-line tells the model that a skill can have files, and that `read resource`
-reads one with a path relative to the skill:
+The description has three fixed lines, the guidance lines of the group
+`skills`, then one line for each skill. The first line tells what a skill is.
+The second line is the use rule. The third line tells the model that a skill
+can have files, and that `read resource` reads one with a path relative to the
+skill. FoundationModelsExtras makes the guidance lines from the group and the
+operations of the tool (`GraphQLCatalogGroup.toolGuidance(operations:)`): they
+name the group, the standard operations that a model reaches only through
+GraphQL, and one example. No package writes them by hand:
 
 ```text
 Skills are procedures for kinds of work. Each one tells you how to do the work and which tools to use.
 Read the skills below before you start. If a skill helps with any part of your task, load it now: call this tool with {"op": "use", "id": "<id>"}. Load each skill that helps. More than one can apply. The answer is the text of the skill. Do the work the way it says. Read this list again when the work changes.
 A skill can have files, such as references/guide.md. To read one, call the `skills` tool with {"op": "read resource", "id": "<id>", "path": "<path relative to the skill>"}. The answer of `use` lists the files of the skill.
+Skills are managed through GraphQL, in the group skills.
+Queries: list, show, diagnostics. Mutations: add, update, trash, restore, emptyTrash.
+Example: { skills { list(first: 10) { items { id name } nextCursor } } }
 
 - explore: Understand how unfamiliar code works before planning or changing it.
 - code-context: Find symbols, callers, and the blast radius of a change.
@@ -28,8 +47,8 @@ A skill can have files, such as references/guide.md. To read one, call the `skil
 
 The list has no limit by default: each skill shows with its full description.
 A host that knows the context of its model can give a limit, in characters,
-with `catalogCharacterLimit`. The three fixed lines do not count against it and
-are never cut. With a limit, the tool tries these steps in order, and stops at
+with `catalogCharacterLimit`. The three fixed lines and the guidance lines do
+not count against it and are never cut. With a limit, the tool tries these steps in order, and stops at
 the first one that fits:
 
 1. Each skill with its full description.
@@ -40,12 +59,11 @@ the first one that fits:
    ``<N> more skills are not listed. Find them with `search`.``
 
 When no skill is visible, the description is `Skills are procedures for kinds
-of work.` and the line `No skills are installed now.`
+of work.`, the guidance lines, and the line `No skills are installed now.`
 
 The `id` field of the schema is a plain string for every catalog, and is not
 an enum of the visible ids. The description of the `id` field
-says that the id is the name of the folder, and that only `show skill` works
-with no id. The schema root has no description, thus the catalog is not in the
+says that the id is the name of the folder. The schema root has no description, thus the catalog is not in the
 prompt two times. The live registry checks the id at
 call time. An id that is not usable gets a corrective that names the closest
 usable ids and the `search skills` call. See
@@ -57,7 +75,8 @@ A tool description and a schema are fixed when a session is made. A hot
 reload does not rebuild the tool, thus the schema stays the same for the
 whole session:
 
-- `search skills` and `list skills` find a skill that a hot reload adds.
+- `search skills`, and the query `skills` of the group, find a skill that a
+  hot reload adds.
 - `use skill` loads that skill in the same session, because the `id` field is
   a plain string and the operation reads the live registry.
 - The description of the tool does not show that skill. The next session gets
@@ -72,25 +91,40 @@ the tool mode is `.sandboxed`. In the `.open` mode, the load of a
 skill runs the shell commands of its body, and the description says so. The first sentence of the
 description of each operation with no mark names its worst effect.
 
+The tool operations: a model sees each one in the tool.
+
 | op | parameters | behavior |
 |---|---|---|
 | `search skills` | `query` (req), `filter?`, `limit?`, `cursor?` | Finds the skills for the kind of work that the model will do next. A `filter` keeps only the skills that pass it, with the syntax of the `filter` of `list skills`. Search by the kind of work, not by the topic of the task. The answer is plain text: one line for each match of the model-visible catalog, in rank order, and the instruction that names the exact `use skill` call. See [The `search skills` and `list skills` answers](#the-search-skills-and-list-skills-answers). |
-| `list skills` | `filter?`, `limit?`, `cursor?` | Lists one page of the skills with their descriptions: the model-visible catalog, in catalog order. With a `filter`, it gives only the skills that pass it, in the same order. The answer is the same plain lines and the same instruction as `search skills`. The filter `is:trashed` lists the Trash. See [The pages](#the-pages) and [The Trash](#the-trash). |
 | `use skill` | `id` (req), `arguments?` | Loads the instructions of a skill for the model to follow: renders the pipeline with `arguments`. The answer is the rendered body as plain text. When the skill has files other than `SKILL.md`, the list of the files and the calls that read them follow the body. An unknown or hidden `id` returns a corrective sentence that names the closest usable ids and the `search skills` call. See [The `use skill` answer](#the-use-skill-answer). |
-| `show skill` | `id` | Gives the fields of one skill as plain text, one line each: `id`, `name`, `description`, `path`, `layer` (the name and the root folder), `enabled` and `diagnostics`. The body follows after an empty line. The body is the text of the `SKILL.md`, not rendered, thus no shell command runs. It also shows a skill that is off, and a skill that the model surface hides. An unknown `id` returns the same `NOT_FOUND` tool answer as `use skill`; the query `skill(id:)` gives null. With no `id`, the shared tool of FoundationModelsExtras gives the first page of `list skills` in its place; a blank `id` is an error. `get skill` is the same operation. |
 | `list resource` | `id` (req), `limit?`, `cursor?` | Lists one page of the files of the combined view of the skill, except `SKILL.md`, sorted by path. `total` gives the count of all the files, and `nextCursor` gives the next page. See [The pages](#the-pages). |
 | `read resource` | `id` (req), `path` (req), `start?`, `end?` | Returns the winning copy of a file verbatim, from the line `start` to the line `end`. With no `start` and no `end` it returns the whole file. When the result does not fit in the context of the model, the content ends with a mark that gives the `start` of the next call, and `end` is the last full line. The tool never renders the file. `totalLines` is exact. See [development.md](development.md) for the rules of the cut. `path` is relative to the skill directory. The tool also accepts an absolute path in a layer directory of the skill, and the result gives the relative path; each other absolute path is refused. A file that is not UTF-8 text is binary, and a binary file gives its absolute path and its size, not its content: the result has `binary: true`, `absolutePath` (the winning copy) and `byteSize`, and `start`, `end` and `totalLines` are `0`. Give that absolute path to a different tool, or to `read resource` again. A text read gives `binary: false`. |
 | `run script` | `id` (req), `path` (req, in `scripts/`), `arguments?`, `timeout?` | Runs the winning copy of the file directly, in the layer directory that gave the winning copy. The file must have the executable bit and a shebang. Three gates apply: the tool mode, the skill's `allowed-tools: Script(<glob>)` grant, and the host trust posture. The process runs in its own process group. There is no timeout unless the call gives `timeout`, in seconds. The timeout, and a cancel of the call, send `SIGKILL` to the group. The result has each line of the output. When the output does not fit in the context of the model, it ends with a mark that names a temporary file with the full output. The host removes that file with its output folder, or the release of the tool deletes it (see [security.md](security.md)). The call ends when the script ends: a process that the script left in the background continues, and its later output is not in the result. The tool also accepts an absolute path in a layer directory of the skill, and the result gives the relative path; each other absolute path is refused. The tool mode gate applies before the path check. The tool has this operation only in the `.open` tool mode. |
-| `add skill` | `id` (req), `description?`, `body?`, `content?` (the full `SKILL.md`), `enabled?` (default true), `layer?` | Needs `description` or `content`. Makes the folder `<id>/` and its `SKILL.md` in one writable layer. The layer must not hold the folder yet. The `SKILL.md` must load with no warning and no skip, and the syntax of its templates must be correct. The answer is one plain-text sentence that names the skill, the layer and the path of the file. After the write, `use skill` of the new id gives its body in the same session. See [Write a skill](#write-a-skill). |
-| `edit skill` | `id` (req), `path?` (default `SKILL.md`), `description?`, `body?`, `content?`, `enabled?`, `addTags?`, `removeTags?`, `layer?` | Changes the description, the body, `enabled` or the tags, and keeps the other keys of the frontmatter. `enabled` does what `enable skill` and `disable skill` do, and `addTags` and `removeTags` do what `tag skill` and `untag skill` do, in the same write. The fields are the fields of the `input` of `updateSkill`. With `content`, writes the full text of one file of the skill folder of one writable layer. The layer must hold the folder. `path` uses the path rules of `read resource`, but it must be relative. A write of `SKILL.md` must load with no warning and no skip, and the syntax of its templates must be correct. The answer is one plain-text sentence that names the skill, the layer and the path of the file. |
-| `trash skill` | `id` (req), `layer?` | Moves the folder of the skill, with all its files, to the Trash of its writable layer, with one rename. It deletes nothing. A copy in another layer stays, and a copy in a lower layer then applies. The answer is one plain-text sentence that names the skill, the layer, the path in the Trash and the trash id, and the layer of the copy that applies now. A skill that only a read-only layer holds cannot go to the Trash: the corrective names `disable skill`. See [The Trash](#the-trash). |
-| `restore skill` | `id` (req), `trashID?`, `layer?` | Puts a trashed copy of the skill back in its layer. With no `trashID`, it puts back the newest copy; with no `layer`, it reads the Trash of each writable layer. A live skill with the same id in the layer of the copy refuses the restore, and nothing changes. The answer is one plain-text sentence that names the skill, the layer and the path, and the trash ids of the copies that stay in the Trash. |
-| `empty trash` | `ids?`, `layer?` | Deletes skills in the Trash for good. It is the only operation that deletes a skill. The id of a skill deletes each of its trashed copies, and a trash id deletes one copy; with no `ids`, it deletes each trashed skill. With no `layer`, it empties the Trash of each writable layer. The answer gives the count, and the id, the layer and the trash id of each deleted copy. A folder of the Trash that is not a readable skill goes too, and the count has it. A call with no `op` never runs it. |
-| `enable skill` | `id` (req) | Turns a skill on: writes `enabled: true` into its `SKILL.md`, in the writable layer of the highest precedence that holds the skill. A read-only skill (only in a `defaults` or a `marketplace` layer) gets the value in the facts file of the user layer instead. See [Tags and the facts file](#tags-and-the-facts-file). The answer is one plain-text sentence that names the skill, the layer and the path of the file. |
-| `disable skill` | `id` (req) | Turns a skill off: writes `enabled: false`, with the same rules as `enable skill`. The files stay, and no model surface shows the skill. |
-| `tag skill` | `id` (req), `tags` (req) | Adds tags to a skill, with the same rule of storage as `enable skill`: the top-level `tags` key of the `SKILL.md` of a writable skill, or the facts file for a read-only skill. A tag that the skill has in another spelling does not come again. The answer is one plain-text sentence that names the skill, the layer and the path of the file. |
-| `untag skill` | `id` (req), `tags` (req) | Removes tags from a skill, with the same rules as `tag skill`. A tag of the skill goes also when the call gives it in another spelling, from the file and from the facts entry. A tag of the file of a read-only skill cannot be removed: the whole call is refused. |
-| `list diagnostics` | `limit?`, `cursor?` | Lists one page of the findings of the load of the skills, one line each: the severity, the code, the id of the skill, the path of its `SKILL.md`, and the message. A skill that does not load is in the list too. See [The diagnostics](#the-diagnostics). |
+
+### The operations of the group `skills` only
+
+These operations are in the GraphQL group `skills` only (`.graphQL`). A model
+reaches each one through the `graphql` tool, at the field of the group in the
+second column, for example `{ skills { list(first: 10) { items { id name } } } }`.
+The field marks of the group name each operation with its facts, thus a rule
+on an operation stops the field. The command line has each operation too, and
+a host can run one with `perform(_:)`; the answers below are the plain-text
+answers of those two paths.
+
+| op | field of the group | parameters | behavior |
+|---|---|---|---|
+| `list skills` | `skills.list` | `filter?`, `limit?`, `cursor?` | Lists one page of the skills with their descriptions: the model-visible catalog, in catalog order. With a `filter`, it gives only the skills that pass it, in the same order. The answer is the same plain lines and the same instruction as `search skills`. The filter `is:trashed` lists the Trash. See [The pages](#the-pages) and [The Trash](#the-trash). |
+| `show skill` | `skills.show` | `id` | Gives the fields of one skill as plain text, one line each: `id`, `name`, `description`, `path`, `layer` (the name and the root folder), `enabled` and `diagnostics`. The body follows after an empty line. The body is the text of the `SKILL.md`, not rendered, thus no shell command runs. It also shows a skill that is off, and a skill that the model surface hides. An unknown `id` returns the same `NOT_FOUND` tool answer as `use skill`; the query `skill(id:)` gives null. With no `id`, the shared tool of FoundationModelsExtras gives the first page of `list skills` in its place; a blank `id` is an error. `get skill` is the same operation. |
+| `add skill` | `skills.add` | `id` (req), `description?`, `body?`, `content?` (the full `SKILL.md`), `enabled?` (default true), `layer?` | Needs `description` or `content`. Makes the folder `<id>/` and its `SKILL.md` in one writable layer. The layer must not hold the folder yet. The `SKILL.md` must load with no warning and no skip, and the syntax of its templates must be correct. The answer is one plain-text sentence that names the skill, the layer and the path of the file. After the write, `use skill` of the new id gives its body in the same session. See [Write a skill](#write-a-skill). |
+| `edit skill` | `skills.update` | `id` (req), `path?` (default `SKILL.md`), `description?`, `body?`, `content?`, `enabled?`, `addTags?`, `removeTags?`, `layer?` | Changes the description, the body, `enabled` or the tags, and keeps the other keys of the frontmatter. `enabled` does what `enable skill` and `disable skill` do, and `addTags` and `removeTags` do what `tag skill` and `untag skill` do, in the same write. The fields are the fields of the `input` of `updateSkill`. With `content`, writes the full text of one file of the skill folder of one writable layer. The layer must hold the folder. `path` uses the path rules of `read resource`, but it must be relative. A write of `SKILL.md` must load with no warning and no skip, and the syntax of its templates must be correct. The answer is one plain-text sentence that names the skill, the layer and the path of the file. |
+| `trash skill` | `skills.trash` | `id` (req), `layer?` | Moves the folder of the skill, with all its files, to the Trash of its writable layer, with one rename. It deletes nothing. A copy in another layer stays, and a copy in a lower layer then applies. The answer is one plain-text sentence that names the skill, the layer, the path in the Trash and the trash id, and the layer of the copy that applies now. A skill that only a read-only layer holds cannot go to the Trash: the correction names `enabled: false` of `update` in the group `skills`, through the `graphql` tool. See [The Trash](#the-trash). |
+| `restore skill` | `skills.restore` | `id` (req), `trashID?`, `layer?` | Puts a trashed copy of the skill back in its layer. With no `trashID`, it puts back the newest copy; with no `layer`, it reads the Trash of each writable layer. A live skill with the same id in the layer of the copy refuses the restore, and nothing changes. The answer is one plain-text sentence that names the skill, the layer and the path, and the trash ids of the copies that stay in the Trash. |
+| `empty trash` | `skills.emptyTrash` | `ids?`, `layer?` | Deletes skills in the Trash for good. It is the only operation that deletes a skill. The id of a skill deletes each of its trashed copies, and a trash id deletes one copy; with no `ids`, it deletes each trashed skill. With no `layer`, it empties the Trash of each writable layer. The answer gives the count, and the id, the layer and the trash id of each deleted copy. A folder of the Trash that is not a readable skill goes too, and the count has it. A call with no `op` never runs it. |
+| `enable skill` | `enabled` of `skills.update` | `id` (req) | Turns a skill on: writes `enabled: true` into its `SKILL.md`, in the writable layer of the highest precedence that holds the skill. A read-only skill (only in a `defaults` or a `marketplace` layer) gets the value in the facts file of the user layer instead. See [Tags and the facts file](#tags-and-the-facts-file). The answer is one plain-text sentence that names the skill, the layer and the path of the file. |
+| `disable skill` | `enabled` of `skills.update` | `id` (req) | Turns a skill off: writes `enabled: false`, with the same rules as `enable skill`. The files stay, and no model surface shows the skill. |
+| `tag skill` | `addTags` of `skills.update` | `id` (req), `tags` (req) | Adds tags to a skill, with the same rule of storage as `enable skill`: the top-level `tags` key of the `SKILL.md` of a writable skill, or the facts file for a read-only skill. A tag that the skill has in another spelling does not come again. The answer is one plain-text sentence that names the skill, the layer and the path of the file. |
+| `untag skill` | `removeTags` of `skills.update` | `id` (req), `tags` (req) | Removes tags from a skill, with the same rules as `tag skill`. A tag of the skill goes also when the call gives it in another spelling, from the file and from the facts entry. A tag of the file of a read-only skill cannot be removed: the whole call is refused. |
+| `list diagnostics` | `skills.diagnostics` | `limit?`, `cursor?` | Lists one page of the findings of the load of the skills, one line each: the severity, the code, the id of the skill, the path of its `SKILL.md`, and the message. A skill that does not load is in the list too. See [The diagnostics](#the-diagnostics). |
 
 ### The other names of an operation
 
@@ -222,9 +256,11 @@ the same way.
 Each coded error has two texts (FoundationModelsExtras
 `docs/SHARED-SURFACES.md`, "The two-part error"). The `message` is for a
 PERSON: it is in Apple's style, and it names no operation, field or argument.
-The `correction` is for a MODEL: it tells what is wrong and names the
-operation of the tool to use next, or it is absent when there is no next
-step. The endpoint gives the code in `extensions.code` and the correction in
+The `correction` is for a MODEL: it tells what is wrong and names the next
+step, or it is absent when there is no next step. A next step that is a write
+of a skill names the field of the group `skills` and the `graphql` tool, for
+example ``use `add` in the group `skills`, through the `graphql` tool``,
+because the writes are in the group only. The endpoint gives the code in `extensions.code` and the correction in
 `extensions.correction`. The tool answers with one JSON object of the same
 value, `{"code", "message", "correction"}` (`CodedError.toolAnswer`). Each
 error is stated one time: a refused write is a `SkillRefusal` of the writer,
@@ -714,32 +750,27 @@ and infers a missing `op` from the keys of the payload: an operation fits when
 each key names one of its parameters and the payload holds each of its
 required parameters.
 
-Each operation is inferable unless it opts out with `isInferable: false`.
-Only `empty trash` opts out: each of its parameters is optional, thus an empty
-payload fits it, and it deletes for good. Thus a call with no `op` can run an
-operation that writes (`add`, `edit`, `trash` and `restore skill`, and `run
-script`), the same as an operation that only reads, but it never empties the
-Trash. When
-the keys fit several operations, `defaultOp` settles the tie: the tool sets
-`use skill` as the `defaultOp` of its resolver. A call with no `op` that fits
-no operation, or that fits several operations and not `use skill`, does not
-run. Its answer tells the model to name the operation, and lists the
+The resolver of the tool infers over the tool operations only (the model
+view): `search skills`, `use skill`, `list resource`, `read resource` and, in
+the `.open` mode, `run script`. A call with no `op` never runs an operation of
+the group `skills` only, thus it never writes a skill and never empties the
+Trash. When the keys fit several operations, `defaultOp` settles the tie: the
+tool sets `use skill` as the `defaultOp` of its resolver. A call with no `op`
+that fits no operation, or that fits several operations and not `use skill`,
+does not run. Its answer tells the model to name the operation, and lists the
 operations that fit the keys and each valid operation.
 
-- `{"id": "kanban"}` fits `use skill`, `show skill`, `list resource`, `add`,
-  `edit`, `trash`, `restore`, `enable` and `disable skill`. `defaultOp` settles the tie on `use skill`, thus the
-  call loads the skill. In `ToolMode.open` the body of the skill can run its
-  shell commands, the same as for a call that names `use skill`.
-- `{"id": "kanban", "layer": "project"}` fits `add skill`, `edit skill`,
-  `trash skill` and `restore skill`. No one of them runs: the answer asks for
-  the operation. Before `add skill` and `edit skill` took the separate fields,
-  this call fit only the remove of a skill, and it removed the skill.
-- `{"id": "kanban", "path": "notes.md", "content": "Text."}` fits only
-  `edit skill`. It runs, and it writes the file.
+- `{"id": "kanban"}` fits `use skill` and `list resource`. `defaultOp` settles
+  the tie on `use skill`, thus the call loads the skill. In `ToolMode.open` the
+  body of the skill can run its shell commands, the same as for a call that
+  names `use skill`.
+- `{"id": "kanban", "path": "notes.md"}` fits `read resource` and, in the
+  `.open` mode, `run script`. No one of them runs: the answer asks for the
+  operation.
 - `{"id": "kanban", "arguments": []}` fits only `use skill`, and loads the
   skill with no arguments.
-- `{"id": "kanban", "tags": ["review"]}` fits `tag skill` and `untag skill`.
-  No one of them runs: the answer asks for the operation.
+- `{"id": "kanban", "layer": "project"}` and `{"id": "kanban", "tags":
+  ["review"]}` fit no tool operation: the answer asks for the operation.
 - `{"arguments": {"op": "use", "id": "kanban"}}` is the same call as
   `{"op": "use", "id": "kanban"}`.
 

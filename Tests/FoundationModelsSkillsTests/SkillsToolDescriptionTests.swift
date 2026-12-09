@@ -5,7 +5,8 @@ import Testing
 /// Tests for `SkillsToolDescription`, the text that the `skills` tool gives
 /// the model as its description.
 ///
-/// The text has fixed sentences, then a list of the visible skills. The
+/// The text has fixed sentences and the guidance lines of the group
+/// `skills`, then a list of the visible skills. The
 /// list has no limit, unless the host gives one. With a limit, the text tries
 /// four steps in order and stops at the first one that fits: (a) each skill
 /// with its full description, (b) each description shortened to the longest
@@ -49,8 +50,15 @@ struct SkillsToolDescriptionTests {
         + #""path": "<path relative to the skill>"}. "#
         + "The answer of `use` lists the files of the skill."
 
-    /// The fixed sentences and the blank line after them, word for word from
-    /// the card.
+    /// The guidance lines of a group, as the tool gets them from Extras
+    /// (`GraphQLCatalogGroup.toolGuidance(operations:)`).
+    private static let guidance = [
+        "Skills are managed through GraphQL, in the group skills.",
+        "Queries: list, show, diagnostics. Mutations: add, update.",
+    ]
+
+    /// The fixed sentences, the guidance lines and the blank line after them,
+    /// word for word from the card.
     private static let header =
         "Skills are procedures for kinds of work. Each one tells you how to do the work and which tools to use.\n"
         + "Read the skills below before you start. If a skill helps with any part of your task, "
@@ -58,7 +66,8 @@ struct SkillsToolDescriptionTests {
         + "Load each skill that helps. More than one can apply. "
         + "The answer is the text of the skill. Do the work the way it says. "
         + "Read this list again when the work changes.\n"
-        + filesSentence + "\n\n"
+        + filesSentence + "\n"
+        + guidance.joined(separator: "\n") + "\n\n"
 
     /// The host guide of the operations, relative to the package root.
     private static let operationsPath = "docs/operations.md"
@@ -87,7 +96,8 @@ struct SkillsToolDescriptionTests {
             Self.skill(id: "code-context", description: "Find symbols and their callers."),
         ]
 
-        let text = SkillsToolDescription.make(catalog: catalog, characterLimit: Self.generousLimit)
+        let text = SkillsToolDescription.make(
+            catalog: catalog, characterLimit: Self.generousLimit, groupGuidance: Self.guidance)
 
         #expect(
             text == Self.header
@@ -98,17 +108,21 @@ struct SkillsToolDescriptionTests {
     @Test func aDescriptionOnManyLinesBecomesOneLine() {
         let catalog = [Self.skill(id: "explore", description: "Understand code.\n  Then change it.")]
 
-        let text = SkillsToolDescription.make(catalog: catalog, characterLimit: Self.generousLimit)
+        let text = SkillsToolDescription.make(
+            catalog: catalog, characterLimit: Self.generousLimit, groupGuidance: Self.guidance)
 
         #expect(text.hasSuffix("- explore: Understand code. Then change it."))
     }
 
     // MARK: - No skill
 
-    @Test func anEmptyCatalogGivesTheFirstSentenceAndTheNoSkillsLine() {
-        let text = SkillsToolDescription.make(catalog: [], characterLimit: Self.generousLimit)
+    @Test func anEmptyCatalogGivesTheFirstSentenceTheGuidanceAndTheNoSkillsLine() {
+        let text = SkillsToolDescription.make(
+            catalog: [], characterLimit: Self.generousLimit, groupGuidance: Self.guidance)
 
-        #expect(text == "Skills are procedures for kinds of work.\nNo skills are installed now.")
+        #expect(
+            text == "Skills are procedures for kinds of work.\n" + Self.guidance.joined(separator: "\n")
+                + "\nNo skills are installed now.")
     }
 
     // MARK: - (b) The descriptions shorten
@@ -116,7 +130,8 @@ struct SkillsToolDescriptionTests {
     @Test func overTheLimitEachDescriptionShortensToTheLongestLengthThatFits() throws {
         let catalog = Self.longCatalog(count: Self.fewSkillCount)
 
-        let text = SkillsToolDescription.make(catalog: catalog, characterLimit: Self.shortenLimit)
+        let text = SkillsToolDescription.make(
+            catalog: catalog, characterLimit: Self.shortenLimit, groupGuidance: Self.guidance)
 
         let list = try Self.list(in: text)
         #expect(list.count <= Self.shortenLimit)
@@ -135,7 +150,8 @@ struct SkillsToolDescriptionTests {
         let catalog = [Self.skill(id: "explore", description: String(repeating: "技", count: 50))]
         let shortened = "- explore: " + String(repeating: "技", count: 10) + "…"
 
-        let text = SkillsToolDescription.make(catalog: catalog, characterLimit: shortened.count)
+        let text = SkillsToolDescription.make(
+            catalog: catalog, characterLimit: shortened.count, groupGuidance: Self.guidance)
 
         #expect(try Self.list(in: text) == shortened)
     }
@@ -145,7 +161,8 @@ struct SkillsToolDescriptionTests {
     @Test func withNoLimitEachSkillOfAHugeCatalogShowsItsFullDescription() throws {
         let catalog = Self.longCatalog(count: Self.hugeSkillCount)
 
-        let text = SkillsToolDescription.make(catalog: catalog, characterLimit: nil)
+        let text = SkillsToolDescription.make(
+            catalog: catalog, characterLimit: nil, groupGuidance: Self.guidance)
 
         #expect(
             try Self.list(in: text) == catalog.map { "- \($0.id): \($0.description)" }.joined(separator: "\n"))
@@ -156,7 +173,8 @@ struct SkillsToolDescriptionTests {
     @Test func overTheLimitWithShortenedDescriptionsTheIDsShowOnOneLine() throws {
         let catalog = Self.longCatalog(count: Self.manySkillCount)
 
-        let text = SkillsToolDescription.make(catalog: catalog, characterLimit: Self.idOnlyLimit)
+        let text = SkillsToolDescription.make(
+            catalog: catalog, characterLimit: Self.idOnlyLimit, groupGuidance: Self.guidance)
 
         #expect(try Self.list(in: text) == catalog.map(\.id).joined(separator: ", "))
     }
@@ -166,7 +184,8 @@ struct SkillsToolDescriptionTests {
     @Test func overTheLimitWithTheIDsOnlyTheRestDropAndTheCountShows() throws {
         let catalog = Self.longCatalog(count: Self.hugeSkillCount)
 
-        let text = SkillsToolDescription.make(catalog: catalog, characterLimit: Self.dropLimit)
+        let text = SkillsToolDescription.make(
+            catalog: catalog, characterLimit: Self.dropLimit, groupGuidance: Self.guidance)
 
         let list = try Self.list(in: text)
         #expect(list.count <= Self.dropLimit)
@@ -185,7 +204,8 @@ struct SkillsToolDescriptionTests {
     ) throws {
         let catalog = Self.longCatalog(count: step.skillCount)
 
-        let text = SkillsToolDescription.make(catalog: catalog, characterLimit: step.characterLimit)
+        let text = SkillsToolDescription.make(
+            catalog: catalog, characterLimit: step.characterLimit, groupGuidance: Self.guidance)
 
         #expect(try Self.list(in: text).count <= step.characterLimit)
     }
@@ -193,14 +213,16 @@ struct SkillsToolDescriptionTests {
     @Test func theFilesSentenceUsesNoCharacterOfTheListLimit() throws {
         let catalog = Self.longCatalog(count: Self.hugeSkillCount)
 
-        let text = SkillsToolDescription.make(catalog: catalog, characterLimit: Self.dropLimit)
+        let text = SkillsToolDescription.make(
+            catalog: catalog, characterLimit: Self.dropLimit, groupGuidance: Self.guidance)
 
         let list = try Self.list(in: text)
         #expect(list.count + Self.filesSentence.count > Self.dropLimit, "the list fills the limit by itself")
     }
 
     @Test func anEmptyCatalogHasNoFilesSentence() {
-        let text = SkillsToolDescription.make(catalog: [], characterLimit: Self.generousLimit)
+        let text = SkillsToolDescription.make(
+            catalog: [], characterLimit: Self.generousLimit, groupGuidance: Self.guidance)
 
         #expect(!text.contains(Self.filesSentence))
     }

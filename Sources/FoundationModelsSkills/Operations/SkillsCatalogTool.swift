@@ -108,22 +108,20 @@ public struct SkillsCatalogTool: Tool {
     ///     `parameters` into the prompt.
     ///   - skillIDs: The visible skill ids, in catalog order.
     ///   - skillsGraph: The `skills` GraphQL endpoint over the registry of
-    ///     `context`.
+    ///     `context`. The tool derives its field marks from the group and
+    ///     the operations of this tool.
     /// - Throws: Whatever `OperationTool.init`,
     ///   `SkillsToolSchema.make(name:operations:)` or
     ///   `PlainTextOperations.init(mirroring:resolver:)` throws.
     internal init(
         context: SkillsToolContext, name: String, description: String, operations: [AnyOperation<SkillsToolContext>],
         resolver: OperationResolver, includesSchemaInInstructions: Bool = true, skillIDs: [String],
-        skillsGraph makeSkillsGraph: ([OperationDescriptor]) throws -> SkillsGraph
+        skillsGraph: SkillsGraph
     ) throws {
         let operationTool = try OperationTool(
             name: name, description: description, context: context, operations: operations, resolver: resolver,
             includesSchemaInInstructions: includesSchemaInInstructions)
         self.operationTool = operationTool
-        // The endpoint names the operations of this tool in its field marks:
-        // it gets the descriptors of this one schema fusion.
-        let skillsGraph = try makeSkillsGraph(operationTool.operationDescriptors)
         self.context = context
         self.resolver = resolver
         self.skillIDs = skillIDs
@@ -179,7 +177,7 @@ public struct SkillsCatalogTool: Tool {
             context: context.replacingRegistry(context.registry.with(templateContext: templateContext)),
             name: operationTool.name, description: operationTool.description, operations: operationTool.operations,
             resolver: resolver, includesSchemaInInstructions: operationTool.includesSchemaInInstructions,
-            skillIDs: skillIDs, skillsGraph: { [skillsGraph] _ in skillsGraph })
+            skillIDs: skillIDs, skillsGraph: skillsGraph)
     }
 
     /// Resolves `arguments` to one operation and dispatches it through

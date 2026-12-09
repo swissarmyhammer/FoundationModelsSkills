@@ -147,6 +147,20 @@ struct SkillsCatalogToolTests {
         #expect(namedOps.subtracting(choices) == [])
     }
 
+    /// The description has the guidance lines of the group `skills`
+    /// (Extras `toolGuidance`): the group, the operations that a model
+    /// reaches only through GraphQL, and one example. They are generated, not
+    /// written by hand.
+    @Test func theDescriptionHasTheGuidanceOfTheGroup() async throws {
+        let tool = try await SkillsTool.make(registry: Self.makeFixtureRegistry())
+        let group = try #require(tool.graphQLGroups.first)
+
+        let guidance = group.toolGuidance(operations: tool.operationDescriptors)
+
+        #expect(!guidance.isEmpty)
+        #expect(tool.description.contains(guidance.joined(separator: "\n")))
+    }
+
     // MARK: - No visible skill
 
     @Test func withNoVisibleSkillTheToolStandsWithThePlainIDAndTheNoSkillsLine() async throws {

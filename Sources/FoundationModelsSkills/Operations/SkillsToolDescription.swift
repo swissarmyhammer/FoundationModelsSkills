@@ -4,8 +4,10 @@
 /// description is where the model learns which skills exist. The text has
 /// three fixed parts: what a skill is, the rule to load each skill that helps
 /// with the task, and the sentence that tells the model that a skill can have
-/// files and how to read one with a path relative to the skill. A list of the
-/// visible skills follows them, one skill on each line with its description.
+/// files and how to read one with a path relative to the skill. The guidance
+/// lines of the group `skills` follow them: Extras makes them from the group
+/// and the operations of the tool. A list of the visible skills comes last,
+/// one skill on each line with its description.
 ///
 /// The list has no character limit of its own: each skill shows with its full
 /// description. A host that knows the context of its model can give a limit.
@@ -59,14 +61,23 @@ internal enum SkillsToolDescription {
     ///   - catalog: The skills the tool shows, in the order the list gives
     ///     them. The caller filters it to the visible skills.
     ///   - characterLimit: The most characters the list may have, or `nil`
-    ///     for no limit. The fixed sentences do not count against it.
-    /// - Returns: The fixed sentences and the list. For an empty `catalog`,
-    ///   the first sentence and the no-skills line.
-    internal static func make(catalog: [SkillMetadata], characterLimit: Int?) -> String {
+    ///     for no limit. The fixed sentences and the guidance lines do not
+    ///     count against it.
+    ///   - groupGuidance: The lines that tell the model the GraphQL group
+    ///     `skills` and the operations that a model reaches only through the
+    ///     `graphql` tool, from Extras
+    ///     (`GraphQLCatalogGroup.toolGuidance(operations:)`). No line of it is
+    ///     written by hand.
+    /// - Returns: The fixed sentences, the guidance lines and the list. For an
+    ///   empty `catalog`, the first sentence, the guidance lines and the
+    ///   no-skills line.
+    internal static func make(catalog: [SkillMetadata], characterLimit: Int?, groupGuidance: [String]) -> String {
+        let guidanceLines = groupGuidance.map { $0 + lineBreak }.joined()
         guard !catalog.isEmpty else {
-            return purpose + lineBreak + noSkillsLine
+            return purpose + lineBreak + guidanceLines + noSkillsLine
         }
-        let header = "\(purpose) \(guidance)" + lineBreak + useRule + lineBreak + filesRule + lineBreak + lineBreak
+        let header = "\(purpose) \(guidance)" + lineBreak + useRule + lineBreak + filesRule + lineBreak + guidanceLines
+            + lineBreak
         return header + list(for: catalog, characterLimit: characterLimit)
     }
 

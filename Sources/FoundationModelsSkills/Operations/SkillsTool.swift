@@ -9,6 +9,11 @@ import Operations
 /// and `ListDiagnostics`, presented to a model (or the CLI) as one
 /// `SkillsCatalogTool` over one `OperationTool`.
 ///
+/// Each operation states its exposure. A model sees the tool operations
+/// only: `search skills`, `use skill`, `list resource`, `read resource` and
+/// `run script`. The other operations are in the GraphQL group `skills` only,
+/// and a model reaches them through the `graphql` tool.
+///
 /// The forgiving op/parameter resolution and the return-don't-throw retry
 /// cap are inherited from the upstream `Operations` runtime. This type
 /// supplies the operation set, the alias tables, and the catalog of the
@@ -26,9 +31,9 @@ public enum SkillsTool {
     /// `context`, in the order `search` / `list` / `use` / `show` / `list resource` /
     /// `read resource` / `run script` / `add skill` / `edit skill` / `trash
     /// skill` / `restore skill` / `empty trash` / `enable skill` / `disable
-    /// skill` / `tag skill` / `untag skill` / `list diagnostics` -- the
-    /// order the fused schema's `op` enum and any
-    /// unknown-operation corrective list them in.
+    /// skill` / `tag skill` / `untag skill` / `list diagnostics`. The fused
+    /// schema's `op` enum and any unknown-operation corrective list the tool
+    /// operations of this list, in this order.
     ///
     /// `context.mode` picks the set. In `ToolMode.open` the tool has all the
     /// operations. In `ToolMode.sandboxed` it has no `run script`: the App
@@ -37,7 +42,11 @@ public enum SkillsTool {
     ///
     /// The description comes from the catalog one time, here:
     /// `context.registry.metadata()`, filtered by
-    /// `context.visibilityPredicate`, in catalog order. A hot reload does not
+    /// `context.visibilityPredicate`, in catalog order. The guidance lines of
+    /// the group `skills` (`GraphQLCatalogGroup.toolGuidance(operations:)`)
+    /// come before the catalog: Extras makes them from the group and the
+    /// operations of the tool, thus no line names a GraphQL-only operation by
+    /// hand. A hot reload does not
     /// change it, and it does not change the schema. The `id` field of the
     /// schema is a plain string, thus a skill that a hot reload adds loads
     /// with `use skill` in the same session. See `SkillsCatalogTool`.
@@ -71,21 +80,22 @@ public enum SkillsTool {
         context: SkillsToolContext, catalogCharacterLimit: Int? = nil
     ) throws -> SkillsCatalogTool {
         let catalog = context.visibleSkills
+        let descriptors = try operationDescriptors(for: context)
+        let skillsGraph = try SkillsGraph(context: context, descriptors: descriptors, changeLog: ChangeLog())
+        let groupGuidance = skillsGraph.catalogGroup.toolGuidance(operations: descriptors)
         return try SkillsCatalogTool(
             context: context, name: toolName,
-            description: SkillsToolDescription.make(catalog: catalog, characterLimit: catalogCharacterLimit),
+            description: SkillsToolDescription.make(
+                catalog: catalog, characterLimit: catalogCharacterLimit, groupGuidance: groupGuidance),
             operations: operations(for: context.mode),
-            resolver: makeResolver(), skillIDs: catalog.map(\.id),
-            skillsGraph: { descriptors in
-                try SkillsGraph(context: context, descriptors: descriptors, changeLog: ChangeLog())
-            })
+            resolver: makeResolver(), skillIDs: catalog.map(\.id), skillsGraph: skillsGraph)
     }
 
     /// The descriptors of the operations of the tool in the mode of
     /// `context`, with the facts of each operation and the aliases of its
-    /// parameters, for an endpoint that a caller makes with no tool
-    /// (`SkillsGraph(registry:)`). `make(context:)` gives its endpoint the
-    /// descriptors of its own schema fusion.
+    /// parameters: for an endpoint that a caller makes with no tool
+    /// (`SkillsGraph(registry:)`), and for the endpoint and the guidance lines
+    /// of `make(context:)`, which it needs before the tool exists.
     ///
     /// - Parameter context: The context of the tool.
     /// - Returns: The descriptors, in schema order.
@@ -147,15 +157,12 @@ public enum SkillsTool {
     /// Builds the forgiving resolver `make(context:)` fuses the tool with.
     ///
     /// The resolver infers a missing `op` from the keys of the payload
-    /// (^vm78pnz). Each operation is inferable unless it opts out with
-    /// `isInferable: false`, and no operation of this tool opts out. Thus an
-    /// inferred call can run an operation that writes: `{"id": …, "path": …,
-    /// "content": …}` fits only `edit skill`, and it runs `edit skill`. A model
+    /// (^vm78pnz). A model call resolves over the tool operations only (the
+    /// model view of `OperationTool`), thus an inferred call never runs an
+    /// operation of the GraphQL group only, and never writes a skill. A model
     /// sends `{"id": "kanban"}` with no `op` to load a skill, and those keys
-    /// fit `use skill`, `show skill`, `list resource`, `add skill`,
-    /// `edit skill`, `trash skill`, `restore skill`, `enable skill` and
-    /// `disable skill`.
-    /// `defaultOp` settles that tie on `use skill`.
+    /// fit `use skill` and `list resource`. `defaultOp` settles that tie on
+    /// `use skill`.
     ///
     /// The names and the aliases come from `NounAliasTable.skill`, the table
     /// that `SkillsGraph` reads too. The words as given win over an alias,

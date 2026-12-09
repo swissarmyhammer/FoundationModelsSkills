@@ -76,9 +76,13 @@ The optional `embedder:` argument takes any `PooledEmbedding`, for example a
 The tool shows the catalog to the model before it plans. Its description lists
 each visible skill with its description, and tells the model to load each skill
 that helps with any part of the task with `{"op": "use", "id": "<id>"}`. The
-`op` choices of the schema are the short model form of each operation: `use`
-for `use skill`, and `read resource` for an operation on another noun. Each
-text that the model reads names an operation in this form. The `id` field of its
+`op` choices of the schema are the short model form of each tool operation:
+`use` for `use skill`, and `read resource` for an operation on another noun.
+Each text that the model reads names an operation in this form. A model sees
+five operations in the tool: `search skills`, `use skill`, `list resource`,
+`read resource` and `run script`. The other operations are in the GraphQL group
+`skills` only, and the description names that group with lines that
+FoundationModelsExtras makes. The `id` field of its
 schema is a plain string. The description and the schema are fixed when the
 tool is made. A skill that a hot reload adds is found by `search skills` and
 loads with `use skill` in the same session. The next session gets it in the
@@ -99,7 +103,12 @@ page. See [`docs/operations.md`](docs/operations.md#the-pages).
 `show skill` gives the fields and the source text of one skill, also one that is
 off. It does not load the skill.
 
-The model can also write skills. `add skill` makes a new skill from the full
+`list skills`, `show skill`, `list diagnostics` and the writes below are in the
+GraphQL group `skills` only: a model reaches them through the `graphql` tool,
+and the command line has them too. See
+[`docs/operations.md`](docs/operations.md#the-operations-of-the-group-skills-only).
+
+The model can also write skills, through the group. `add skill` makes a new skill from the full
 text of its `SKILL.md`, `edit skill` writes one file of a skill,
 `trash skill` moves a skill folder to the Trash of its layer, `restore skill`
 puts it back, and `empty trash` deletes it for good. `enable skill` and `disable skill` turn a
