@@ -78,9 +78,6 @@ public struct UseSkill: OperationDefinition {
     /// field for it.
     public static let exposure: Exposure = .tool
 
-    /// This operation states its exposure.
-    public static let statesExposure = true
-
     /// A human- and model-facing summary of what this operation does.
     ///
     /// It says what the model gets: instructions to follow, not a text to

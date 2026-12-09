@@ -68,9 +68,6 @@ public struct ListSkill: OperationDefinition {
     /// only. A model does not see it in the tool.
     public static let exposure: Exposure = .graphQL
 
-    /// This operation states its exposure.
-    public static let statesExposure = true
-
     /// A human- and model-facing summary of what this operation does.
     ///
     /// It says what the model gets: each skill with its description. The

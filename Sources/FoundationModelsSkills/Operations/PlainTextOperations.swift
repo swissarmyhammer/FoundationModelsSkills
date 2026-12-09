@@ -220,6 +220,10 @@ internal struct PlainTextMarker<Target: OperationDefinition>: OperationDefinitio
     /// The description of `Target`.
     internal static var operationDescription: String { Target.operationDescription }
 
+    /// The exposure of `Target`, thus a marker is in the same views as its
+    /// operation.
+    internal static var exposure: Exposure { Target.exposure }
+
     /// The parameters of `Target`, thus the resolver infers a missing `op`
     /// over the markers as it does over the operations, and reports the same
     /// missing parameters.

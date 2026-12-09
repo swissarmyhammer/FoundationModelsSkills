@@ -23,9 +23,6 @@ internal struct SandboxedUseSkill: OperationDefinition {
     /// The exposure of `UseSkill`: in the tool only.
     internal static var exposure: Exposure { UseSkill.exposure }
 
-    /// The statement of the exposure of `UseSkill`.
-    internal static var statesExposure: Bool { UseSkill.statesExposure }
-
     /// What the operation does when no command runs.
     internal static let operationDescription = "Load the instructions of a skill. Follow the instructions."
 

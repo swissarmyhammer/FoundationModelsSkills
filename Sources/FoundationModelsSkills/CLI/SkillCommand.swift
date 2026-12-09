@@ -47,9 +47,6 @@ where Operation.Context == SkillsToolContext {
     /// reads the model view of its tool, and it has each operation.
     static var exposure: Exposure { .both }
 
-    /// This operation states its exposure.
-    static var statesExposure: Bool { true }
-
     /// Decodes the operation from a resolved payload.
     ///
     /// - Parameter content: The payload.

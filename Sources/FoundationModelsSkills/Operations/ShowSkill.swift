@@ -45,9 +45,6 @@ public struct ShowSkill: OperationDefinition {
     /// only. A model does not see it in the tool.
     public static let exposure: Exposure = .graphQL
 
-    /// This operation states its exposure.
-    public static let statesExposure = true
-
     /// A human- and model-facing summary of what this operation does.
     public static let operationDescription =
         "Show the fields and the source text of one skill, also one that is off. "

@@ -77,9 +77,6 @@ public struct RunScript: OperationDefinition {
     /// field for it.
     public static let exposure: Exposure = .tool
 
-    /// This operation states its exposure.
-    public static let statesExposure = true
-
     /// A human- and model-facing summary of what this operation does.
     public static let operationDescription =
         "Run a script of a skill with the rights of the user, thus it can change or delete files and start programs. "

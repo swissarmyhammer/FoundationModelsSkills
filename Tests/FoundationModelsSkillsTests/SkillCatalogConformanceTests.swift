@@ -6,7 +6,7 @@ import Testing
 @testable import FoundationModelsSkills
 
 /// The `skills` tool and the `skills` endpoint agree with the catalog contract
-/// for the noun `skill` (D250, D251): the checks of Extras, and the catalog
+/// for the noun `skill` (D250, D251): the group check of Extras, and the catalog
 /// operations of the endpoint. The catalog operations but `search skills` are
 /// in the GraphQL group `skills` only, thus their tests read the endpoint.
 struct SkillCatalogConformanceTests {
@@ -28,21 +28,8 @@ struct SkillCatalogConformanceTests {
 
     // MARK: - The check of Extras
 
-    /// The check of Extras finds no problem, with no name that only one side
-    /// has.
-    @Test func theToolAndTheEndpointConform() async throws {
-        let fixture = try Fixture()
-        defer { fixture.remove() }
-
-        let problems = await GraphQLCatalogConformance.problems(
-            tool: fixture.tool, endpoint: fixture.graph, rules: SkillsGraph.rules, noun: .skill,
-            columns: SkillsGraph.catalogColumns)
-
-        #expect(problems == [])
-    }
-
     /// The group check of Extras finds no problem in the group `skills` and
-    /// the tool. It runs beside the old check until step 4 of the move.
+    /// the tool.
     @Test func theGroupAndTheToolConform() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }

@@ -91,9 +91,6 @@ public struct SearchSkill: OperationDefinition {
     /// group `skills`.
     public static let exposure: Exposure = .both
 
-    /// This operation states its exposure.
-    public static let statesExposure = true
-
     /// A human- and model-facing summary of what this operation does.
     ///
     /// It tells the model what to search for: the kind of work it does
