@@ -105,26 +105,42 @@ public enum SkillsTool {
     ///   `ToolMode.sandboxed`, each one but `RunScript`, with
     ///   `SandboxedUseSkill` in place of `UseSkill`.
     private static func operations(for mode: ToolMode) -> [AnyOperation<SkillsToolContext>] {
-        let scriptOperations = mode == .open ? [AnyOperation(RunScript.self)] : []
-        let useOperation = mode == .open ? AnyOperation(UseSkill.self) : AnyOperation(SandboxedUseSkill.self)
+        operations(for: mode, erasing: PlainOperationEraser())
+    }
+
+    /// The operations of the tool in `mode`, in schema order, each one
+    /// erased by `eraser`. The tool and the command line read this one list.
+    ///
+    /// - Parameters:
+    ///   - mode: The mode of the tools of the host, which is also the mode of
+    ///     the registry.
+    ///   - eraser: Erases each operation type.
+    /// - Returns: All the operations in `ToolMode.open`. In
+    ///   `ToolMode.sandboxed`, each one but `RunScript`, with
+    ///   `SandboxedUseSkill` in place of `UseSkill`.
+    internal static func operations(
+        for mode: ToolMode, erasing eraser: some SkillsOperationEraser
+    ) -> [AnyOperation<SkillsToolContext>] {
+        let scriptOperations = mode == .open ? [eraser.erase(RunScript.self)] : []
+        let useOperation = mode == .open ? eraser.erase(UseSkill.self) : eraser.erase(SandboxedUseSkill.self)
         return [
-            AnyOperation(SearchSkill.self),
-            AnyOperation(ListSkill.self),
+            eraser.erase(SearchSkill.self),
+            eraser.erase(ListSkill.self),
             useOperation,
-            AnyOperation(ShowSkill.self),
-            AnyOperation(ListResource.self),
-            AnyOperation(ReadResource.self),
+            eraser.erase(ShowSkill.self),
+            eraser.erase(ListResource.self),
+            eraser.erase(ReadResource.self),
         ] + scriptOperations + [
-            AnyOperation(AddSkill.self),
-            AnyOperation(EditSkill.self),
-            AnyOperation(TrashSkill.self),
-            AnyOperation(RestoreSkill.self),
-            AnyOperation(EmptyTrash.self),
-            AnyOperation(EnableSkill.self),
-            AnyOperation(DisableSkill.self),
-            AnyOperation(TagSkill.self),
-            AnyOperation(UntagSkill.self),
-            AnyOperation(ListDiagnostics.self),
+            eraser.erase(AddSkill.self),
+            eraser.erase(EditSkill.self),
+            eraser.erase(TrashSkill.self),
+            eraser.erase(RestoreSkill.self),
+            eraser.erase(EmptyTrash.self),
+            eraser.erase(EnableSkill.self),
+            eraser.erase(DisableSkill.self),
+            eraser.erase(TagSkill.self),
+            eraser.erase(UntagSkill.self),
+            eraser.erase(ListDiagnostics.self),
         ]
     }
 
@@ -160,4 +176,30 @@ public enum SkillsTool {
     /// is `read resource` and `list file` is `list resource`. No other noun
     /// here is a file.
     private static let nounAliases: [String: String] = ["file": ReadResource.noun]
+}
+
+/// Erases one operation type of the `skills` tool to an
+/// `AnyOperation<SkillsToolContext>`: as it is for the tool, or wrapped for
+/// the command line (`SkillCommandEraser`).
+internal protocol SkillsOperationEraser {
+    /// Erases `type`.
+    ///
+    /// - Parameter type: The operation type.
+    /// - Returns: The type-erased operation.
+    func erase<Operation: OperationDefinition>(
+        _ type: Operation.Type
+    ) -> AnyOperation<SkillsToolContext> where Operation.Context == SkillsToolContext
+}
+
+/// Erases each operation type as it is, for the tool.
+internal struct PlainOperationEraser: SkillsOperationEraser {
+    /// Erases `type` as it is.
+    ///
+    /// - Parameter type: The operation type.
+    /// - Returns: The type-erased operation.
+    internal func erase<Operation: OperationDefinition>(
+        _ type: Operation.Type
+    ) -> AnyOperation<SkillsToolContext> where Operation.Context == SkillsToolContext {
+        AnyOperation(type)
+    }
 }

@@ -64,6 +64,13 @@ public struct ListResource: OperationDefinition {
     /// The resource this operation acts on: `"resource"`.
     public static let noun = resourceOperationNoun
 
+    /// Where a caller reaches this operation: in the tool and in the GraphQL
+    /// group `skills`.
+    public static let exposure: Exposure = .both
+
+    /// This operation states its exposure.
+    public static let statesExposure = true
+
     /// A human- and model-facing summary of what this operation does.
     public static let operationDescription =
         "List a skill's bundled resource files (scripts, references, assets), excluding SKILL.md."

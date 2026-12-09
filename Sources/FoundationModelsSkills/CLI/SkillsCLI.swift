@@ -7,9 +7,10 @@ import OperationsCLI
 ///
 /// The model surface (`SkillsTool.make(context:)` over a
 /// `SkillMetadata.isModelVisible`-gated context) and this CLI surface share
-/// the exact same three operations, the exact same `OperationTool.call(
-/// arguments:)` dispatch path, and the exact same registry -- only which
-/// entries are visible differs:
+/// the same operations, the same `OperationTool.call(arguments:)` dispatch
+/// path, and the same registry. The CLI also has the operations that a model
+/// reaches only through the GraphQL group `skills`. Which entries are visible
+/// differs:
 /// `disable-model-invocation: true` skills (model-hidden) are usable here;
 /// `user-invocable: false` skills (model-only) are not.
 public enum SkillsCLI {
@@ -18,10 +19,11 @@ public enum SkillsCLI {
 
     /// Builds an `OperationCLIDriver` over `registry`'s user-facing subset.
     ///
-    /// The command line has the operations of the model tool, with one
-    /// difference: `search skills` and `list skills` are `skill search` and
-    /// `skill list`, in the group of the other skill operations
-    /// (`SkillCommand`).
+    /// The command line has each operation of the tool, also the operations
+    /// that are in the GraphQL group `skills` only, because a person at the
+    /// command line has no GraphQL. `search skills` and `list skills` are
+    /// `skill search` and `skill list`, in the group of the other skill
+    /// operations (`SkillCommand`).
     ///
     /// Rebuilds a fresh, session-free `.retrieval`-mode `MetadataSearcher`
     /// from `registry`'s current catalog on every call, matching a one-shot
@@ -39,13 +41,7 @@ public enum SkillsCLI {
         let tool = try SkillsTool.make(context: context)
         let commandTool = try OperationTool(
             name: tool.name, description: tool.description, context: context,
-            operations: tool.operations.map { operation in
-                switch operation.opString {
-                case SearchSkill.opString: AnyOperation(SkillCommand<SearchSkill>.self)
-                case ListSkill.opString: AnyOperation(SkillCommand<ListSkill>.self)
-                default: operation
-                }
-            },
+            operations: SkillsTool.operations(for: context.mode, erasing: SkillCommandEraser()),
             resolver: SkillsTool.makeResolver())
         return try OperationCLIDriver(tool: commandTool, executableName: Self.executableName)
     }

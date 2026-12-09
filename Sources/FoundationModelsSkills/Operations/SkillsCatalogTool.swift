@@ -129,7 +129,7 @@ public struct SkillsCatalogTool: Tool {
         self.skillIDs = skillIDs
         catalogNoticeBoard = context.catalogNoticeBoard
         self.skillsGraph = skillsGraph
-        parameters = try SkillsToolSchema.make(name: operationTool.name, operations: operationTool.operations)
+        parameters = try SkillsToolSchema.make(name: operationTool.name, operations: operationTool.modelOperations)
         plainTextOperations = try PlainTextOperations(
             mirroring: operationTool.operations, inTool: operationTool.name, resolver: resolver)
         // The marks of the endpoint come from its group and this tool.

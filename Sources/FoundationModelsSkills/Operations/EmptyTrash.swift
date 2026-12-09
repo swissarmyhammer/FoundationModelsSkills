@@ -56,6 +56,13 @@ public struct EmptyTrash: OperationDefinition {
     /// The resource this operation acts on: `"trash"`.
     public static let noun = "trash"
 
+    /// Where a caller reaches this operation: in the GraphQL group `skills`
+    /// only. A model does not see it in the tool.
+    public static let exposure: Exposure = .graphQL
+
+    /// This operation states its exposure.
+    public static let statesExposure = true
+
     /// A human- and model-facing summary of what this operation does.
     public static let operationDescription =
         "Delete skills in the Trash for good, with no way to restore them. "

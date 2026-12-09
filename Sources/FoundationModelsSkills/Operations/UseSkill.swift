@@ -73,6 +73,14 @@ public struct UseSkill: OperationDefinition {
     /// The resource this operation acts on: `"skill"`.
     public static let noun = skillOperationNoun
 
+    /// Where a caller reaches this operation: in the tool only. A model does
+    /// this work, and the app never shows it, thus the group `skills` has no
+    /// field for it.
+    public static let exposure: Exposure = .tool
+
+    /// This operation states its exposure.
+    public static let statesExposure = true
+
     /// A human- and model-facing summary of what this operation does.
     ///
     /// It says what the model gets: instructions to follow, not a text to

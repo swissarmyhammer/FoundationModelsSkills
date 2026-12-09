@@ -87,6 +87,13 @@ public struct SearchSkill: OperationDefinition {
     /// catalog contract (D251). The tool accepts the singular too.
     public static let noun = SkillsTool.toolName
 
+    /// Where a caller reaches this operation: in the tool and in the GraphQL
+    /// group `skills`.
+    public static let exposure: Exposure = .both
+
+    /// This operation states its exposure.
+    public static let statesExposure = true
+
     /// A human- and model-facing summary of what this operation does.
     ///
     /// It tells the model what to search for: the kind of work it does
