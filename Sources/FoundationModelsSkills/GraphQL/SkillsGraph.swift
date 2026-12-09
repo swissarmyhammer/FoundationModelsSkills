@@ -178,6 +178,10 @@ public final class SkillsGraph: GraphQLEndpoint {
     /// The Graphiti engine of the endpoint.
     private let api: SkillsGraphAPI
 
+    /// The schema that the gate of the direct door reads, built one time from
+    /// the schema of ``api``.
+    private let gateSchema: GraphQLGateSchema
+
     /// The feed that appends one event to the change log for each reload of
     /// the registry that changes a skill. The endpoint owns it, and its
     /// deinit stops the feed.
@@ -221,6 +225,7 @@ public final class SkillsGraph: GraphQLEndpoint {
         api = try SkillsGraphAPI(
             resolver: SkillsGraphResolver(
                 registry: context.registry, search: context.search, toolContext: context, changeLog: changeLog))
+        gateSchema = GraphQLGateSchema(schema: api.schema.schema)
         feed = SkillChangeFeed(registry: context.registry, changeLog: changeLog)
         marks = Mutex(GraphQLFieldMarks(Self.operationMarks(descriptors: descriptors)))
     }
@@ -306,8 +311,8 @@ public final class SkillsGraph: GraphQLEndpoint {
         // is not known: no viewer, and no `ToolContext`. A call in the `ToolContext` of a session with a parent
         // session is a child run.
         if let denial = await GraphQLGate.check(
-            query: query, variables: variables, operationName: operationName, endpoint: self, viewer: viewer,
-            checks: [], isChildRun: ToolContext.current?.parentSessionID != nil, refusesUnknownCaller: true,
+            query: query, variables: variables, operationName: operationName, endpoint: self, schema: gateSchema,
+            viewer: viewer, checks: [], isChildRun: ToolContext.current?.parentSessionID != nil, refusesUnknownCaller: true,
             nameHints: Self.nameHints)
         {
             return try denial.responseJSON()

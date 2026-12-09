@@ -86,6 +86,7 @@ struct SkillsFieldMarkTests {
 
         let denial = await GraphQLGate.check(
             query: document, variables: [:], operationName: nil, endpoint: fixture.graph,
+            schema: GraphQLGateSchema(endpoint: fixture.graph),
             viewer: GraphQLTestSupport.person, checks: [check], isChildRun: false, refusesUnknownCaller: false,
             nameHints: SkillsGraph.nameHints)
 

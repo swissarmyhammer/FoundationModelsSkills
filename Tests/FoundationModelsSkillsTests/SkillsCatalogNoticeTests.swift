@@ -511,7 +511,7 @@ struct SkillsCatalogNoticeTests {
             registry = WorkRegistry(sessionID: sessionID)
             runPlane = RunPlane(userPresence: .interactive, workRegistry: registry)
             sink = NoticeSink()
-            site = MountSite(sessionID: sessionID, runPlane: runPlane, sink: sink)
+            site = MountSite(sessionID: sessionID, runPlane: runPlane, sink: sink, inlineSettleGrace: GraphQLTestSupport.hostSettleGrace, correctiveRetryCap: nil)
         }
 
         /// Makes a session from its parts.
@@ -536,7 +536,7 @@ struct SkillsCatalogNoticeTests {
             let context = ToolContext(
                 sessionID: registry.sessionID, runPlane: runPlane, sink: sink, tool: SkillsTool.toolName,
                 op: SkillsCatalogNoticeTests.childStartOp, completionToken: RunPlane.makeCompletionToken(),
-                isCancelled: { false })
+                isCancelled: { false }, inlineSettleGrace: GraphQLTestSupport.hostSettleGrace, correctiveRetryCap: nil)
             let childID = ULID()
             let childRegistry = WorkRegistry(sessionID: childID)
             let childRunPlane = RunPlane(userPresence: .interactive, workRegistry: childRegistry)

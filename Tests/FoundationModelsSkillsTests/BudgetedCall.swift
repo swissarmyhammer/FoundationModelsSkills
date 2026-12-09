@@ -25,7 +25,7 @@ enum BudgetedCall {
         let call = ToolContext(
             sessionID: ULID(), runPlane: RunPlane(userPresence: .interactive), sink: SilentSink(), tool: SkillsTool.toolName, op: op,
             completionToken: RunPlane.makeCompletionToken(), isCancelled: { false },
-            modelTextBudget: ModelTextBudget(tokensLeft: { room }, countTokens: { $0.count }),
+            inlineSettleGrace: GraphQLTestSupport.hostSettleGrace, correctiveRetryCap: nil, modelTextBudget: ModelTextBudget(tokensLeft: { room }, countTokens: { $0.count }),
             toolOutputFolder: outputFolder)
         return try await ToolContext.$current.withValue(call, operation: operation)
     }
