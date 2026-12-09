@@ -352,7 +352,7 @@ private struct WriteFixture {
         try trashed().map(\.name)
     }
 
-    /// Runs one document on the endpoint of the tool, and gives the JSON
+    /// Runs one document on the endpoint of the tool as a person, and gives the JSON
     /// text of the response. A test that reads an error with no code reads
     /// this text.
     ///
@@ -360,16 +360,18 @@ private struct WriteFixture {
     /// - Returns: The JSON text of the response.
     /// - Throws: An error of the endpoint.
     func response(to document: String) async throws -> String {
-        try await GraphQLTestSupport.response(to: document, of: GraphQLTestSupport.endpoint(of: tool))
+        try await GraphQLTestSupport.response(
+            to: document, of: GraphQLTestSupport.endpoint(of: tool), viewer: GraphQLTestSupport.person)
     }
 
-    /// Runs one document on the endpoint of the tool.
+    /// Runs one document on the endpoint of the tool as a person: a write
+    /// of a skill is person only.
     ///
     /// - Parameter document: The document.
     /// - Returns: The parsed response.
     /// - Throws: An error of the endpoint.
     func run(_ document: String) async throws -> GraphQLTestSupport.Reply {
-        try await GraphQLTestSupport.reply(to: document, of: tool)
+        try await GraphQLTestSupport.reply(to: document, of: tool, viewer: GraphQLTestSupport.person)
     }
 
     /// Calls `use skill` of the tool.

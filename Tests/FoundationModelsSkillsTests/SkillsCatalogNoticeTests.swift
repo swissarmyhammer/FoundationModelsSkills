@@ -93,8 +93,9 @@ struct SkillsCatalogNoticeTests {
                 to: GraphQLTestSupport.addSkillDocument(
                     id: Self.firstAddedSkillID,
                     content: ReloadTestSupport.skillFileContents(id: Self.firstAddedSkillID)),
-                of: tool)
-            #expect(reply.codes.isEmpty)
+                of: tool, viewer: GraphQLTestSupport.person)
+            // The wait for the notice has no end when the write is refused, thus the write must pass first.
+            try #require(reply.codes.isEmpty, "the add gave \(reply.codes)")
             // `addSkill` reloads the registry itself; the watch then sees the
             // same file in its own batch, which must give no second notice.
             watch.events.sendChange(ofLayerRoot: root, relativePaths: [Self.firstAddedSkillID])
@@ -508,7 +509,7 @@ struct SkillsCatalogNoticeTests {
         init() {
             let sessionID = ULID()
             registry = WorkRegistry(sessionID: sessionID)
-            runPlane = RunPlane(workRegistry: registry)
+            runPlane = RunPlane(userPresence: .interactive, workRegistry: registry)
             sink = NoticeSink()
             site = MountSite(sessionID: sessionID, runPlane: runPlane, sink: sink)
         }
@@ -538,7 +539,7 @@ struct SkillsCatalogNoticeTests {
                 isCancelled: { false })
             let childID = ULID()
             let childRegistry = WorkRegistry(sessionID: childID)
-            let childRunPlane = RunPlane(workRegistry: childRegistry)
+            let childRunPlane = RunPlane(userPresence: .interactive, workRegistry: childRegistry)
             let childSink = NoticeSink()
             let childSite = context.childSite(sessionID: childID, runPlane: childRunPlane, sink: childSink)
             return Session(registry: childRegistry, runPlane: childRunPlane, sink: childSink, site: childSite)

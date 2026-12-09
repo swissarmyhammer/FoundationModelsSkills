@@ -137,6 +137,19 @@ public final class SkillsGraph: GraphQLEndpoint {
     /// with no mark (`UNMARKED_MUTATION`).
     private static let ownMarkFields = ["Mutation.useSkill", "Mutation.runScript", "Query.listResources"]
 
+    /// The mutation fields of the group, by their names in the group, that
+    /// only a person can select, and that a child run cannot select. Each one
+    /// adds, changes or removes a skill: the rule of the model change table
+    /// (the coordinator, 2026-12-09) makes such a change person only.
+    static let personOnlyGroupFields: Set<String> = ["add", "update", "trash", "restore", "emptyTrash"]
+
+    /// The mutation root fields that a model and a child run can select:
+    /// `useSkill` loads a skill for the task that a person gave the model,
+    /// and `runScript` runs a script that the skill grants in its
+    /// `allowed-tools`, with the sandbox of the host. The two are the work of
+    /// the `skills` tool. Each other mutation is person only.
+    static let modelMutationFields: Set<String> = ["Mutation.useSkill", "Mutation.runScript"]
+
     /// The root field that gives the cursor of the newest change. It only
     /// reads and runs no operation of the tool, thus its mark names none, as
     /// the mark of a feed.
@@ -153,7 +166,9 @@ public final class SkillsGraph: GraphQLEndpoint {
     ///
     /// - Parameter tool: The `skills` tool of this endpoint.
     func deriveFieldMarks(from tool: any OperationDescribing) {
-        var derived = catalogGroup.derivedFieldMarks(toolName: tool.name, descriptors: tool.fieldOperationDescriptors)
+        var derived = catalogGroup.derivedFieldMarks(
+            toolName: tool.name, descriptors: tool.fieldOperationDescriptors,
+            personOnly: Self.personOnlyGroupFields, parentOnly: Self.personOnlyGroupFields)
         let own = Self.operationMarks(descriptors: tool.operationDescriptors)
         for coordinate in Self.ownMarkFields {
             derived[coordinate] = own[coordinate]
@@ -253,9 +268,15 @@ public final class SkillsGraph: GraphQLEndpoint {
         var marks: [String: GraphQLFieldMark] = [:]
         for field in operationFields {
             guard let descriptor = descriptors.first(where: { $0.opString == field.op }) else { continue }
-            marks[field.coordinate] = GraphQLFieldMark(
-                operation: GraphQLFieldOperation(
-                    tool: SkillsTool.toolName, descriptor: descriptor, renamedParameters: field.renamed))
+            let operation = GraphQLFieldOperation(
+                tool: SkillsTool.toolName, descriptor: descriptor, renamedParameters: field.renamed)
+            if field.coordinate.hasPrefix("Mutation.") {
+                let isPersonOnly = !modelMutationFields.contains(field.coordinate)
+                marks[field.coordinate] = GraphQLFieldMark(
+                    operation: operation, parentOnly: isPersonOnly, personOnly: isPersonOnly)
+            } else {
+                marks[field.coordinate] = GraphQLFieldMark(operation: operation)
+            }
         }
         for coordinate in readFieldsWithNoOperation {
             marks[coordinate] = GraphQLFieldMark()
@@ -288,10 +309,12 @@ public final class SkillsGraph: GraphQLEndpoint {
         query: String, variables: [String: Map], operationName: String?, viewer: GraphQLViewer?
     ) async throws -> String {
         // A resolver does not see the viewer, thus the gate makes the refusal of a mutation of a call whose origin
-        // is not known: no viewer, and no `ToolContext`.
+        // is not known: no viewer, and no `ToolContext`. A call in the `ToolContext` of a session with a parent
+        // session is a child run.
         if let denial = await GraphQLGate.check(
             query: query, variables: variables, operationName: operationName, endpoint: self, viewer: viewer,
-            checks: [], refusesUnknownCaller: true, nameHints: Self.nameHints)
+            checks: [], isChildRun: ToolContext.current?.parentSessionID != nil, refusesUnknownCaller: true,
+            nameHints: Self.nameHints)
         {
             return try denial.responseJSON()
         }

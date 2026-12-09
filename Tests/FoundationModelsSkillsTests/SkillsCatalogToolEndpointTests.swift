@@ -94,11 +94,16 @@ struct SkillsCatalogToolEndpointTests {
             operationName: nil, viewer: nil)
         var events = stream.makeAsyncIterator()
         if write != .add {
-            #expect(try await GraphQLTestSupport.reply(to: WriteCase.add.document(), of: tool).codes.isEmpty)
+            let added = try await GraphQLTestSupport.reply(
+                to: WriteCase.add.document(), of: tool, viewer: GraphQLTestSupport.person)
+            // The wait for an event has no end when the write is refused, thus the write must pass first.
+            try #require(added.codes.isEmpty, "the add gave \(added.codes)")
             _ = try #require(try await events.next())
         }
 
-        #expect(try await GraphQLTestSupport.reply(to: write.document(), of: tool).codes.isEmpty)
+        let written = try await GraphQLTestSupport.reply(
+            to: write.document(), of: tool, viewer: GraphQLTestSupport.person)
+        try #require(written.codes.isEmpty, "the write gave \(written.codes)")
         let event = try GraphQLTestSupport.changeEvent(in: try #require(try await events.next()))
 
         #expect(event[write.changeField] as? [String] == [Self.writtenSkillID])

@@ -228,14 +228,17 @@ struct TwoPartErrorTests {
         }
 
         /// Runs the preparation and the refused call of `row` on the
-        /// endpoint, and reads its one error.
+        /// endpoint, as a person, and reads its one error. A write of a
+        /// skill is person only, and the row is about the error of the work,
+        /// not about the refusal of a model (`PERSON_ONLY`).
         ///
         /// - Parameter row: The row.
         /// - Returns: The texts of the error.
         /// - Throws: A failure of `#require` when the response has no error.
         func endpointError(of row: Row) async throws -> ToolAnswer.Coded {
             try await prepare(row)
-            let response = try await GraphQLTestSupport.response(to: row.document, of: graph)
+            let response = try await GraphQLTestSupport.response(
+                to: row.document, of: graph, viewer: GraphQLTestSupport.person)
             let errors = try #require(try GraphQLTestSupport.object(response)["errors"] as? [[String: Any]])
             let error = try #require(errors.first, "no error: \(response)")
             return ToolAnswer.Coded(message: error, fields: error["extensions"] as? [String: Any] ?? [:])
@@ -262,7 +265,8 @@ struct TwoPartErrorTests {
         /// - Throws: Whatever a call of the endpoint throws.
         private func prepare(_ row: Row) async throws {
             for document in row.preparation {
-                let response = try await GraphQLTestSupport.response(to: document, of: graph)
+                let response = try await GraphQLTestSupport.response(
+                    to: document, of: graph, viewer: GraphQLTestSupport.person)
                 #expect(try GraphQLTestSupport.codes(of: response).isEmpty)
             }
         }

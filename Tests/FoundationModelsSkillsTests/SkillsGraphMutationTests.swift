@@ -597,7 +597,9 @@ struct SkillsGraphMutationTests {
         defer { fixture.remove() }
         let start = try await GraphQLTestSupport.cursor(of: fixture.graph)
 
-        _ = try await fixture.run(Self.addDocument(id: Self.newSkillID))
+        let added = try await fixture.run(Self.addDocument(id: Self.newSkillID), viewer: Self.userDevice)
+        // The wait for the event has no end when the add writes nothing, thus the add must pass first.
+        try #require(added.codes.isEmpty, "the add gave \(added.codes)")
         let stream = try await fixture.graph.subscribe(
             query: "subscription { changes(after: \"\(start)\") { added } }", variables: [:], operationName: nil,
             viewer: nil)
@@ -751,11 +753,12 @@ struct SkillsGraphMutationTests {
         ///
         /// - Parameters:
         ///   - query: The document.
-        ///   - viewer: The client that makes the call. The default is `nil`:
-        ///     the agent, which has no viewer.
+        ///   - viewer: The client that makes the call. The default is
+        ///     ``GraphQLTestSupport/person``: the tests of this suite are about
+        ///     the writes, and a write of a skill is person only.
         /// - Returns: The parsed response.
         /// - Throws: An error of the endpoint, or of the parse.
-        func run(_ query: String, viewer: GraphQLViewer? = nil) async throws -> GraphQLTestSupport.Reply {
+        func run(_ query: String, viewer: GraphQLViewer? = GraphQLTestSupport.person) async throws -> GraphQLTestSupport.Reply {
             try await GraphQLTestSupport.reply(to: query, of: graph, viewer: viewer)
         }
 

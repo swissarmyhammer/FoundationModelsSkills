@@ -75,7 +75,9 @@ struct SkillsFieldMarkTests {
 
     /// The rule gate sees the operation of each mutation of the endpoint:
     /// a GraphQL-only operation stays behind its field, and a tool-only
-    /// operation keeps the mark of its root field.
+    /// operation keeps the mark of its root field. The call is the call of a
+    /// person, because this test is about the view of the gate on an
+    /// operation: a model gets `PERSON_ONLY` for a write, before any check.
     @Test(arguments: mutations)
     func theGateSeesTheOperationOfEachMutation(document: String, op: String) async throws {
         let fixture = try Self.makeFixture()
@@ -83,12 +85,29 @@ struct SkillsFieldMarkTests {
         let check = RecordingFieldCheck()
 
         let denial = await GraphQLGate.check(
-            query: document, variables: [:], operationName: nil, endpoint: fixture.graph, viewer: nil,
-            checks: [check], refusesUnknownCaller: false,
+            query: document, variables: [:], operationName: nil, endpoint: fixture.graph,
+            viewer: GraphQLTestSupport.person, checks: [check], isChildRun: false, refusesUnknownCaller: false,
             nameHints: SkillsGraph.nameHints)
 
         #expect(denial == nil)
         #expect(check.ops.recorded.first == op)
+    }
+
+    /// The report of what a model may change in the group names exactly two
+    /// mutations: `useSkill` and `runScript`. A child run can select both.
+    /// A mutation that adds, changes or removes a skill is person only, thus
+    /// no line names it.
+    @Test func aModelMayChangeOnlyUseSkillAndRunScript() throws {
+        let fixture = try Self.makeFixture()
+        defer { fixture.remove() }
+
+        let lines = GraphQLCatalogGroupConformance.modelChanges(of: fixture.graph.catalogGroup)
+
+        #expect(
+            lines == [
+                "A model may change Mutation.runScript in the group skills (run script); a child run can too.",
+                "A model may change Mutation.useSkill in the group skills (use skill); a child run can too.",
+            ], "\(lines)")
     }
 
     /// The mark of each field of the group names only operations of the

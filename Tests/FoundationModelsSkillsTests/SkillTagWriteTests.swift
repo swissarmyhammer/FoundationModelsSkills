@@ -270,7 +270,7 @@ struct SkillTagWriteTests {
 
         let response = try await GraphQLTestSupport.response(
             to: GraphQLTestSupport.updateSkillDocument(id: Self.marketplaceSkillID, fields: fields),
-            of: SkillsGraph(registry: registry))
+            of: SkillsGraph(registry: registry), viewer: GraphQLTestSupport.person)
         let error = try #require((try GraphQLTestSupport.object(response)["errors"] as? [[String: Any]])?.first)
 
         #expect(try GraphQLTestSupport.codes(of: response) == ["SKILLS_UNAVAILABLE"])
@@ -661,13 +661,14 @@ struct SkillTagWriteTests {
             "[" + (try tags.map(GraphQLTestSupport.literal).joined(separator: ", ")) + "]"
         }
 
-        /// Runs one document on the endpoint.
+        /// Runs one document on the endpoint as a person: the tests of this
+        /// suite are about the writes, and a write of a skill is person only.
         ///
         /// - Parameter document: The document.
         /// - Returns: The parsed response.
         /// - Throws: An error of the endpoint.
         func run(_ document: String) async throws -> GraphQLTestSupport.Reply {
-            try await GraphQLTestSupport.reply(to: document, of: graph, viewer: nil)
+            try await GraphQLTestSupport.reply(to: document, of: graph, viewer: GraphQLTestSupport.person)
         }
 
         /// Runs `updateSkill` of a skill.

@@ -23,7 +23,7 @@ enum BudgetedCall {
         operation: nonisolated(nonsending) () async throws -> Output
     ) async throws -> Output {
         let call = ToolContext(
-            sessionID: ULID(), runPlane: RunPlane(), sink: SilentSink(), tool: SkillsTool.toolName, op: op,
+            sessionID: ULID(), runPlane: RunPlane(userPresence: .interactive), sink: SilentSink(), tool: SkillsTool.toolName, op: op,
             completionToken: RunPlane.makeCompletionToken(), isCancelled: { false },
             modelTextBudget: ModelTextBudget(tokensLeft: { room }, countTokens: { $0.count }),
             toolOutputFolder: outputFolder)

@@ -11,7 +11,8 @@ import ULID
 /// (`GraphQLGate.check(..., refusesUnknownCaller: true)`) makes the refusal.
 /// `SkillsGraph.execute` runs that gate, so a mutation of a call with no
 /// viewer and no `ToolContext` gets `UNKNOWN_CALLER`, and its resolver does
-/// no work.
+/// no work. A mutation that adds, changes or removes a skill is person only:
+/// the call of a model and of a child run gets `PERSON_ONLY`.
 @Suite("The gate of a direct call of the skills endpoint")
 struct DirectEndpointGateTests {
     /// The origin of a direct call.
@@ -28,6 +29,19 @@ struct DirectEndpointGateTests {
 
         /// No viewer and no `ToolContext`.
         case unknown
+
+        /// The code that a mutation that removes a skill (`trashSkill`) gets
+        /// from the gate at the direct door, or `nil` when it passes. Only a
+        /// person can remove a skill: a model and a child run get
+        /// `PERSON_ONLY`, and a call of an unknown origin gets
+        /// `UNKNOWN_CALLER`.
+        var trashCode: String? {
+            switch self {
+            case .person: nil
+            case .rootModel, .childRun: GraphQLFieldDenial.personOnlyCode
+            case .unknown: GraphQLFieldDenial.unknownCallerCode
+            }
+        }
 
         var testDescription: String {
             rawValue
@@ -70,9 +84,13 @@ struct DirectEndpointGateTests {
             switch origin {
             case .person:
                 try await graph.execute(
-                    query: document, variables: [:], operationName: nil, viewer: GraphQLViewer(clientId: "phone"))
-            case .rootModel, .childRun:
+                    query: document, variables: [:], operationName: nil, viewer: GraphQLTestSupport.person)
+            case .rootModel:
                 try await GraphQLTestSupport.asModel {
+                    try await graph.execute(query: document, variables: [:], operationName: nil, viewer: nil)
+                }
+            case .childRun:
+                try await GraphQLTestSupport.asChildRun {
                     try await graph.execute(query: document, variables: [:], operationName: nil, viewer: nil)
                 }
             case .unknown:
@@ -82,9 +100,9 @@ struct DirectEndpointGateTests {
     }
 
     @Test(
-        "a direct mutation of an unknown caller gets UNKNOWN_CALLER and trashes nothing; each other origin trashes",
+        "a direct trashSkill trashes for a person only: a model and a child run get PERSON_ONLY, an unknown caller gets UNKNOWN_CALLER",
         arguments: Origin.allCases)
-    func unknownCallerIsRefusedOnTheDirectPath(origin: Origin) async throws {
+    func trashSkillIsDecidedByTheOriginOnTheDirectPath(origin: Origin) async throws {
         let root = try LayerFixtureSupport.makeLayerDirectories(count: 1)[0]
         defer { LayerFixtureSupport.removeDirectories([root]) }
         let graph = try Self.makeGraph(over: root)
@@ -93,9 +111,23 @@ struct DirectEndpointGateTests {
             #"mutation { trashSkill(input: { id: "\#(Self.skillID)" }) { id } }"#, from: origin, on: graph)
         let isTrashed = !FileManager.default.fileExists(atPath: root.appendingPathComponent(Self.documentPath).path)
 
-        let isRefused = reply.codes == [GraphQLFieldDenial.unknownCallerCode]
-        #expect(isRefused == (origin == .unknown), "\(reply.codes)")
-        #expect(isTrashed == (origin != .unknown), "\(reply.codes)")
+        #expect(reply.codes == origin.trashCode.map { [$0] } ?? [], "\(reply.codes)")
+        #expect(isTrashed == (origin == .person), "\(reply.codes)")
+    }
+
+    /// `useSkill` is open to a model and to a child run: the call of each of
+    /// them passes the gate and gives the skill.
+    @Test(arguments: [Origin.rootModel, Origin.childRun])
+    func useSkillPassesForAModelAndAChildRun(origin: Origin) async throws {
+        let root = try LayerFixtureSupport.makeLayerDirectories(count: 1)[0]
+        defer { LayerFixtureSupport.removeDirectories([root]) }
+        let graph = try Self.makeGraph(over: root)
+
+        let reply = try await Self.run(
+            #"mutation { useSkill(input: { id: "\#(Self.skillID)" }) }"#, from: origin, on: graph)
+
+        #expect(reply.codes.isEmpty, "\(reply.codes)")
+        #expect(reply.data?["useSkill"] as? String != nil, "\(reply.data ?? [:])")
     }
 
     /// One document that the gate denies, and the code of the denial.

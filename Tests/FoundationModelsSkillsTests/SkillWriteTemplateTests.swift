@@ -105,7 +105,8 @@ struct SkillWriteTemplateTests {
         defer { fixture.remove() }
 
         let reply = try await GraphQLTestSupport.reply(
-            to: "mutation { \(mutation) }", of: SkillsGraph(registry: fixture.registry), viewer: nil)
+            to: "mutation { \(mutation) }", of: SkillsGraph(registry: fixture.registry),
+            viewer: GraphQLTestSupport.person)
 
         #expect(reply.codes == ["INVALID_SKILL"])
         #expect(try fixture.storedText() == Self.skillText)
@@ -140,7 +141,7 @@ struct SkillWriteTemplateTests {
             let document = GraphQLTestSupport.updateSkillDocument(
                 id: SkillWriteTemplateTests.skillID,
                 fields: "content: \(try GraphQLTestSupport.literal(content))\(pathField)")
-            return try await GraphQLTestSupport.response(to: document, of: SkillsGraph(registry: registry))
+            return try await GraphQLTestSupport.response(to: document, of: SkillsGraph(registry: registry), viewer: GraphQLTestSupport.person)
         }
 
         func storedText() throws -> String {

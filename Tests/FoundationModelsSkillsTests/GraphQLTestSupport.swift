@@ -1,4 +1,5 @@
 import Foundation
+import FoundationModels
 import FoundationModelsExtras
 import FoundationModelsSkills
 import Testing
@@ -15,6 +16,15 @@ enum GraphQLTestSupport {
     /// The code of an error of validation, for example of a wrong name.
     static let validationFailedCode = GraphQLToolkitError.unknownName(correction: "").code
 
+    /// The person that makes each write of the tests that are about the write
+    /// itself: a client with a viewer.
+    ///
+    /// A mutation that adds, changes or removes a skill is person only: a call
+    /// of a model, with no viewer, gets `PERSON_ONLY`. A test of a write thus
+    /// runs it with this viewer. A test of a call of a model uses
+    /// ``asModel(_:)``, and no viewer.
+    static let person = GraphQLViewer(clientId: "phone")
+
     /// Makes the context of one tool call of the model of a root session.
     ///
     /// The gate of the direct door of the endpoint refuses a mutation of a
@@ -24,8 +34,8 @@ enum GraphQLTestSupport {
     /// - Returns: The context.
     static func modelCall() -> ToolContext {
         ToolContext(
-            sessionID: ULID(), runPlane: RunPlane(), sink: BudgetedCall.SilentSink(), tool: "graphql", op: "query",
-            completionToken: RunPlane.makeCompletionToken(), isCancelled: { false })
+            sessionID: ULID(), runPlane: RunPlane(userPresence: .interactive), sink: BudgetedCall.SilentSink(),
+            tool: "graphql", op: "query", completionToken: RunPlane.makeCompletionToken(), isCancelled: { false })
     }
 
     /// Runs `operation` as a tool call of the model of a root session.
@@ -37,6 +47,72 @@ enum GraphQLTestSupport {
         _ operation: nonisolated(nonsending) () async throws -> Output
     ) async throws -> Output {
         try await ToolContext.$current.withValue(modelCall(), operation: operation)
+    }
+
+    /// Runs `operation` as a tool call of a child run: the call runs in the
+    /// context of a session that has a parent session, the way the call of a
+    /// subagent does.
+    ///
+    /// The call is real: a probe tool is mounted on the site of the child
+    /// session (`MountSite/childSite(sessionID:runPlane:sink:modelTextBudget:toolOutputFolder:)`),
+    /// and the work of `operation` runs in the call of that tool. The test
+    /// fails by name when the call has no parent session.
+    ///
+    /// - Parameter operation: The work of the call.
+    /// - Returns: The result of `operation`.
+    /// - Throws: The error of `operation`, or a failure of `#require` when
+    ///   the call is not a call of a child run.
+    static func asChildRun<Output: Sendable>(
+        _ operation: @escaping @Sendable () async throws -> Output
+    ) async throws -> Output {
+        let outcomes = Recorder<Result<Output, any Error>>()
+        let parentSessionIDs = Recorder<ULID?>()
+        let probe = ContextProbeTool {
+            parentSessionIDs.record(ToolContext.current?.parentSessionID)
+            do {
+                outcomes.record(.success(try await operation()))
+            } catch {
+                outcomes.record(.failure(error))
+            }
+        }
+        let root = MountSite(
+            sessionID: ULID(), runPlane: RunPlane(userPresence: .interactive), sink: BudgetedCall.SilentSink())
+        let child = root.childSite(
+            sessionID: ULID(), runPlane: RunPlane(userPresence: .interactive), sink: BudgetedCall.SilentSink())
+        let mounted = try #require(
+            ToolMounting.makeWrapped(tool: probe, site: child, configuration: .synchronous)
+                as? any Tool<GeneratedContent, String>)
+
+        _ = try await mounted.call(arguments: ToolArguments.generatedContent([:]))
+
+        try #require(parentSessionIDs.recorded.compactMap { $0 }.count == 1, "the call has no parent session")
+        return try #require(outcomes.recorded.first, "the work of the call did not run").get()
+    }
+
+    /// A tool whose call runs one piece of work: the way to get a real
+    /// `ToolContext` of a mounted session.
+    private struct ContextProbeTool: Tool {
+        let name = "probe"
+        let description = "Runs its work in the context of its call."
+
+        /// The work of the call.
+        let work: @Sendable () async -> Void
+
+        /// Makes the tool.
+        ///
+        /// - Parameter work: The work of each call.
+        init(work: @escaping @Sendable () async -> Void) {
+            self.work = work
+        }
+
+        /// Runs the work.
+        ///
+        /// - Parameter arguments: The arguments, which the work does not read.
+        /// - Returns: An empty text.
+        func call(arguments: GeneratedContent) async -> String {
+            await work()
+            return ""
+        }
     }
 
     /// The selection set of a mutation that reads only the id of the skill.
@@ -110,7 +186,8 @@ enum GraphQLTestSupport {
         return try await endpoint.execute(query: query, variables: [:], operationName: nil, viewer: viewer)
     }
 
-    /// Runs `updateSkill` of one skill on `endpoint`, with no viewer.
+    /// Runs `updateSkill` of one skill on `endpoint`, as ``person``: the
+    /// mutation is person only.
     ///
     /// - Parameters:
     ///   - id: The id of the skill.
@@ -124,7 +201,7 @@ enum GraphQLTestSupport {
         id: String, fields: String, selection: String = idSelection, of endpoint: SkillsGraph
     ) async throws -> Reply {
         try await reply(
-            to: updateSkillDocument(id: id, fields: fields, selection: selection), of: endpoint, viewer: nil)
+            to: updateSkillDocument(id: id, fields: fields, selection: selection), of: endpoint, viewer: person)
     }
 
     /// The document of one `updateSkill` mutation.
@@ -198,15 +275,17 @@ enum GraphQLTestSupport {
         try #require(tool.graphQLEndpoints.first as? SkillsGraph)
     }
 
-    /// Runs one document on the `skills` endpoint of `tool`, with no viewer.
+    /// Runs one document on the `skills` endpoint of `tool`.
     ///
     /// - Parameters:
     ///   - query: The document.
     ///   - tool: The `skills` tool.
+    ///   - viewer: The client that makes the call. The default is `nil`: the
+    ///     agent. A write passes ``person``.
     /// - Returns: The parsed response.
     /// - Throws: An error of the endpoint, or of the parse.
-    static func reply(to query: String, of tool: SkillsCatalogTool) async throws -> Reply {
-        try await reply(to: query, of: endpoint(of: tool), viewer: nil)
+    static func reply(to query: String, of tool: SkillsCatalogTool, viewer: GraphQLViewer? = nil) async throws -> Reply {
+        try await reply(to: query, of: endpoint(of: tool), viewer: viewer)
     }
 
     /// Gives `text` as a GraphQL string literal: in quotation marks, with
