@@ -51,6 +51,13 @@ comments:
     - notes: SKILLS_UNAVAILABLE is now a real endpoint code (was INVALID_SKILL with the code in the text); endpoint requested-layer edit/trash of a read-only-only skill now gives SKILL_READ_ONLY (writer refusal, same as the tool) instead of NOT_FOUND. Tool answers of coded errors are now the toolAnswer JSON, also for use skill / show skill / resource ops of an unusable id.
     - next: /review
   timestamp: 2026-12-09T04:38:03.037259+00:00
+- actor: claude-code
+  id: 01m9ckaxmnmc7z8b9r29v281p6
+  text: |-
+    ### implement — changed (review fixes)
+    - evidence: commit bce7732 on lane/two-part-errors (11 files), all 9 review points; remote `swift test`: ✔ Test run with 1168 tests in 99 suites passed.
+    - next: merge waits for the coordinator.
+  timestamp: 2026-12-09T05:10:05.717199+00:00
 position_column: doing
 position_ordinal: '8280'
 title: The errors that tell a model what to call next (two-part error)
