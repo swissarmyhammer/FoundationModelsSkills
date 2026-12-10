@@ -31,8 +31,8 @@ comments:
     - evidence: 6 files — Sources/FoundationModelsSkills/GraphQL/{SkillChangeFeed,SkillsGraph,SkillsGraphSchema}.swift, Sources/FoundationModelsSkills/Operations/SkillsTool.swift, Tests/FoundationModelsSkillsTests/SkillsGraphChangesTests.swift, Tests/Fixtures/skills.graphql. `swift test`: 1108 tests in 101 suites passed, no ✘. IntegrationTests `swift build --build-tests` passed. The one warning is the SwiftPM `missing creator` line of the mlx bundle, which was there before.
     - next: /review
   timestamp: 2026-12-09T22:05:42.585432+00:00
-position_column: doing
-position_ordinal: '80'
+position_column: done
+position_ordinal: fff880
 title: State the capacity of each ChangeLog, with its reason (Extras changelog-capacity 044f7ef)
 ---
 Ask of Extras (foundationmodelsextras-4c), 2026-12-09. Extras branch `changelog-capacity` 044f7ef removes the default 1024 of `ChangeLog.init(capacity:)` (no named source). Merge window from the coordinator.
