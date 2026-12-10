@@ -4,7 +4,7 @@ import ULID
 
 /// The host of the tests: the values that a host states for each session
 /// (the settle period, the retry cap, the receiver of the notices of a
-/// person), written one time. Each test context and each test mount site
+/// person, the working directory), written one time. Each test context and each test mount site
 /// comes from here, so a new value of a host goes into one place.
 enum TestHost {
     /// The settle period of the host of the tests, in seconds: the time that
@@ -17,7 +17,8 @@ enum TestHost {
     static let settleGrace: TimeInterval = 6
 
     /// Makes the mount site of a root session of the test host: no retry
-    /// cap, and no receiver of the notices of a person.
+    /// cap, no receiver of the notices of a person, and no working
+    /// directory (a test session has no folder of its own).
     ///
     /// - Parameters:
     ///   - sessionID: The id of the session.
@@ -27,7 +28,7 @@ enum TestHost {
     static func site(sessionID: ULID, runPlane: RunPlane, sink: any OperationEventSink) -> MountSite {
         MountSite(
             sessionID: sessionID, runPlane: runPlane, sink: sink, inlineSettleGrace: settleGrace,
-            correctiveRetryCap: nil, personNoticeSink: DroppingPersonNoticeSink())
+            correctiveRetryCap: nil, personNoticeSink: DroppingPersonNoticeSink(), workingDirectory: nil)
     }
 
     /// Makes the context of one tool call of a root session of the test
@@ -50,7 +51,8 @@ enum TestHost {
         ToolContext(
             sessionID: sessionID, runPlane: runPlane, sink: sink, tool: tool, op: op,
             completionToken: RunPlane.makeCompletionToken(), isCancelled: { false }, inlineSettleGrace: settleGrace,
-            correctiveRetryCap: nil, personNoticeSink: DroppingPersonNoticeSink(), modelTextBudget: modelTextBudget,
+            correctiveRetryCap: nil, personNoticeSink: DroppingPersonNoticeSink(), workingDirectory: nil,
+            modelTextBudget: modelTextBudget,
             toolOutputFolder: toolOutputFolder)
     }
 }

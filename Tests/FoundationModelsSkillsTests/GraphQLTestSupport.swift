@@ -79,7 +79,7 @@ enum GraphQLTestSupport {
         let root = TestHost.site(
             sessionID: ULID(), runPlane: RunPlane(userPresence: .interactive), sink: BudgetedCall.SilentSink())
         let child = root.childSite(
-            sessionID: ULID(), runPlane: RunPlane(userPresence: .interactive), sink: BudgetedCall.SilentSink())
+            sessionID: ULID(), runPlane: RunPlane(userPresence: .interactive), sink: BudgetedCall.SilentSink(), workingDirectory: nil)
         let mounted = try #require(
             ToolMounting.makeWrapped(tool: probe, site: child, configuration: .synchronous)
                 as? any Tool<GeneratedContent, String>)

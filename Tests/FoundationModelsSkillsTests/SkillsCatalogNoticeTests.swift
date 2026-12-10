@@ -540,7 +540,7 @@ struct SkillsCatalogNoticeTests {
             let childRegistry = WorkRegistry(sessionID: childID)
             let childRunPlane = RunPlane(userPresence: .interactive, workRegistry: childRegistry)
             let childSink = NoticeSink()
-            let childSite = context.childSite(sessionID: childID, runPlane: childRunPlane, sink: childSink)
+            let childSite = context.childSite(sessionID: childID, runPlane: childRunPlane, sink: childSink, workingDirectory: nil)
             return Session(registry: childRegistry, runPlane: childRunPlane, sink: childSink, site: childSite)
         }
 
