@@ -292,7 +292,7 @@ public struct SkillsRegistry: Sendable {
     ///
     /// - Parameter step: The step, or `nil` for none.
     func setBeforeQueuedRebuild(_ step: (@Sendable () -> Void)?) {
-        reloadCoordinator?.rebuilds.beforeQueuedRebuild.withLock { $0 = step }
+        reloadCoordinator?.rebuilds.beforeQueuedRebuild.withLock { $0 = step.map { step in LockedAction { step() } } }
     }
 
     /// The measure of the stops of each registry of the process: the count of
@@ -2225,8 +2225,10 @@ public struct SkillsRegistry: Sendable {
 
         /// A step that each rebuild of the queue runs before its load, or
         /// `nil`: the seam of the test of the coalesced requests, which holds
-        /// the first rebuild while more requests come.
-        let beforeQueuedRebuild = Mutex<(@Sendable () -> Void)?>(nil)
+        /// the first rebuild while more requests come. `LockedAction` holds
+        /// the closure: a closure held bare in a generic `Mutex` gets one
+        /// more wrapper on each read (note 76 of the lanes).
+        let beforeQueuedRebuild = Mutex<LockedAction<Void, Void>?>(nil)
 
         /// Creates a `CatalogRebuilder`. It reads no fingerprint yet.
         ///
@@ -2368,7 +2370,7 @@ public struct SkillsRegistry: Sendable {
                 count.now += 1
                 count.most = max(count.most, count.now)
             }
-            beforeQueuedRebuild.withLock { $0 }?()
+            beforeQueuedRebuild.withLock { $0 }?(())
             rebuild()
             let closeWaiters = requests.withLock { state in
                 state.isRebuilding = false

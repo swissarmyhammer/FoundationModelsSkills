@@ -52,6 +52,30 @@ struct SkillsRebuildCostTests {
         #expect(fixture.registry.reloadPublicationCount == 1)
     }
 
+    /// The count of the rebuilds that read the step before a queued rebuild.
+    private static let stepReads = 50
+
+    /// The step that each queued rebuild runs keeps its call depth: each
+    /// read of the step from its lock calls the same closure, with no new
+    /// wrapper (`/tmp/sah-shared/NOTES-for-lanes.md`, note 76). A closure
+    /// held bare in a generic `Mutex` gets one more pair of reabstraction
+    /// thunks on each read, thus its call depth grows by 2 for each read,
+    /// and the free of the chain can overflow the stack.
+    @Test func theStepBeforeAQueuedRebuildKeepsItsCallDepth() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let depths = Recorder<Int>()
+        fixture.registry.setBeforeQueuedRebuild { depths.record(Thread.callStackSymbols.count) }
+
+        for _ in 0..<Self.stepReads {
+            await fixture.registry.requestRebuild()
+        }
+
+        let recorded = depths.recorded
+        try #require(recorded.count == Self.stepReads, "\(recorded.count) reads")
+        #expect(Set(recorded).count == 1, "the call depths: \(recorded)")
+    }
+
     /// The requests that come while a rebuild runs give one more rebuild:
     /// the first rebuild is held until ten more requests wait, and then the
     /// eleven requests make two rebuilds, not eleven.
