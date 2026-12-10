@@ -4,8 +4,9 @@ import ULID
 
 /// The host of the tests: the values that a host states for each session
 /// (the settle period, the retry cap, the receiver of the notices of a
-/// person, the working directory), written one time. Each test context and each test mount site
-/// comes from here, so a new value of a host goes into one place.
+/// person, the working directory), written one time. Each test context, each
+/// test mount site and each test child site comes from here, so a new value
+/// of a host goes into one place.
 enum TestHost {
     /// The settle period of the host of the tests, in seconds: the time that
     /// a background call waits for its own run before it answers with a
@@ -15,6 +16,17 @@ enum TestHost {
     /// `ToolMount.defaultInlineSettleGrace` in Extras before the audit
     /// (deb1c52, ToolMount.swift:30). Thus the tests keep their behavior.
     static let settleGrace: TimeInterval = 6
+
+    /// The corrective retry cap of the test host: none.
+    static let correctiveRetryCap: Int? = nil
+
+    /// The receiver of the notices of a person: the test host drops each
+    /// notice.
+    static let personNoticeSink = DroppingPersonNoticeSink()
+
+    /// The working directory of each test session: none, because a test
+    /// session has no folder of its own.
+    static let workingDirectory: URL? = nil
 
     /// Makes the mount site of a root session of the test host: no retry
     /// cap, no receiver of the notices of a person, and no working
@@ -28,7 +40,8 @@ enum TestHost {
     static func site(sessionID: ULID, runPlane: RunPlane, sink: any OperationEventSink) -> MountSite {
         MountSite(
             sessionID: sessionID, runPlane: runPlane, sink: sink, inlineSettleGrace: settleGrace,
-            correctiveRetryCap: nil, personNoticeSink: DroppingPersonNoticeSink(), workingDirectory: nil)
+            correctiveRetryCap: correctiveRetryCap, personNoticeSink: personNoticeSink,
+            workingDirectory: workingDirectory)
     }
 
     /// Makes the context of one tool call of a root session of the test
@@ -51,8 +64,39 @@ enum TestHost {
         ToolContext(
             sessionID: sessionID, runPlane: runPlane, sink: sink, tool: tool, op: op,
             completionToken: RunPlane.makeCompletionToken(), isCancelled: { false }, inlineSettleGrace: settleGrace,
-            correctiveRetryCap: nil, personNoticeSink: DroppingPersonNoticeSink(), workingDirectory: nil,
-            modelTextBudget: modelTextBudget,
-            toolOutputFolder: toolOutputFolder)
+            correctiveRetryCap: correctiveRetryCap, personNoticeSink: personNoticeSink,
+            workingDirectory: workingDirectory, modelTextBudget: modelTextBudget, toolOutputFolder: toolOutputFolder)
+    }
+
+    /// Makes the mount site of a child session of `parent`, the way a call of
+    /// the parent starts a subagent, with the working directory of the test
+    /// host.
+    ///
+    /// - Parameters:
+    ///   - parent: The mount site of the parent session.
+    ///   - sessionID: The id of the child session.
+    ///   - runPlane: The run plane of the child session.
+    ///   - sink: The session sink of the child session.
+    /// - Returns: The mount site of the child session.
+    static func childSite(
+        of parent: MountSite, sessionID: ULID, runPlane: RunPlane, sink: any OperationEventSink
+    ) -> MountSite {
+        parent.childSite(sessionID: sessionID, runPlane: runPlane, sink: sink, workingDirectory: workingDirectory)
+    }
+
+    /// Makes the mount site of a child session of the session of `context`,
+    /// the way a call starts a subagent, with the working directory of the
+    /// test host.
+    ///
+    /// - Parameters:
+    ///   - context: The context of the call of the parent session.
+    ///   - sessionID: The id of the child session.
+    ///   - runPlane: The run plane of the child session.
+    ///   - sink: The session sink of the child session.
+    /// - Returns: The mount site of the child session.
+    static func childSite(
+        of context: ToolContext, sessionID: ULID, runPlane: RunPlane, sink: any OperationEventSink
+    ) -> MountSite {
+        context.childSite(sessionID: sessionID, runPlane: runPlane, sink: sink, workingDirectory: workingDirectory)
     }
 }
