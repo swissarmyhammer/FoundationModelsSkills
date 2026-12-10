@@ -45,7 +45,7 @@ enum GraphQLTestSupport {
     static func modelCall() -> ToolContext {
         ToolContext(
             sessionID: ULID(), runPlane: RunPlane(userPresence: .interactive), sink: BudgetedCall.SilentSink(),
-            tool: "graphql", op: "query", completionToken: RunPlane.makeCompletionToken(), isCancelled: { false }, inlineSettleGrace: GraphQLTestSupport.hostSettleGrace, correctiveRetryCap: nil)
+            tool: "graphql", op: "query", completionToken: RunPlane.makeCompletionToken(), isCancelled: { false }, inlineSettleGrace: GraphQLTestSupport.hostSettleGrace, correctiveRetryCap: nil, personNoticeSink: DroppingPersonNoticeSink())
     }
 
     /// Runs `operation` as a tool call of the model of a root session.
@@ -86,7 +86,7 @@ enum GraphQLTestSupport {
             }
         }
         let root = MountSite(
-            sessionID: ULID(), runPlane: RunPlane(userPresence: .interactive), sink: BudgetedCall.SilentSink(), inlineSettleGrace: GraphQLTestSupport.hostSettleGrace, correctiveRetryCap: nil)
+            sessionID: ULID(), runPlane: RunPlane(userPresence: .interactive), sink: BudgetedCall.SilentSink(), inlineSettleGrace: GraphQLTestSupport.hostSettleGrace, correctiveRetryCap: nil, personNoticeSink: DroppingPersonNoticeSink())
         let child = root.childSite(
             sessionID: ULID(), runPlane: RunPlane(userPresence: .interactive), sink: BudgetedCall.SilentSink())
         let mounted = try #require(

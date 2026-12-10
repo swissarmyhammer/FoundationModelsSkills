@@ -283,6 +283,12 @@ public final class SkillsGraph: GraphQLEndpoint {
         return marks
     }
 
+    /// The name hints of the corrections of a wrong name: the same hints
+    /// that `execute` and `subscribe` give to the engine and to the gate.
+    public var nameHints: [String: String] {
+        Self.nameHints
+    }
+
     /// The schema of the endpoint in SDL.
     public var schema: String {
         api.sdl
