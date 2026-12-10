@@ -22,10 +22,9 @@ enum BudgetedCall {
         op: String, room: Int?, outputFolder: URL? = nil,
         operation: nonisolated(nonsending) () async throws -> Output
     ) async throws -> Output {
-        let call = ToolContext(
-            sessionID: ULID(), runPlane: RunPlane(userPresence: .interactive), sink: SilentSink(), tool: SkillsTool.toolName, op: op,
-            completionToken: RunPlane.makeCompletionToken(), isCancelled: { false },
-            inlineSettleGrace: GraphQLTestSupport.hostSettleGrace, correctiveRetryCap: nil, personNoticeSink: DroppingPersonNoticeSink(), modelTextBudget: ModelTextBudget(tokensLeft: { room }, countTokens: { $0.count }),
+        let call = TestHost.context(
+            sessionID: ULID(), runPlane: RunPlane(userPresence: .interactive), sink: SilentSink(), tool: SkillsTool.toolName,
+            op: op, modelTextBudget: ModelTextBudget(tokensLeft: { room }, countTokens: { $0.count }),
             toolOutputFolder: outputFolder)
         return try await ToolContext.$current.withValue(call, operation: operation)
     }

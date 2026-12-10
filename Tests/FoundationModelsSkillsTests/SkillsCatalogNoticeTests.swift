@@ -511,7 +511,7 @@ struct SkillsCatalogNoticeTests {
             registry = WorkRegistry(sessionID: sessionID)
             runPlane = RunPlane(userPresence: .interactive, workRegistry: registry)
             sink = NoticeSink()
-            site = MountSite(sessionID: sessionID, runPlane: runPlane, sink: sink, inlineSettleGrace: GraphQLTestSupport.hostSettleGrace, correctiveRetryCap: nil, personNoticeSink: DroppingPersonNoticeSink())
+            site = TestHost.site(sessionID: sessionID, runPlane: runPlane, sink: sink)
         }
 
         /// Makes a session from its parts.
@@ -533,10 +533,9 @@ struct SkillsCatalogNoticeTests {
         ///
         /// - Returns: The child session.
         func makeChild() -> Session {
-            let context = ToolContext(
+            let context = TestHost.context(
                 sessionID: registry.sessionID, runPlane: runPlane, sink: sink, tool: SkillsTool.toolName,
-                op: SkillsCatalogNoticeTests.childStartOp, completionToken: RunPlane.makeCompletionToken(),
-                isCancelled: { false }, inlineSettleGrace: GraphQLTestSupport.hostSettleGrace, correctiveRetryCap: nil, personNoticeSink: DroppingPersonNoticeSink())
+                op: SkillsCatalogNoticeTests.childStartOp)
             let childID = ULID()
             let childRegistry = WorkRegistry(sessionID: childID)
             let childRunPlane = RunPlane(userPresence: .interactive, workRegistry: childRegistry)

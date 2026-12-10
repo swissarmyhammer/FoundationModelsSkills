@@ -26,15 +26,6 @@ enum GraphQLTestSupport {
     /// origin.
     static let person = GraphQLViewer(clientId: "phone")
 
-    /// The settle period of the host of the tests, in seconds: the time that
-    /// a background call waits for its own run before it answers with a
-    /// pending envelope. Extras has no default (the safety audit of the
-    /// coordinator, 2026-12-09). The source of the number: the tests of this
-    /// package ran with 6 seconds, the value of
-    /// `GraphQLTestSupport.hostSettleGrace` in Extras before the audit
-    /// (deb1c52, ToolMount.swift:30). Thus the tests keep their behavior.
-    static let hostSettleGrace: TimeInterval = 6
-
     /// Makes the context of one tool call of the model of a root session.
     ///
     /// The gate of the direct door of the endpoint refuses a mutation of a
@@ -43,9 +34,9 @@ enum GraphQLTestSupport {
     ///
     /// - Returns: The context.
     static func modelCall() -> ToolContext {
-        ToolContext(
+        TestHost.context(
             sessionID: ULID(), runPlane: RunPlane(userPresence: .interactive), sink: BudgetedCall.SilentSink(),
-            tool: "graphql", op: "query", completionToken: RunPlane.makeCompletionToken(), isCancelled: { false }, inlineSettleGrace: GraphQLTestSupport.hostSettleGrace, correctiveRetryCap: nil, personNoticeSink: DroppingPersonNoticeSink())
+            tool: "graphql", op: "query")
     }
 
     /// Runs `operation` as a tool call of the model of a root session.
@@ -85,8 +76,8 @@ enum GraphQLTestSupport {
                 outcomes.record(.failure(error))
             }
         }
-        let root = MountSite(
-            sessionID: ULID(), runPlane: RunPlane(userPresence: .interactive), sink: BudgetedCall.SilentSink(), inlineSettleGrace: GraphQLTestSupport.hostSettleGrace, correctiveRetryCap: nil, personNoticeSink: DroppingPersonNoticeSink())
+        let root = TestHost.site(
+            sessionID: ULID(), runPlane: RunPlane(userPresence: .interactive), sink: BudgetedCall.SilentSink())
         let child = root.childSite(
             sessionID: ULID(), runPlane: RunPlane(userPresence: .interactive), sink: BudgetedCall.SilentSink())
         let mounted = try #require(
