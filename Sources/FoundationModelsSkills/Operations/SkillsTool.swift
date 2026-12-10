@@ -107,6 +107,18 @@ public enum SkillsTool {
         ).operationDescriptors
     }
 
+    /// The descriptors of the operations of the tool in `mode`, with no
+    /// context and no tool: for the schema-only group
+    /// (`SkillsGraph.schemaOnlyGroup(mode:)`), which opens no registry. They
+    /// are the descriptors of `operationDescriptors(for:)` for a context in
+    /// the same mode.
+    ///
+    /// - Parameter mode: The mode of the tools of the host.
+    /// - Returns: The descriptors, in schema order.
+    internal static func operationDescriptors(for mode: ToolMode) -> [OperationDescriptor] {
+        OperationDescriptor.descriptors(of: operations(for: mode), resolver: makeResolver())
+    }
+
     /// The operations of the tool in `mode`, in schema order.
     ///
     /// - Parameter mode: The mode of the tools of the host, which is also the

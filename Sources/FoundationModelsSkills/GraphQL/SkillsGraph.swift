@@ -107,7 +107,11 @@ public final class SkillsGraph: GraphQLEndpoint {
     /// Version 3: `skills` and `diagnostics` give pages, and `useSkill`,
     /// `runScript`, `listResources` and `readResource` are new. Version 4:
     /// `Skill.tags`, and `addTags` and `removeTags` of `updateSkill`, are new.
-    public let version = "4"
+    public let version = schemaVersion
+
+    /// The version of the schema of each endpoint of this type: see
+    /// ``version``.
+    static let schemaVersion = "4"
 
     /// The marks of the root fields: each field names the declared
     /// operations of its work, with their facts, thus the rule gate reads the
@@ -161,19 +165,42 @@ public final class SkillsGraph: GraphQLEndpoint {
     ///
     /// - Parameter tool: The `skills` tool of this endpoint.
     func deriveFieldMarks(from tool: any OperationDescribing) {
-        var derived = catalogGroup.derivedFieldMarks(
-            toolName: tool.name, descriptors: tool.fieldOperationDescriptors,
-            personOnly: Self.personOnlyGroupFields, parentOnly: Self.personOnlyGroupFields)
-        let own = Self.operationMarks(descriptors: tool.operationDescriptors)
-        for coordinate in Self.ownMarkFields {
+        let derived = Self.derivedFieldMarks(
+            of: catalogGroup, toolName: tool.name, descriptors: tool.operationDescriptors)
+        marks.withLock { $0 = derived }
+    }
+
+    /// Derives the marks of the root fields from `group` and the
+    /// descriptors of the operations of the tool, as
+    /// ``deriveFieldMarks(from:)`` tells. The tool and the schema-only group
+    /// (``schemaOnlyGroup(mode:)``) read this one derivation.
+    ///
+    /// - Parameters:
+    ///   - group: The group whose standard fields the marks name.
+    ///   - toolName: The name of the tool.
+    ///   - descriptors: The descriptors of each operation of the tool, in
+    ///     its mode. The group fields read the field view: each descriptor
+    ///     whose exposure includes GraphQL.
+    /// - Returns: The marks.
+    static func derivedFieldMarks(
+        of group: GraphQLCatalogGroup, toolName: String, descriptors: [OperationDescriptor]
+    ) -> GraphQLFieldMarks {
+        var derived = group.derivedFieldMarks(
+            toolName: toolName, descriptors: descriptors.filter(\.exposure.includesGraphQL),
+            personOnly: personOnlyGroupFields, parentOnly: personOnlyGroupFields)
+        let own = operationMarks(descriptors: descriptors)
+        for coordinate in ownMarkFields {
             derived[coordinate] = own[coordinate]
         }
-        derived[Self.cursorField] = GraphQLFieldMark()
-        marks.withLock { $0 = GraphQLFieldMarks(derived) }
+        derived[cursorField] = GraphQLFieldMark()
+        return GraphQLFieldMarks(derived)
     }
 
     /// The scope of the endpoint: the folder of a session.
-    public let scope = GraphQLEndpointScope.sessionFolder
+    public let scope = endpointScope
+
+    /// The scope of each endpoint of this type: the folder of a session.
+    static let endpointScope = GraphQLEndpointScope.sessionFolder
 
     /// The Graphiti engine of the endpoint.
     private let api: SkillsGraphAPI
@@ -264,7 +291,7 @@ public final class SkillsGraph: GraphQLEndpoint {
     ///
     /// - Parameter descriptors: The operations of the tool in its mode.
     /// - Returns: The marks.
-    private static func operationMarks(descriptors: [OperationDescriptor]) -> [String: GraphQLFieldMark] {
+    static func operationMarks(descriptors: [OperationDescriptor]) -> [String: GraphQLFieldMark] {
         var marks: [String: GraphQLFieldMark] = [:]
         for field in operationFields {
             guard let descriptor = descriptors.first(where: { $0.opString == field.op }) else { continue }

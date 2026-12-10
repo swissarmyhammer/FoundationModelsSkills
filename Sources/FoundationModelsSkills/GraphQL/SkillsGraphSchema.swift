@@ -341,12 +341,25 @@ struct SkillsGraphAPI: API {
     /// The schema.
     let schema: Schema<SkillsGraphResolver, SkillsGraphContext>
 
-    /// Builds the schema over a resolver.
+    /// Builds the schema over a resolver, in the mode of its tool context.
     ///
     /// - Parameter resolver: The root resolver.
     /// - Throws: An error of the schema builder.
     init(resolver: SkillsGraphResolver) throws {
         self.resolver = resolver
+        schema = try Self.makeSchema(mode: resolver.toolContext.mode)
+    }
+
+    /// Builds the schema of the endpoint in a mode, with no resolver: the
+    /// schema depends only on the mode. The schema-only group
+    /// (`SkillsGraph.schemaOnlyGroup(mode:)`) gives its text with no
+    /// registry.
+    ///
+    /// - Parameter mode: The mode of the tools of the host. Only
+    ///   `ToolMode.open` has `runScript`.
+    /// - Returns: The schema.
+    /// - Throws: An error of the schema builder.
+    static func makeSchema(mode: ToolMode) throws -> Schema<SkillsGraphResolver, SkillsGraphContext> {
         let builder = SchemaBuilder(SkillsGraphResolver.self, SkillsGraphContext.self)
             .addToolkitScalars()
             .addToolkitIDScalar()
@@ -591,10 +604,10 @@ struct SkillsGraphAPI: API {
                         + "A cursor that cannot resume gives RESYNC_REQUIRED.")
             }
         Self.addTrash(to: builder)
-        if resolver.toolContext.mode == .open {
+        if mode == .open {
             Self.addRunScript(to: builder)
         }
-        schema = try builder.build()
+        return try builder.build()
     }
 
     /// Adds `runScript` and its type. The schema has them only in the open

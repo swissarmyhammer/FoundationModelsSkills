@@ -1,4 +1,5 @@
 import FoundationModelsExtras
+import GraphQL
 
 /// The group `skills` of the unified GraphQL namespace of a host (Extras
 /// `docs/SHARED-SURFACES.md`, "The unified namespace", parts 3 to 5).
@@ -52,21 +53,77 @@ extension SkillsGraph {
     /// endpoint for each session, because one endpoint serves one session
     /// folder.
     public var catalogGroup: GraphQLCatalogGroup {
+        Self.group(sdl: schema, fieldMarks: fieldMarks) { [self] _ in self }
+    }
+
+    /// The group of this endpoint with no registry: the same schema text,
+    /// field marks, fields, feeds and name hints as ``catalogGroup`` of an
+    /// endpoint of the `skills` tool in `mode`. It opens no store, starts no
+    /// task and reads no file. A host composes its schema from it before a
+    /// session exists, and binds the endpoint of a session at the call with
+    /// `GraphQLCatalogGroup.with(endpoint:)`. Until then, the endpoint of the
+    /// group refuses each call (`SchemaOnlyGraphQLEndpoint` of Extras).
+    ///
+    /// The schema depends on the mode: only `ToolMode.open` has `runScript`.
+    /// Thus the mode is required, and has no default.
+    ///
+    /// - Parameter mode: The mode of the tools of the host, which is also the
+    ///   mode of each registry of the host.
+    /// - Returns: The group.
+    /// - Throws: An error of the schema builder.
+    public static func schemaOnlyGroup(mode: ToolMode) throws -> GraphQLCatalogGroup {
+        let sdl = printSchema(schema: try SkillsGraphAPI.makeSchema(mode: mode).schema)
+        let descriptors = SkillsTool.operationDescriptors(for: mode)
+        // The marks before the derivation, as an endpoint with no tool has
+        // them: the derivation reads only the fields of the group.
+        let firstGroup = schemaOnlyGroup(
+            sdl: sdl, fieldMarks: GraphQLFieldMarks(operationMarks(descriptors: descriptors)))
+        return schemaOnlyGroup(
+            sdl: sdl,
+            fieldMarks: derivedFieldMarks(of: firstGroup, toolName: SkillsTool.toolName, descriptors: descriptors))
+    }
+
+    /// Makes the group with a schema-only endpoint of `sdl` and
+    /// `fieldMarks`.
+    ///
+    /// - Parameters:
+    ///   - sdl: The schema of the endpoint in SDL.
+    ///   - fieldMarks: The marks of the root fields of the endpoint.
+    /// - Returns: The group.
+    private static func schemaOnlyGroup(sdl: String, fieldMarks: GraphQLFieldMarks) -> GraphQLCatalogGroup {
+        let endpoint = SchemaOnlyGraphQLEndpoint(
+            name: endpointName, version: schemaVersion, scope: endpointScope, schema: sdl, fieldMarks: fieldMarks,
+            nameHints: nameHints)
+        return group(sdl: sdl, fieldMarks: fieldMarks) { _ in endpoint }
+    }
+
+    /// Makes the group from the values that depend on the endpoint: the
+    /// other values are the same for each endpoint of this type.
+    ///
+    /// - Parameters:
+    ///   - sdl: The schema of the endpoint in SDL.
+    ///   - fieldMarks: The marks of the root fields of the endpoint.
+    ///   - endpoint: Gives the endpoint of the group.
+    /// - Returns: The group.
+    private static func group(
+        sdl: String, fieldMarks: GraphQLFieldMarks,
+        endpoint: @escaping @Sendable (String?) -> any GraphQLEndpoint
+    ) -> GraphQLCatalogGroup {
         GraphQLCatalogGroup(
-            name: Self.endpointName,
-            owner: Self.owner,
+            name: endpointName,
+            owner: owner,
             noun: .skill,
-            scope: scope,
+            scope: endpointScope,
             form: .catalog,
-            sdl: schema,
-            standardFields: GraphQLCatalogGroup.standardFields(of: .skill, columns: Self.catalogColumns),
+            sdl: sdl,
+            standardFields: GraphQLCatalogGroup.standardFields(of: .skill, columns: catalogColumns),
             declaredExtraFields: [
                 GraphQLCatalogGroup.ExtraField(root: .query, packageField: "listResources", verb: "list", noun: "resource"),
                 GraphQLCatalogGroup.ExtraField(root: .query, packageField: "readResource", verb: "read", noun: "resource"),
             ],
-            nameHints: Self.groupNameHints,
-            feeds: GraphQLCatalogGroup.feeds(ofGroup: Self.endpointName),
+            nameHints: groupNameHints,
+            feeds: GraphQLCatalogGroup.feeds(ofGroup: endpointName),
             fieldMarks: fieldMarks,
-            endpoint: { [self] _ in self })
+            endpoint: endpoint)
     }
 }
