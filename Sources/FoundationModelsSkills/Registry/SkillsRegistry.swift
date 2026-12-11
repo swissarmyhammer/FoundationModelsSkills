@@ -335,10 +335,12 @@ public struct SkillsRegistry: Sendable {
     }
 
     /// One value after the rebuild of each change of the folder watch, also
-    /// a rebuild that finds the same catalog. Internal, for `@testable`
-    /// access only: a test knows that a change was read with no wait for a
-    /// time. Empty and finished for a registry with no coordinator.
-    var watchBatchesRead: AsyncStream<Void> {
+    /// a rebuild that finds the same catalog: the change that was read.
+    /// Internal, for `@testable` access only: a test knows that a change was
+    /// read with no wait for a time, and tells the change of its own from
+    /// the other changes of the same layer (a proof can give more than one).
+    /// Empty and finished for a registry with no coordinator.
+    var watchBatchesRead: AsyncStream<DotfolderChange> {
         reloadCoordinator?.batchesRead.subscribe() ?? AsyncStream { $0.finish() }
     }
 
@@ -2494,12 +2496,13 @@ public struct SkillsRegistry: Sendable {
         /// The `onReload` broadcaster, finished at deinit.
         private let broadcaster: EventBroadcaster<[SkillMetadata]>
 
-        /// Gives one value after the rebuild of each change of the watch.
+        /// Gives one value after the rebuild of each change of the watch: the
+        /// change that was read.
         ///
         /// A rebuild that finds the same catalog publishes no `onReload`
         /// value, thus a test reads this signal to know that a change was
         /// read, with no wait for a time.
-        let batchesRead = EventBroadcaster<Void>()
+        let batchesRead = EventBroadcaster<DotfolderChange>()
 
         /// The task that rebuilds on each marketplace update, or `nil` when
         /// no provider backs this registry.
@@ -2590,10 +2593,10 @@ public struct SkillsRegistry: Sendable {
                 let reading = Task { [weak self, rebuilder, batchesRead] in
                     await starting.value
                     guard let changes = self?.watch.withLock({ $0?.changes }) else { return }
-                    for await _ in changes {
+                    for await change in changes {
                         guard self?.isFollowingChanges == true else { break }
                         await rebuilder.requestRebuild()
-                        batchesRead.publish(())
+                        batchesRead.publish(change)
                     }
                 }
                 watchStart.withLock { $0 = starting }

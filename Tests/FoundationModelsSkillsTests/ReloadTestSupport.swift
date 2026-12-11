@@ -37,12 +37,23 @@ enum ReloadTestSupport {
             events.service
         }
 
+        /// The path of the end mark that `makeLive(of:)` sends to each layer.
+        /// No file has this path.
+        private static let endMarkPath = ".given-watch-end-mark"
+
         /// Makes the watch of each layer of `registry` live, and returns
-        /// when `registry` read the change of each proof.
+        /// when `registry` read each change that the proofs gave.
         ///
         /// The function waits until the registry started its watch, then
-        /// sends the proof of each watched layer root. The proof of a layer
-        /// gives one change that reads the whole layer, thus one rebuild.
+        /// sends the proof of each watched layer root. A proof gives one
+        /// change that reads the whole layer, and it can give a second one:
+        /// when the watcher did not write the first marker of the folder yet,
+        /// the event of the proof is also a change. Thus the function does
+        /// not count the changes. After the proofs it sends an end mark to
+        /// each layer, and returns when `registry` read the end mark of each
+        /// layer: a layer gives its changes in order, thus each change of a
+        /// proof was read before its end mark, and no change of the proofs
+        /// comes later.
         ///
         /// - Parameter registry: The registry that this watch watches for.
         func makeLive(of registry: SkillsRegistry) async {
@@ -52,8 +63,14 @@ enum ReloadTestSupport {
             for layer in layers {
                 events.sendProof(ofLayerRoot: layer.root)
             }
-            for _ in layers {
-                _ = await batches.next()
+            for layer in layers {
+                events.sendChange(ofLayerRoot: layer.root, relativePaths: [Self.endMarkPath])
+            }
+            var layersWithoutEndMark = Set(layers)
+            while !layersWithoutEndMark.isEmpty, let change = await batches.next() {
+                if change.relativePaths == [Self.endMarkPath] {
+                    layersWithoutEndMark.remove(change.layer)
+                }
             }
         }
 
