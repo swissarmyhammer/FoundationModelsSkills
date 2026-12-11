@@ -72,14 +72,16 @@ extension SkillsGraph {
     /// - Returns: The group.
     /// - Throws: An error of the schema builder.
     public static func schemaOnlyGroup(mode: ToolMode) throws -> GraphQLCatalogGroup {
-        let sdl = printSchema(schema: try SkillsGraphAPI.makeSchema(mode: mode).schema)
+        let executable = try SkillsGraphAPI.makeSchema(mode: mode).schema
+        let sdl = printSchema(schema: executable)
         let descriptors = SkillsTool.operationDescriptors(for: mode)
         // The marks before the derivation, as an endpoint with no tool has
         // them: the derivation reads only the fields of the group.
         let firstGroup = schemaOnlyGroup(
-            sdl: sdl, fieldMarks: GraphQLFieldMarks(operationMarks(descriptors: descriptors)))
+            sdl: sdl, executableSchema: executable,
+            fieldMarks: GraphQLFieldMarks(operationMarks(descriptors: descriptors)))
         return schemaOnlyGroup(
-            sdl: sdl,
+            sdl: sdl, executableSchema: executable,
             fieldMarks: derivedFieldMarks(of: firstGroup, toolName: SkillsTool.toolName, descriptors: descriptors))
     }
 
@@ -88,12 +90,16 @@ extension SkillsGraph {
     ///
     /// - Parameters:
     ///   - sdl: The schema of the endpoint in SDL.
+    ///   - executableSchema: The schema that the resolvers run on, built in
+    ///     Swift: the gate reads it, and not the SDL.
     ///   - fieldMarks: The marks of the root fields of the endpoint.
     /// - Returns: The group.
-    private static func schemaOnlyGroup(sdl: String, fieldMarks: GraphQLFieldMarks) -> GraphQLCatalogGroup {
+    private static func schemaOnlyGroup(
+        sdl: String, executableSchema: GraphQLSchema, fieldMarks: GraphQLFieldMarks
+    ) -> GraphQLCatalogGroup {
         let endpoint = SchemaOnlyGraphQLEndpoint(
-            name: endpointName, version: schemaVersion, scope: endpointScope, schema: sdl, fieldMarks: fieldMarks,
-            nameHints: nameHints)
+            name: endpointName, version: schemaVersion, scope: endpointScope, schema: sdl,
+            executableSchema: executableSchema, fieldMarks: fieldMarks, nameHints: nameHints)
         return group(sdl: sdl, fieldMarks: fieldMarks) { _ in endpoint }
     }
 

@@ -28,6 +28,7 @@ struct SchemaOnlyGroupTests {
         #expect(problems.isEmpty, "\(problems)")
         #expect(group.sdl.contains("runScript") == (mode == .open))
         let endpoint = group.endpoint(nil)
+        #expect(endpoint.executableSchema != nil, "the gate reads the schema that runs, not the SDL")
         #expect(endpoint.version == graph.version && endpoint.scope == graph.scope)
     }
 }

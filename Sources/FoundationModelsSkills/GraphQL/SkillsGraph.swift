@@ -321,6 +321,12 @@ public final class SkillsGraph: GraphQLEndpoint {
         api.sdl
     }
 
+    /// The schema that the resolvers run on, built in Swift: the gate reads
+    /// it, and not the SDL.
+    public var executableSchema: GraphQLSchema? {
+        api.schema.schema
+    }
+
     /// Runs one GraphQL document.
     ///
     /// The gate of Extras runs first, with `refusesUnknownCaller`: a mutation
