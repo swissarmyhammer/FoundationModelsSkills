@@ -133,10 +133,12 @@ internal struct PlainTextOperations: Sendable {
     ///
     /// `perform` throws `OperationError.unknownOperation` for an `op` that
     /// names no operation, `OperationError.unnamedOperation` for a payload
-    /// with no `op` that the resolver cannot infer, and
+    /// with no `op` that the resolver cannot infer,
     /// `OperationError.missingRequired` for a payload that lacks a required
-    /// parameter. The fused tool answers each one with a corrective, which is
-    /// plain text already, thus each one is expected.
+    /// parameter, and `OperationError.conflictingParameter` for a payload
+    /// whose keys give one parameter different values. The fused tool answers
+    /// each one with a corrective, which is plain text already, thus each one
+    /// is expected.
     ///
     /// A marker decodes each payload, does no work, and throws nothing. Thus
     /// a decoding, encoding or execution failure is not expected, and an error

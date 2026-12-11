@@ -31,20 +31,23 @@ import FoundationModelsSkills
 // it tells the store that `SKILL.md` marks a skill folder, which is the same
 // shape as a local layer. The `stream` is the socket stream of the git
 // transport, for the whole process: `.cancellableStream` lets a cancel, a
-// `stop()` and the fetch time limit end a call at once.
+// `stop()` and the fetch time limit end a call at once. The `stack` is the
+// dotfolder stack of the host: the facts file of the marketplaces is in the
+// root of its highest user layer.
+let stack = DotfolderStack(
+    name: "skills",
+    workingDirectory: projectDirectory,
+    defaultsDirectory: shippedSkillsURL,
+    userDirectory: userConfigURL)
+
 let store = MarketplaceStore(
     sources: [
         MarketplaceSource("https://github.com/swissarmyhammer/skills.git"),
         MarketplaceSource("github:acme/team-skills", autoUpdate: false),
     ],
     layout: SkillMarketplaceLayout.skills,
-    stream: .cancellableStream)
-
-let stack = DotfolderStack(
-    name: "skills",
-    workingDirectory: projectDirectory,
-    defaultsDirectory: shippedSkillsURL,
-    userDirectory: userConfigURL)
+    stream: .cancellableStream,
+    stack: stack)
 
 // This call reads only the cache. It never waits on the network.
 let registry = SkillsRegistry(marketplaces: store, stack: stack, mode: .open, watch: .service(hostWatchService))

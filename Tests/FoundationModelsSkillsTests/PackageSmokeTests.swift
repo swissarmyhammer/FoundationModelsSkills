@@ -37,7 +37,8 @@ import Yams
 
     let store = MarketplaceStore(
         sources: [source], layout: SkillMarketplaceLayout.skills,
-        cacheDirectory: cacheDirectory, stream: .cancellableStream)
+        cacheDirectory: cacheDirectory, stream: .cancellableStream,
+        stack: DotfolderStack(layers: []))
 
     let layer = try #require(store.marketplaceLayers().first)
     #expect(store.marketplaceLayers().count == 1, "the store serves one layer for the one source")

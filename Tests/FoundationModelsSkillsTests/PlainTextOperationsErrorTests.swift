@@ -24,6 +24,7 @@ struct PlainTextOperationsErrorTests {
         OperationError.unknownOperation(valid: listedOps),
         OperationError.unnamedOperation(fitting: listedOps, valid: listedOps),
         OperationError.missingRequired(listedOps),
+        OperationError.conflictingParameter(ParameterConflict(parameter: "id", keys: ["id", "name"])),
     ]
 
     /// Each error that a resolved operation gives, or that is not an

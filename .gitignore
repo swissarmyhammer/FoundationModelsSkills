@@ -1,7 +1,6 @@
 .build/
 .DS_Store
 .ralph/
-Package.resolved
 .validators/
 lcov.info
 .kanban/*.log
