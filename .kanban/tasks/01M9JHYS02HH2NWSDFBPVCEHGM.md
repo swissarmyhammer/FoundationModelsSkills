@@ -35,8 +35,31 @@ comments:
     - evidence: swift test — 1114 tests in 103 suites passed, 0 failed, 0 skipped; zero compiler warnings in Sources/Tests. SwiftPM prints one build-graph diagnostic, "missing creator for mutated node: .build/out/Products/Debug/mlx-swift_Cmlx.bundle/Contents/MacOS", from the mlx-swift dependency bundle; it persists after deleting that bundle and rebuilding, and no source in this repo causes it.
     - next: review/commit
   timestamp: 2026-12-11T22:30:06.944078+00:00
-position_column: doing
-position_ordinal: '80'
+- actor: claude-code
+  id: 01m9kkn8eth639de3cemgvx1t1
+  text: |-
+    ### commit — changed
+    - evidence: bd96854 fix(test): makeLive reads each change of a proof, not a count of them
+    - next: none (local commit, not pushed; .sah/ directories left untracked)
+  timestamp: 2026-12-11T22:30:25.498944+00:00
+- actor: claude-code
+  id: 01m9kkpch3kh3bsgq4h8bp4vdr
+  text: |-
+    ### review — clean
+    - evidence: review sha HEAD~1..HEAD; 0 findings (0 confirmed, 0 refuted), 7 attempted, 0 failed; 3 files reviewed, 4 .kanban files skipped by .reviewignore
+    - next: task moved to done
+  timestamp: 2026-12-11T22:31:02.435232+00:00
+- actor: claude-code
+  id: 01m9kkpfzbvx163zs62w2q0a6p
+  text: |-
+    ### finish iteration 1 — clean
+    - implement: changed — 3 files
+    - test: green — swift test, 1114 passed
+    - commit: bd96854
+    - review: clean — none
+  timestamp: 2026-12-11T22:31:05.963591+00:00
+position_column: done
+position_ordinal: fff980
 title: 'Flaky: anEditUnderALocalFolderSourceGivesExactlyOneReload failed one time'
 ---
 2026-12-11, remote full run (/tmp/sah-build-remote), 1 failure; the same pins passed in the run before it and in 3 runs after it.

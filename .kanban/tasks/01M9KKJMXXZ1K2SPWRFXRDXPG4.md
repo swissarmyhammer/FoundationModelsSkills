@@ -1,7 +1,23 @@
 ---
 assignees:
 - claude-code
-position_column: todo
+comments:
+- actor: claude-code
+  id: 01m9kkzd8avexj61rh0xv73r91
+  text: |-
+    ### implement — changed
+    - evidence: 1 file, Tests/FoundationModelsSkillsTests/SkillsRegistryWatchTests.swift. Fixture now holds a ReloadTestSupport.GivenWatch; Fixture.makeLive calls GivenWatch.makeLive(of:) (end mark), so no batch of the proof stays open. eachBatchGivesExactlyOneRebuild subscribes to watchBatchesRead after makeLive and counts rebuilds relative to the count after makeLive (afterLive+1, afterLive+2) instead of absolute 1,2,3. aSkillWrittenBeforeTheWatchIsLiveIsInTheCatalog needed no change beyond the shared makeLive (extra proof batches publish nothing).
+    - stress: 40 separate runs of the suite (--skip-build), 0 failures, 0 warnings; plus 3 initial runs green (6 tests).
+    - next: /review
+  timestamp: 2026-12-11T22:35:58.090970+00:00
+- actor: claude-code
+  id: 01m9km0jb9dpxcxzd803x52wz5
+  text: |-
+    ### test — green
+    - evidence: swift test — 1114 tests in 103 suites passed, 0 failed, 0 skipped; no compiler warnings in this repo (one SwiftPM build-system notice about the mlx-swift_Cmlx.bundle dependency, outside this repo's code)
+    - next: review/commit
+  timestamp: 2026-12-11T22:36:36.073907+00:00
+position_column: doing
 position_ordinal: '80'
 title: 'Flaky risk: SkillsRegistryWatchTests Fixture.makeLive counts one batch for one proof'
 ---

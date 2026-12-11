@@ -20,9 +20,14 @@ struct SkillsRegistryWatchTests {
         /// The temporary folder of the test, which `remove()` deletes.
         let parent: URL
         let root: URL
-        let events = GivenDotfolderEvents()
+        let watch = ReloadTestSupport.GivenWatch()
         let tracer = InMemoryTracer()
         let registry: SkillsRegistry
+
+        /// The changes of the test.
+        var events: GivenDotfolderEvents {
+            watch.events
+        }
 
         /// Makes the fixture.
         ///
@@ -42,14 +47,14 @@ struct SkillsRegistryWatchTests {
             }
             registry = SkillsRegistry(
                 layers: [DotfolderStack.Layer(source: .project, root: root)], mode: .open, policy: RenderPolicy(),
-                watch: .service(events.service), telemetry: SkillsTracing.Telemetry(tracer: tracer))
+                watch: .service(watch.service), telemetry: SkillsTracing.Telemetry(tracer: tracer))
         }
 
-        /// Makes the watch of the root live: waits until the registry
-        /// started its watch, and sends the proof of the root.
+        /// Makes the watch of the root live, and returns when the registry
+        /// read each change that the proof gave: a proof can give two
+        /// changes, and a later read of a change must not get the second one.
         func makeLive() async {
-            await registry.watchStarted()
-            events.sendProof(ofLayerRoot: root)
+            await watch.makeLive(of: registry)
         }
 
         /// Makes the root with one skill in one step, and sends its creation.
@@ -94,9 +99,9 @@ struct SkillsRegistryWatchTests {
         #expect(Array(await fixture.registry.watchStates.values) == [DotfolderWatchState.live])
     }
 
-    /// Each change gives exactly one rebuild: the change of the proof, a
-    /// change of a file deep in a skill folder, and a change of the edit of
-    /// a skill.
+    /// Each change gives exactly one rebuild: a change of a file deep in a
+    /// skill folder, and a change of the edit of a skill. The rebuilds that
+    /// the proof gave are counted before the first of these changes.
     ///
     /// A reference file is not part of the catalog, thus its rebuild finds
     /// the same catalog and publishes nothing. The test waits for the signal
@@ -107,11 +112,10 @@ struct SkillsRegistryWatchTests {
         defer { fixture.remove() }
         let references = fixture.root.appendingPathComponent("deep-skill/references", isDirectory: true)
         try FileManager.default.createDirectory(at: references, withIntermediateDirectories: true)
-        var batches = fixture.registry.watchBatchesRead.makeAsyncIterator()
         var published = fixture.registry.onReload.makeAsyncIterator()
 
         await fixture.makeLive()
-        _ = await batches.next()
+        var batches = fixture.registry.watchBatchesRead.makeAsyncIterator()
         let afterLive = fixture.rebuildCount
         let notes = references.appendingPathComponent("notes.md")
         try "Reference text.\n".write(to: notes, atomically: true, encoding: .utf8)
@@ -123,7 +127,7 @@ struct SkillsRegistryWatchTests {
         _ = await batches.next()
         let edited = try #require(await published.next())
 
-        #expect([afterLive, afterNotes, fixture.rebuildCount] as [Int] == [1, 2, 3])
+        #expect([afterNotes, fixture.rebuildCount] as [Int] == [afterLive + 1, afterLive + 2])
         #expect(edited.first?.description.contains("edited") == true)
     }
 
