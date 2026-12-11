@@ -276,8 +276,8 @@ commit with the commit of the snapshot.
 The store has no built-in time value. A check runs:
 
 - **At start.** `store.start()` checks each marketplace one time.
-- **On request.** `check()` and `update()` check at once; `sync marketplace`
-  of the `marketplaces` tool does the same.
+- **On request.** `check()` and `update()` check at once; `sync` of the
+  GraphQL group `marketplaces` does the same.
 
 The store has no periodic check and no timer (a decision of the user): a host
 syncs at its start and when a person or a model asks.
@@ -387,9 +387,9 @@ shadows a marketplace skill.
 
 ## Marketplace control
 
-The `marketplaces` tool and the `marketplaces` GraphQL endpoint of
-`FoundationModelsMarketplaces` change the list, one marketplace at a time (D190,
-D249). The `skills` tool and the `skills` endpoint have no marketplace list; see
+The `marketplaces` GraphQL endpoint of `FoundationModelsMarketplaces` changes
+the list, one marketplace at a time (D190, D249). A model reaches it through the
+`graphql` tool of the host. The `skills` tool and the `skills` endpoint have no marketplace list; see
 [`operations.md`](operations.md#change-the-marketplace-list). `marketplaceId` of
 a skill is the id of the marketplace that gives it.
 

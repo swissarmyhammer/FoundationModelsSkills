@@ -593,12 +593,13 @@ The severity is `ERROR`, `WARNING` or `ADVISORY`. In Swift, `ERROR` is
 
 ## Change the marketplace list
 
-The `skills` tool has no marketplace operation. The `marketplaces` tool of
-`FoundationModelsMarketplaces` has them (D249). An `op` of the `skills` tool
-that names a marketplace runs nothing, and its answer names that tool:
+The `skills` tool has no marketplace operation. The GraphQL group
+`marketplaces` of `FoundationModelsMarketplaces` has them (D249), and a model
+reaches it through the `graphql` tool. An `op` of the `skills` tool that names a
+marketplace runs nothing, and its answer names that group:
 
 ```text
-The `skills` tool has no operation `add marketplace`. Call the `marketplaces` tool to read or change a marketplace.
+The `skills` tool has no operation `add marketplace`. To read or change a marketplace, use the group `marketplaces` through the `graphql` tool.
 ```
 
 The `skills` GraphQL endpoint has no marketplace query, mutation or
@@ -745,7 +746,7 @@ skill` show it with no change. A `search skills` or `list skills` line gives the
 id and the description only. The `/` command listing
 (`registry.commandListing()`) names the marketplace that the skill came from,
 for example `swissarmyhammer-skills@1a2b3c4`. This tool cannot add, remove or
-sync a marketplace: the `marketplaces` tool does that work. See
+sync a marketplace: the GraphQL group `marketplaces` does that work. See
 [marketplaces.md](marketplaces.md).
 
 ## Verb aliases

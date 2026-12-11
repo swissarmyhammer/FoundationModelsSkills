@@ -122,7 +122,7 @@ session. The `defaults` and `marketplace` layers are read-only. See
 
 The `skills` GraphQL endpoint gives a client the same skill changes as
 mutations. The `skills` tool has no marketplace operation: the `marketplaces`
-tool of FoundationModelsMarketplaces has them. See
+GraphQL group of FoundationModelsMarketplaces has them. See
 [`docs/operations.md`](docs/operations.md#change-the-marketplace-list).
 
 For each prompt, the selection tier makes a new `LanguageModelSession` on the

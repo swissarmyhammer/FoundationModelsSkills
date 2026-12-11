@@ -6,7 +6,7 @@ import Testing
 @testable import FoundationModelsSkills
 
 /// The `skills` tool has no marketplace operation (D249): an `op` that names a
-/// marketplace runs nothing, and its answer names the `marketplaces` tool.
+/// marketplace runs nothing, and its answer names the group `marketplaces`.
 struct MarketplaceOperationRefusalTests {
     /// The word that no op of the tool has.
     private static let marketplaceWord = "marketplace"
@@ -25,15 +25,15 @@ struct MarketplaceOperationRefusalTests {
     /// The answer for `op`.
     ///
     /// - Parameter op: The op of the call.
-    /// - Returns: The sentence that names the `marketplaces` tool.
+    /// - Returns: The sentence that names the group `marketplaces`.
     private static func refusal(of op: String) -> String {
         "The `skills` tool has no operation `\(op)`. "
-            + "Call the `marketplaces` tool to read or change a marketplace."
+            + "To read or change a marketplace, use the group `marketplaces` through the `graphql` tool."
     }
 
-    /// A call for a model gets the name of the `marketplaces` tool.
+    /// A call for a model gets the path to the group `marketplaces`.
     @Test(arguments: marketplaceOps)
-    func aMarketplaceOpNamesTheMarketplacesTool(op: String) async throws {
+    func aMarketplaceOpNamesTheMarketplacesGroup(op: String) async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
 
@@ -63,7 +63,7 @@ struct MarketplaceOperationRefusalTests {
         #"{"arguments": "{\"op\": \"list marketplace\"}"}"#,
         #"{"OP": "list marketplace"}"#,
     ])
-    func aWrappedMarketplaceOpNamesTheMarketplacesTool(json: String) async throws {
+    func aWrappedMarketplaceOpNamesTheMarketplacesGroup(json: String) async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
 

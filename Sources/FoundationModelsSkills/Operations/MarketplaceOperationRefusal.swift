@@ -2,19 +2,20 @@ import FoundationModels
 
 /// The refusal of a call of the `skills` tool whose `op` names a marketplace.
 ///
-/// The marketplace operations are in the `marketplaces` tool of
-/// `FoundationModelsMarketplaces` (D249). A model that knows the older
-/// operations of the `skills` tool, for example `add marketplace`, gets the
-/// name of the tool to call, and not only the list of the skill operations.
+/// The marketplace operations are in the GraphQL group `marketplaces` of
+/// `FoundationModelsMarketplaces` (D249), which a model reaches through the
+/// `graphql` tool of the host. A model that knows the older operations of the
+/// `skills` tool, for example `add marketplace`, gets that path, and not only
+/// the list of the skill operations.
 ///
 /// `SkillsCatalogTool.call(arguments:)` gives `description` as the answer, and
 /// `SkillsCatalogTool.perform(_:)` throws the refusal.
 internal struct MarketplaceOperationRefusal: Error, Equatable, CustomStringConvertible {
-    /// The name of the tool that has the marketplace operations.
+    /// The name of the GraphQL group that has the marketplace operations.
     ///
     /// The name stands here as text, because this package links only the
-    /// engine of `FoundationModelsMarketplaces`, and not its tool.
-    static let marketplacesToolName = "marketplaces"
+    /// engine of `FoundationModelsMarketplaces`, and not its endpoint.
+    static let marketplacesGroupName = "marketplaces"
 
     /// The word that makes an op a marketplace op. No operation of the
     /// `skills` tool has it in its verb or in its noun, thus each spelling
@@ -34,7 +35,8 @@ internal struct MarketplaceOperationRefusal: Error, Equatable, CustomStringConve
     /// The sentence that the model reads.
     var description: String {
         "The `\(SkillsTool.toolName)` tool has no operation `\(op)`. "
-            + "Call the `\(Self.marketplacesToolName)` tool to read or change a marketplace."
+            + "To read or change a marketplace, use the group `\(Self.marketplacesGroupName)` through the "
+            + "`graphql` tool."
     }
 
     /// Makes the refusal of `arguments`.
