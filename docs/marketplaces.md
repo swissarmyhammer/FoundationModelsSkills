@@ -33,7 +33,8 @@ import FoundationModelsSkills
 // transport, for the whole process: `.cancellableStream` lets a cancel, a
 // `stop()` and the fetch time limit end a call at once. The `stack` is the
 // dotfolder stack of the host: the facts file of the marketplaces is in the
-// root of its highest user layer.
+// root of its highest user layer. The `policy` states the time limit of a
+// fetch: `nil` is no limit.
 let stack = DotfolderStack(
     name: "skills",
     workingDirectory: projectDirectory,
@@ -46,6 +47,7 @@ let store = MarketplaceStore(
         MarketplaceSource("github:acme/team-skills", autoUpdate: false),
     ],
     layout: SkillMarketplaceLayout.skills,
+    policy: MarketplacePolicy(fetchTimeout: nil),
     stream: .cancellableStream,
     stack: stack)
 
@@ -296,9 +298,9 @@ The update rules are:
 - A fetch that fails keeps the last good snapshot. The store publishes
   `.failed` with the commit that stays.
 
-`MarketplacePolicy.fetchTimeout` is `nil` by default. With a value, a fetch
-that takes longer is cancelled, and the store keeps the snapshot that `current`
-names.
+The host states `MarketplacePolicy.fetchTimeout`: `nil` is no limit. With a
+value, a fetch that takes longer is cancelled, and the store keeps the snapshot
+that `current` names.
 
 ## One version of a marketplace
 

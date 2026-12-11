@@ -15,7 +15,8 @@ import Marketplace
 /// ```swift
 /// let store = MarketplaceStore(
 ///     sources: [MarketplaceSource("github:acme/team-skills")],
-///     layout: SkillMarketplaceLayout.skills, stream: .cancellableStream, stack: stack)
+///     layout: SkillMarketplaceLayout.skills, policy: MarketplacePolicy(fetchTimeout: nil),
+///     stream: .cancellableStream, stack: stack)
 /// ```
 public enum SkillMarketplaceLayout {
     /// The layout of a skill marketplace: `SKILL.md` marks a skill folder,
