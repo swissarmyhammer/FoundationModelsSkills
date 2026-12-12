@@ -154,6 +154,33 @@ struct RenderPipelineNoRescanTests {
         #expect(result == "from the template|value")
     }
 
+    // MARK: - A declared argument name branches inside a tag
+
+    private static let modeBranch = #"{% if mode == "fast" %}FAST{% else %}SLOW{% endif %}"#
+
+    @Test(arguments: [("fast", "FAST"), ("careful", "SLOW")])
+    func aDeclaredArgumentNameBranchesInsideATag(argument: String, expected: String) async throws {
+        let skillDirectory = try makeSkillDirectory()
+
+        let result = try await realPipeline().renderBody(
+            request(
+                text: "\(Self.modeBranch) $ARGUMENTS", arguments: [argument], argumentNames: ["mode"],
+                skillDirectory: skillDirectory))
+
+        #expect(result == "\(expected) \(argument)")
+    }
+
+    @Test func aDeclaredArgumentHoldingSyntaxComesOutAsTextBesideATagThatBranchesOnIt() async throws {
+        let skillDirectory = try makeSkillDirectory()
+
+        let result = try await realPipeline().renderBody(
+            request(
+                text: "{{ mode }}|$0|\(Self.modeBranch)\n$ARGUMENTS", arguments: [#""{{ x }}""#],
+                argumentNames: ["mode"], skillDirectory: skillDirectory))
+
+        #expect(result == "{{ x }}|{{ x }}|SLOW\n\"{{ x }}\"")
+    }
+
     // MARK: - A command of the skill still receives the value that its text names
 
     @Test func aTokenInTheCommandOfTheSkillReachesTheShell() async throws {

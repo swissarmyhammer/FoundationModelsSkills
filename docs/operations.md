@@ -613,6 +613,11 @@ and the output of a shell command come into the answer byte for byte: the
 answer holds `{{ x }}`, `{% if`, `${#a[@]}` or `` !`cmd` `` of a value as
 text, and a command runs only where the text of the skill writes it.
 
+`$1` to `$9` and `$ARGUMENTS` are substituted in the text of the body, and not
+inside a `{% %}` tag. A skill branches on an argument with its declared name
+(`arguments: [mode]`): `{% if mode == "fast" %}…{% endif %}`, and `{{ mode }}`
+writes it.
+
 For the call `{"op": "use", "id": "explore"}`, the answer is the text of
 the skill, with its line breaks, as the render pipeline gives it:
 

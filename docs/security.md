@@ -60,6 +60,10 @@
   correct templating, and it is not a defense: a command that the skill itself
   writes, with an argument inside it (`` !`echo $1` ``), still gets the value
   in its command line.
+  `$1` to `$9` and `$ARGUMENTS` are substituted in the text of the skill, and
+  not inside a `{% %}` tag, because a reference cannot nest in a tag. A skill
+  branches on an argument with its declared name:
+  `{% if mode == "fast" %}`, with `arguments: [mode]`.
 - **An include reads only files in the scope of the skill.** An
   `{% include %}` can name a file of the skill, such as
   `references/changelog.md`, before the `_partials/` search. The name must be
