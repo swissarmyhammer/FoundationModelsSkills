@@ -72,7 +72,7 @@ extension SkillsGraph {
     /// - Returns: The group.
     /// - Throws: An error of the schema builder.
     public static func schemaOnlyGroup(mode: ToolMode) throws -> GraphQLCatalogGroup {
-        let sdl = printSchema(schema: try SkillsGraphAPI.makeSchema(mode: mode).schema)
+        let sdl = printSchema(schema: try SkillsGraphAPI.sharedSchema(mode: mode).schema)
         let endpoint = SchemaOnlyGraphQLEndpoint(
             name: endpointName, version: schemaVersion, scope: endpointScope, schema: sdl,
             nameHints: nameHints)

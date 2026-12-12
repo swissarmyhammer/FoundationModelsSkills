@@ -2,6 +2,7 @@ import FoundationModelsExtras
 import FoundationModelsMetadataRegistry
 import Graphiti
 import GraphQL
+import Synchronization
 
 // The GraphQL schema of the `skills` endpoint (SK-5): the `SkillLayerName`
 // enum, the `SkillLayer`, `Skill` and `SkillChange` object types, the arguments, the resolver and
@@ -329,25 +330,57 @@ struct SkillsGraphAPI: API {
     /// The schema.
     let schema: Schema<SkillsGraphResolver, SkillsGraphContext>
 
-    /// Builds the schema over a resolver, in the mode of its tool context.
+    /// Takes the shared schema over a resolver, in the mode of its tool
+    /// context.
     ///
     /// - Parameter resolver: The root resolver.
     /// - Throws: An error of the schema builder.
     init(resolver: SkillsGraphResolver) throws {
         self.resolver = resolver
-        schema = try Self.makeSchema(mode: resolver.toolContext.mode)
+        schema = try Self.sharedSchema(mode: resolver.toolContext.mode)
     }
 
-    /// Builds the schema of the endpoint in a mode, with no resolver: the
-    /// schema depends only on the mode. The schema-only group
-    /// (`SkillsGraph.schemaOnlyGroup(mode:)`) gives its text with no
-    /// registry.
+    /// The schemas of the process, one for each mode, built by the first use.
+    private static let schemas = OncePerKeyCache<ToolMode, Schema<SkillsGraphResolver, SkillsGraphContext>> { mode in
+        try buildSchema(mode: mode)
+    }
+
+    /// The count of the builds of the schema of each mode, whoever builds,
+    /// for the test that proves each mode builds one time.
+    private static let buildCounts = Mutex<[ToolMode: Int]>([:])
+
+    /// Gives the schema of the endpoint in a mode, built the first time in
+    /// the process and shared after that: GraphQLSwift never frees the types
+    /// of a built schema, thus a schema for each tool is a leak for each
+    /// session. The schema depends only on the mode, with no resolver: the
+    /// registry, the search and the viewer of a call are the resolver and the
+    /// `SkillsGraphContext` of the call, never a part of the schema. The
+    /// schema-only group (`SkillsGraph.schemaOnlyGroup(mode:)`) gives its text
+    /// with no registry.
     ///
     /// - Parameter mode: The mode of the tools of the host. Only
     ///   `ToolMode.open` has `runScript`.
-    /// - Returns: The schema.
+    /// - Returns: The schema of the mode, the same object for each call.
     /// - Throws: An error of the schema builder.
-    static func makeSchema(mode: ToolMode) throws -> Schema<SkillsGraphResolver, SkillsGraphContext> {
+    static func sharedSchema(mode: ToolMode) throws -> Schema<SkillsGraphResolver, SkillsGraphContext> {
+        try schemas.value(for: mode)
+    }
+
+    /// The count of the builds of the schema of a mode in this process.
+    ///
+    /// - Parameter mode: The mode of the tools of the host.
+    /// - Returns: Zero before the first use of the mode, and one after it.
+    static func schemaBuildCount(mode: ToolMode) -> Int {
+        buildCounts.withLock { $0[mode, default: 0] }
+    }
+
+    /// Builds the schema of the endpoint in a mode.
+    ///
+    /// - Parameter mode: The mode of the tools of the host.
+    /// - Returns: A new schema.
+    /// - Throws: An error of the schema builder.
+    private static func buildSchema(mode: ToolMode) throws -> Schema<SkillsGraphResolver, SkillsGraphContext> {
+        buildCounts.withLock { $0[mode, default: 0] += 1 }
         let builder = SchemaBuilder(SkillsGraphResolver.self, SkillsGraphContext.self)
             .addToolkitScalars()
             .addToolkitIDScalar()

@@ -118,8 +118,9 @@ public final class SkillsGraph: GraphQLEndpoint {
     /// The scope of each endpoint of this type: the folder of a session.
     static let endpointScope = GraphQLEndpointScope.sessionFolder
 
-    /// The Graphiti engine of the endpoint.
-    private let api: SkillsGraphAPI
+    /// The Graphiti engine of the endpoint: its resolver is its own, and its
+    /// schema is the one that each endpoint of the mode shares.
+    let api: SkillsGraphAPI
 
     /// The feed that appends one event to the change log for each reload of
     /// the registry that changes a skill. The endpoint owns it, and its
@@ -149,9 +150,11 @@ public final class SkillsGraph: GraphQLEndpoint {
     /// `useSkill` and `runScript` run the operations of the tool with the
     /// same mode and the same gates.
     ///
-    /// The endpoint makes its change log, and it is the one writer of the
-    /// log. The log keeps the newest change of each skill id, thus it needs
-    /// no capacity.
+    /// The endpoint takes the schema of its mode from the one that the
+    /// process shares (`SkillsGraphAPI.sharedSchema(mode:)`), and its
+    /// registry, search and change log are its own resolver. The endpoint
+    /// makes its change log, and it is the one writer of the log. The log
+    /// keeps the newest change of each skill id, thus it needs no capacity.
     ///
     /// - Parameter context: The context of the tool, with the registry whose
     ///   skills the endpoint gives and its search.
