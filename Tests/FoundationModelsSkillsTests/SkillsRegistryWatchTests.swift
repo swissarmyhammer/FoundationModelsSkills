@@ -185,6 +185,31 @@ struct SkillsRegistryWatchTests {
         #expect(!registry.isFollowingChanges)
     }
 
+    /// A watch that cannot start names each layer root with the text of the
+    /// failure, and the catalog still loads. A watch that runs, and a
+    /// registry with no watch, have no failure.
+    @Test func aWatchThatCannotStartNamesEachRootInWatchFailures() async throws {
+        let roots = try (0..<2).map { _ in try WatcherTestSupport.makeTempDirectory() }
+        defer { LayerFixtureSupport.removeDirectories(roots) }
+        try ReloadTestSupport.writeSkillFile(id: "still-loaded", in: roots[0])
+        let refusing = ReloadTestSupport.GivenWatch()
+        refusing.events.refuseStreamStarts()
+        let running = ReloadTestSupport.GivenWatch()
+
+        let failed = SkillsRegistry(roots: roots, mode: .open, watch: .service(refusing.service))
+        let live = SkillsRegistry(roots: roots, mode: .open, watch: .service(running.service))
+        let unwatched = SkillsRegistry(roots: roots, mode: .open, watch: .none)
+        await failed.watchStarted()
+        await running.makeLive(of: live)
+
+        let failures = await failed.watchFailures
+        #expect(failures.map(\.folder.path) == roots.map(\.path).sorted())
+        #expect(failures.allSatisfy { !$0.reason.isEmpty })
+        #expect(failed.metadata().map(\.id) == ["still-loaded"])
+        #expect(await live.watchFailures.isEmpty)
+        #expect(await unwatched.watchFailures.isEmpty)
+    }
+
     /// The watch of N roots is ONE watch of the stack of the roots: the
     /// stream starts one time, not one time for each root.
     @Test

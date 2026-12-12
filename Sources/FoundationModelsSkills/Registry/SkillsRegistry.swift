@@ -635,6 +635,36 @@ public struct SkillsRegistry: Sendable {
         }
     }
 
+    /// One layer root that the watch could not watch, with the text of the
+    /// failure.
+    public struct WatchFailure: Sendable, Equatable {
+        /// The layer root that is not watched.
+        public let folder: URL
+
+        /// The text of the failure of the folder watcher.
+        public let reason: String
+    }
+
+    /// The layer roots that the watch could not watch, one entry for each,
+    /// in a stable order of the path.
+    ///
+    /// Empty while the watch runs, before the start of the watch completes,
+    /// after `stopWatching()`, and for a registry that watches no folder
+    /// (`watch: .none`). A layer that waits for its proof, or whose root
+    /// does not exist yet, is not a failure. The catalog loads the same
+    /// way in both cases: a registry that cannot watch still serves its
+    /// first read, and `reload()` still reads again.
+    public var watchFailures: [WatchFailure] {
+        get async {
+            await watchStates
+                .compactMap { layer, state -> WatchFailure? in
+                    guard case .notWatched(let reason?) = state else { return nil }
+                    return WatchFailure(folder: layer.root, reason: reason)
+                }
+                .sorted { $0.folder.path < $1.folder.path }
+        }
+    }
+
     /// Creates a `SkillsRegistry` over whatever computes its layers,
     /// building its catalog once, immediately -- the one designated
     /// initializer every other one funnels through.
