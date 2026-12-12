@@ -105,7 +105,7 @@ struct TemplateContextRenderTests {
             winningLayer: DotfolderStack.Layer(source: .project, root: URL(fileURLWithPath: "/tmp", isDirectory: true)),
             policy: RenderPolicy())
 
-        let rendered = try pass.render(request.text, request: request)
+        let rendered = try pass.render(TemplateText(request.text), request: request).resolvedText
 
         #expect(rendered == "context")
     }

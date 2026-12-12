@@ -7,8 +7,10 @@ import Foundation
 /// positional), `$name` (declared via the skill's `arguments:` frontmatter, threaded through
 /// `RenderRequest.argumentNames`), and `${SKILL_DIR}` (plus any future special variable added
 /// to `specialVariables`) -- in one left-to-right scan over the input text. The scan never
-/// re-examines its own substituted output: a supplied argument value that itself contains
-/// `$1`-shaped text is inserted verbatim, never re-evaluated. `\$` escapes a literal `$`, consuming only the backslash --
+/// re-examines a substituted value: a supplied argument value that itself contains
+/// `$1`-shaped text stays as it is, never re-evaluated. A substituted value does not go into the
+/// text at all: the pass binds it (`TemplateText.bind(_:)`) and writes the Stencil reference of
+/// the variable, thus no later pass reads the value as template text or as a command. `\$` escapes a literal `$`, consuming only the backslash --
 /// the text that follows is copied through untouched, never evaluated as a token.
 ///
 /// A `$name` or `${VAR}` token this pass does not recognize -- not a declared argument name,
@@ -37,86 +39,102 @@ public struct ArgumentSubstitution: RenderPass {
     /// Substitutes every recognized `$`-token in `text` with the Claude-compatible
     /// grammar, then appends the `ARGUMENTS: <value>` no-data-loss fallback when warranted.
     ///
-    /// One left-to-right scan over `text`: a substituted value is inserted as it stands, and the
-    /// scan never examines it. An unrecognized `${VAR}`/`$name` token is left untouched verbatim.
+    /// One left-to-right scan over `text`: each substituted value is bound as a variable of the
+    /// render, and the scan never examines it. An unrecognized `${VAR}`/`$name` token is left
+    /// untouched verbatim.
     ///
     /// - Parameters:
-    ///   - text: The input text to substitute -- the render request's original body/metadata
-    ///     text, since this pass always runs first in both `RenderPipeline` pass-sets.
+    ///   - text: The input -- the text of the render request, since this pass always runs first
+    ///     in both `RenderPipeline` pass-sets.
     ///   - request: The render request this pass runs under; `arguments`, `argumentNames`, and
     ///     `skillDirectory` supply this pass's substitution values.
-    /// - Returns: `text` with every recognized `$`-token substituted, plus the
+    /// - Returns: `text` with a reference of a bound value at each recognized `$`-token, plus the
     ///   `ARGUMENTS: <value>` auto-append when `request.arguments` is non-empty and `text` has
     ///   no bare `$ARGUMENTS` reference (the no-data-loss fallback).
     /// - Throws: Never; this pass performs no I/O and every branch has a defined fallback.
-    public func render(_ text: String, request: RenderRequest) throws -> String {
+    public func render(_ text: TemplateText, request: RenderRequest) throws -> TemplateText {
         let rawArgumentsText = request.arguments.joined(separator: " ")
-        let positionalArguments = Self.shellStyleTokens(rawArgumentsText)
-        var sawBareArgumentsReference = false
+        var scan = Scan(
+            request: request, positionalArguments: Self.shellStyleTokens(rawArgumentsText),
+            rawArgumentsText: rawArgumentsText, template: text)
 
-        var substituted = Self.substituted(
-            text, request: request, positionalArguments: positionalArguments,
-            rawArgumentsText: rawArgumentsText, sawBareArgumentsReference: &sawBareArgumentsReference)
-
-        if !request.arguments.isEmpty, !sawBareArgumentsReference {
-            substituted += "\n\nARGUMENTS: " + rawArgumentsText
+        var substituted = scan.substitute(text.text)
+        if !request.arguments.isEmpty, !scan.sawBareArgumentsReference {
+            substituted += "\n\nARGUMENTS: " + scan.template.bind(rawArgumentsText)
         }
 
-        return substituted
+        var result = scan.template
+        result.text = substituted
+        return result
     }
 
-    /// Scans `text` left to right for every recognized `$`-token, building the text that
-    /// replaces it.
-    ///
-    /// - Parameters:
-    ///   - text: The text to scan.
-    ///   - request: The render request this pass runs under.
-    ///   - positionalArguments: `request.arguments`, tokenized shell-style.
-    ///   - rawArgumentsText: `request.arguments` joined as typed -- `$ARGUMENTS`'s substitution
-    ///     value.
-    ///   - sawBareArgumentsReference: Set to `true` when a bare `$ARGUMENTS` token is found --
-    ///     gates `render(_:request:)`'s `ARGUMENTS: <value>` auto-append.
-    /// - Returns: `text` with each recognized token replaced by its value.
-    private static func substituted(
-        _ text: String, request: RenderRequest, positionalArguments: [String], rawArgumentsText: String,
-        sawBareArgumentsReference: inout Bool
-    ) -> String {
-        var result = ""
-        var lastEnd = text.startIndex
+    /// The state of one left-to-right scan over the text of a render.
+    private struct Scan {
+        /// The render request this pass runs under.
+        let request: RenderRequest
 
-        let fullRange = NSRange(text.startIndex..<text.endIndex, in: text)
-        for match in Self.tokenPattern.matches(in: text, range: fullRange) {
-            guard let matchRange = Range(match.range, in: text) else { continue }
-            result += text[lastEnd..<matchRange.lowerBound]
-            lastEnd = matchRange.upperBound
+        /// `request.arguments`, tokenized shell-style.
+        let positionalArguments: [String]
 
-            switch Self.classify(match, in: text) {
+        /// `request.arguments` joined as typed -- `$ARGUMENTS`'s substitution value.
+        let rawArgumentsText: String
+
+        /// The text of the render, which holds each value that the scan has bound.
+        var template: TemplateText
+
+        /// Set to `true` when a bare `$ARGUMENTS` token is found -- gates the `ARGUMENTS: <value>`
+        /// auto-append.
+        var sawBareArgumentsReference = false
+
+        /// Scans `text` left to right for every recognized `$`-token, building the text that
+        /// replaces it.
+        ///
+        /// - Parameter text: The text to scan.
+        /// - Returns: `text` with each recognized token replaced by the reference of its value.
+        mutating func substitute(_ text: String) -> String {
+            var result = ""
+            var lastEnd = text.startIndex
+
+            let fullRange = NSRange(text.startIndex..<text.endIndex, in: text)
+            for match in ArgumentSubstitution.tokenPattern.matches(in: text, range: fullRange) {
+                guard let matchRange = Range(match.range, in: text) else { continue }
+                result += text[lastEnd..<matchRange.lowerBound]
+                lastEnd = matchRange.upperBound
+                result += replacement(for: ArgumentSubstitution.classify(match, in: text), matched: text[matchRange])
+            }
+            result += text[lastEnd...]
+            return result
+        }
+
+        /// The text that replaces one token.
+        ///
+        /// - Parameters:
+        ///   - kind: The kind of the token.
+        ///   - matched: The text of the token, for a token that this pass leaves untouched.
+        /// - Returns: The reference of the bound value, the text of the token when it is
+        ///   not recognized, or a literal `$` for an escape.
+        private mutating func replacement(for kind: TokenKind, matched: Substring) -> String {
+            switch kind {
             case .escape:
-                result += "$"
+                return "$"
             case .specialVariable(let name):
-                if let value = Self.specialVariables[name]?.resolve(request) {
-                    result += value
-                } else {
-                    result += text[matchRange]
+                guard let value = ArgumentSubstitution.specialVariables[name]?.resolve(request) else {
+                    return String(matched)
                 }
+                return template.bind(value)
             case .argumentsIndexed(let index), .positional(let index):
                 // `index` is `nil` when the digit run didn't fit `Int` (an implausibly large
                 // literal, but still valid input text) -- treated the same as an out-of-range
                 // index: substitutes empty, never a crash.
-                result += index.flatMap { positionalArguments[safe: $0] } ?? ""
+                return template.bind(index.flatMap { positionalArguments[safe: $0] } ?? "")
             case .argumentsBare:
                 sawBareArgumentsReference = true
-                result += rawArgumentsText
+                return template.bind(rawArgumentsText)
             case .named(let name):
-                if let position = request.argumentNames.firstIndex(of: name) {
-                    result += positionalArguments[safe: position] ?? ""
-                } else {
-                    result += text[matchRange]
-                }
+                guard let position = request.argumentNames.firstIndex(of: name) else { return String(matched) }
+                return template.bind(positionalArguments[safe: position] ?? "")
             }
         }
-        result += text[lastEnd...]
-        return result
     }
 
     // MARK: - Token classification

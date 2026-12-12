@@ -19,10 +19,13 @@ import FoundationModelsExtras
 ///
 /// The variables are the schema work of the skill format, thus they stay
 /// here: the process environment, above it the session template context of
-/// the host, and above both the named arguments of the `arguments:`
-/// frontmatter list. The stack puts all three above its own well-known
+/// the host, above both the named arguments of the `arguments:`
+/// frontmatter list, and above all of them the values that passes 1 and 2
+/// bound (`TemplateText`): the arguments and the shell outputs that the text
+/// references. The stack puts all of them above its own well-known
 /// values (`working_directory`, `date`, `hostname` and `dotfolder_name`),
-/// which gives the lookup ladder of a render.
+/// which gives the lookup ladder of a render. A bound value is data of a
+/// variable, thus this pass never reads it as template text.
 public struct StencilPass: RenderPass {
     /// Makes the stenciled stack of one render, over the layers of this pass,
     /// the variables of that render and the include resolver of that render.
@@ -114,18 +117,20 @@ public struct StencilPass: RenderPass {
     /// `request.winningLayer`.
     ///
     /// - Parameters:
-    ///   - text: The input text -- the output of pass 2 for a body render,
+    ///   - text: The input -- the output of pass 2 for a body render,
     ///     and the output of pass 1 for a metadata render, since this pass
-    ///     always runs last in both pass-sets.
+    ///     always runs last in both pass-sets. Its `text` is the template, and
+    ///     its values are variables of the render.
     ///   - request: The render request this pass runs under. `winningLayer`
     ///     gives the partial scope, `arguments` with `argumentNames` give the
     ///     named arguments of the skill, and `contributingDirectories` gives
     ///     the files of the skill that an `{% include %}` can name.
-    /// - Returns: The rendered text.
+    /// - Returns: The rendered text, with no value left to resolve.
     /// - Throws: The render failure of the stenciled stack, when Stencil
     ///   cannot parse or render the template.
-    public func render(_ text: String, request: RenderRequest) throws -> String {
-        try stack(for: request).render(text, in: request.winningLayer)
+    public func render(_ text: TemplateText, request: RenderRequest) throws -> TemplateText {
+        let rendered = try stack(for: request, bound: text.values).render(text.text, in: request.winningLayer)
+        return TemplateText(rendered)
     }
 
     /// Checks the syntax of `text`, and stops after the parse. It opens no
@@ -139,10 +144,10 @@ public struct StencilPass: RenderPass {
     /// A text with no tag start has no template syntax, thus it can have no
     /// syntax fault, and the check returns with no lex. The lex of Stencil is
     /// the cost of a load: most bodies have no tag.
-    func checkSyntax(of text: String, request: RenderRequest) throws {
-        guard Self.holdsTagStart(text) else { return }
+    func checkSyntax(of text: TemplateText, request: RenderRequest) throws {
+        guard Self.holdsTagStart(text.text) else { return }
         syntaxLexCount.add()
-        try stack(for: request).checkSyntax(text)
+        try stack(for: request, bound: text.values).checkSyntax(text.text)
     }
 
     /// The starts of a Stencil tag: a variable, a block and a comment.
@@ -161,24 +166,31 @@ public struct StencilPass: RenderPass {
 
     /// Makes the stenciled stack of one request.
     ///
-    /// - Parameter request: The render request.
+    /// - Parameters:
+    ///   - request: The render request.
+    ///   - bound: The values that passes 1 and 2 bound, by variable name.
     /// - Returns: The stack.
-    private func stack(for request: RenderRequest) -> StenciledDotfolderStack {
-        makeStack(DotfolderStack(layers: layers), variables(for: request), SkillFileInclude.resolver(for: request))
+    private func stack(for request: RenderRequest, bound: [String: String]) -> StenciledDotfolderStack {
+        makeStack(
+            DotfolderStack(layers: layers), variables(for: request, bound: bound),
+            SkillFileInclude.resolver(for: request))
     }
 
     /// The variables of one render: the environment values, above them the
-    /// session template context, and above both the named arguments of the
-    /// skill.
+    /// session template context, above both the named arguments of the
+    /// skill, and above all of them the values that passes 1 and 2 bound.
     ///
-    /// - Parameter request: The render request that gives the arguments.
+    /// - Parameters:
+    ///   - request: The render request that gives the arguments.
+    ///   - bound: The values that passes 1 and 2 bound, by variable name.
     /// - Returns: The merged variables, ready for the stenciled stack.
-    private func variables(for request: RenderRequest) -> [String: TemplateValue] {
+    private func variables(for request: RenderRequest, bound: [String: String]) -> [String: TemplateValue] {
         var variables = environment.mapValues(TemplateValue.string)
         variables.merge(templateContext) { _, context in context }
         for (name, value) in Self.namedArguments(for: request) {
             variables[name] = .string(value)
         }
+        variables.merge(bound.mapValues(TemplateValue.string)) { _, bound in bound }
         return variables
     }
 

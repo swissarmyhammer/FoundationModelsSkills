@@ -150,11 +150,15 @@ public struct RenderRequest: Sendable {
 /// A single-shot text transform over a render request.
 /// `RenderPipeline` invokes each pass at most once per `render` call, in a
 /// fixed order, feeding it the previous pass's output.
+///
+/// A pass that substitutes a value does not write the value into the text: it
+/// binds the value (`TemplateText.bind(_:)`) and writes the reference that the
+/// binding gives, thus no later pass reads the value as syntax.
 public protocol RenderPass: Sendable {
     /// Transforms `text` for `request`.
     ///
     /// - Parameters:
-    ///   - text: The input text -- the render request's original `text` for
+    ///   - text: The input -- the render request's original `text` for
     ///     the first pass in a pass-set; the previous pass's output for every
     ///     pass after it.
     ///   - request: The render request this pass runs under, including the
@@ -165,7 +169,7 @@ public protocol RenderPass: Sendable {
     /// - Throws: Any error a conforming pass raises while transforming
     ///   `text`; see each conforming type for the specific errors it can
     ///   throw.
-    func render(_ text: String, request: RenderRequest) throws -> String
+    func render(_ text: TemplateText, request: RenderRequest) throws -> TemplateText
 }
 
 /// The one render-pipeline pass that waits for a child process.
@@ -182,14 +186,14 @@ public protocol ShellRenderPass: Sendable {
     /// Transforms `text` for `request`, waiting for each command it starts.
     ///
     /// - Parameters:
-    ///   - text: The input text -- the output of pass 1.
+    ///   - text: The input -- the output of pass 1.
     ///   - request: The render request this pass runs under, including the
     ///     `RenderPolicy` this pass must honor.
     /// - Returns: The transformed text, passed on to pass 3.
     /// - Throws: Any error a conforming pass raises while transforming
     ///   `text`; see each conforming type for the specific errors it can
     ///   throw.
-    func render(_ text: String, request: RenderRequest) async throws -> String
+    func render(_ text: TemplateText, request: RenderRequest) async throws -> TemplateText
 }
 
 /// A pass that returns its input unchanged.
@@ -214,7 +218,7 @@ public struct IdentityRenderPass: RenderPass, ShellRenderPass {
     /// - Returns: `text`, unchanged.
     /// - Throws: Never; this pass performs an identity transformation and
     ///   never fails.
-    public func render(_ text: String, request: RenderRequest) throws -> String {
+    public func render(_ text: TemplateText, request: RenderRequest) throws -> TemplateText {
         text
     }
 }
@@ -228,6 +232,13 @@ public struct IdentityRenderPass: RenderPass, ShellRenderPass {
 /// values (a watcher-driven reload path, not a per-call one). Both methods
 /// run their pass-set exactly once, in order, threading each pass's output
 /// into the next.
+///
+/// A value that pass 1 or pass 2 substitutes -- an argument, the output of a
+/// shell command -- reaches Stencil as a variable of the render, never as
+/// template text (`TemplateText`). Thus Stencil never reads a value as a tag,
+/// and pass 2 never reads an argument as a command: a command runs only where
+/// the text of the skill writes it. The final result of a render is the text
+/// of Stencil with the values already in place.
 public struct RenderPipeline: Sendable {
     /// Pass 1: argument + variable substitution.
     ///
@@ -287,7 +298,7 @@ public struct RenderPipeline: Sendable {
     public func renderBody(_ request: RenderRequest) async throws -> String {
         let substituted = try substitutedText(of: request)
         let injected = try await shellInjection.render(substituted, request: request)
-        return try stencil.render(injected, request: request)
+        return try stencil.render(injected, request: request).resolvedText
     }
 
     /// Renders a `description`/`metadata.*` value: passes 1 and 3 only.
@@ -344,8 +355,8 @@ public struct RenderPipeline: Sendable {
     /// - Parameter request: The render request.
     /// - Returns: The output of pass 1.
     /// - Throws: Any error thrown by pass 1.
-    private func substitutedText(of request: RenderRequest) throws -> String {
-        try argumentSubstitution.render(request.text, request: request)
+    private func substitutedText(of request: RenderRequest) throws -> TemplateText {
+        try argumentSubstitution.render(TemplateText(request.text), request: request)
     }
 
     /// Checks the syntax of the input of pass 3.
@@ -357,7 +368,7 @@ public struct RenderPipeline: Sendable {
     ///   - text: The input of pass 3.
     ///   - request: The render request of the text.
     /// - Throws: The syntax error of pass 3.
-    private func checkSyntax(of text: String, request: RenderRequest) throws {
+    private func checkSyntax(of text: TemplateText, request: RenderRequest) throws {
         try (stencil as? StencilPass)?.checkSyntax(of: text, request: request)
     }
 
@@ -367,7 +378,7 @@ public struct RenderPipeline: Sendable {
     /// - Parameter request: The render request of the body.
     /// - Returns: The text.
     /// - Throws: Any error thrown by pass 1.
-    private func textSkippingCommands(of request: RenderRequest) throws -> String {
+    private func textSkippingCommands(of request: RenderRequest) throws -> TemplateText {
         let substituted = try substitutedText(of: request)
         return (shellInjection as? ShellInjection)?.skippingCommands(in: substituted) ?? substituted
     }
@@ -385,10 +396,10 @@ public struct RenderPipeline: Sendable {
     /// - Returns: The last pass's output.
     /// - Throws: Any error thrown by a pass in `passes`.
     private func run(passes: [any RenderPass], request: RenderRequest) throws -> String {
-        var text = request.text
+        var text = TemplateText(request.text)
         for pass in passes {
             text = try pass.render(text, request: request)
         }
-        return text
+        return text.resolvedText
     }
 }

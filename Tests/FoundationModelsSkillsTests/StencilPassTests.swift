@@ -93,7 +93,7 @@ struct StencilPassTests {
 
     /// Runs `pass.render` over `text`.
     private func render(_ text: String, using pass: StencilPass, request: RenderRequest) throws -> String {
-        try pass.render(text, request: request)
+        try pass.render(TemplateText(text), request: request).resolvedText
     }
 
     // MARK: - Ladder precedence

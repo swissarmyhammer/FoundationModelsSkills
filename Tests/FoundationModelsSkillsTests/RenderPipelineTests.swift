@@ -24,7 +24,7 @@ struct RenderPipelineTests {
         let name: String
         let recorder: Recorder<Invocation>
 
-        func render(_ text: String, request: RenderRequest) throws -> String {
+        func render(_ text: TemplateText, request: RenderRequest) throws -> TemplateText {
             recorder.record(Invocation(name: name, policy: request.policy))
             return text
         }

@@ -61,7 +61,7 @@ struct ShellInjectionTests {
     /// - Returns: The result of the pass.
     /// - Throws: Whatever `ShellInjection.render` throws.
     private func render(_ text: String, mode: ToolMode = .open, request: RenderRequest) async throws -> String {
-        try await ShellInjection(mode: mode).render(text, request: request)
+        try await ShellInjection(mode: mode).render(TemplateText(text), request: request).resolvedText
     }
 
     // MARK: - Recognition grammar
@@ -108,11 +108,12 @@ struct ShellInjectionTests {
         #expect(result == expected, "\(name)")
     }
 
-    // MARK: - Splice-boundary grammar: the text after the splice decides
+    // MARK: - Splice-boundary grammar: the text of the skill decides
 
-    /// A pipeline of the REAL passes 1 and 2 -- pass 1 splices each
-    /// `$ARGUMENTS` value into the text, so pass 2 reads a `!` that sits
-    /// mid-word, after whitespace, or after a newline in the spliced text.
+    /// A pipeline of the REAL passes 1 and 2 -- pass 1 binds each
+    /// `$ARGUMENTS` value as a variable, so pass 2 reads a `!` that sits
+    /// mid-word, after whitespace, or after a newline in the text of the
+    /// skill, and a value is never whitespace for it.
     /// Pass 3 stays identity by default: nothing below carries Stencil
     /// syntax, and the matrix is this pass's own.
     ///
@@ -125,7 +126,7 @@ struct ShellInjectionTests {
     }
 
     @Test(
-        "splice-boundary grammar: only a line start or whitespace in the spliced text enables an injection",
+        "splice-boundary grammar: only a line start or whitespace in the text of the skill enables an injection",
         arguments: [
             (
                 name: "mid-word after a splice does not execute",
@@ -144,8 +145,8 @@ struct ShellInjectionTests {
                 body: "$ARGUMENTS\n!`printf ran`", argument: "X", expected: "X\nran"
             ),
             (
-                name: "whitespace carried in from the spliced value itself executes",
-                body: "$ARGUMENTS!`printf ran`", argument: "X ", expected: "X ran"
+                name: "whitespace carried in from the spliced value itself does not execute",
+                body: "$ARGUMENTS!`printf nope`", argument: "X ", expected: "X !`printf nope`"
             ),
             (
                 name: "the very start of the body still executes ahead of a splice",
@@ -160,7 +161,7 @@ struct ShellInjectionTests {
                 body: "$ARGUMENTS```!\nprintf nope\n```", argument: "X", expected: "X```!\nprintf nope\n```"
             ),
         ])
-    func spanBoundaryGrammarFollowsTheFlattenedText(name: String, body: String, argument: String, expected: String)
+    func spanBoundaryGrammarFollowsTheTextOfTheSkill(name: String, body: String, argument: String, expected: String)
         async throws
     {
         let workingDirectory = try makeTempDirectory()

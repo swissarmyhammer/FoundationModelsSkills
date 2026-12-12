@@ -608,6 +608,11 @@ JSON object, no `body` key, no `id` key, and no escape sequences. The tool
 adds no tag, marker, or wrapper. We cannot be sure that each model knows a
 tag that we make.
 
+The render of the body reads each value only one time. A value of an argument
+and the output of a shell command come into the answer byte for byte: the
+answer holds `{{ x }}`, `{% if`, `${#a[@]}` or `` !`cmd` `` of a value as
+text, and a command runs only where the text of the skill writes it.
+
 For the call `{"op": "use", "id": "explore"}`, the answer is the text of
 the skill, with its line breaks, as the render pipeline gives it:
 

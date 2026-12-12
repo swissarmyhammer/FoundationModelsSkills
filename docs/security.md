@@ -48,11 +48,18 @@
   `FoundationModelsExtras` bounds each render with include-depth, output-size,
   and iteration budgets. These budgets bound the *template* pass only. Shell
   injection and scripts have their own gates. The budgets apply for each
-  *render*: a body renders as one template. The pipeline substitutes each
-  argument value into the text before the shell injection and Stencil run, and
-  it puts each shell output into the text before Stencil runs. A value is
-  inserted as it stands, and the later passes read it as they read the rest of
-  the text.
+  *render*: a body renders as one template. The pipeline gives each argument
+  value, and each shell output, to Stencil as a variable of the render, and
+  puts only a reference of the variable (`{{ __substituted_0 }}`) into the text.
+  Thus no later pass reads a value: Stencil never reads `{{ x }}`, `{% if`,
+  `${{ matrix.os }}` or any other text of a value as a tag, and the shell pass
+  never reads an argument as a command. A command runs only where the text of
+  the skill writes it, and its output is not scanned again. The reference
+  takes its name from a prefix that the text of the skill does not hold, thus
+  a skill that writes the same spelling renders as it wrote it. This is
+  correct templating, and it is not a defense: a command that the skill itself
+  writes, with an argument inside it (`` !`echo $1` ``), still gets the value
+  in its command line.
 - **An include reads only files in the scope of the skill.** An
   `{% include %}` can name a file of the skill, such as
   `references/changelog.md`, before the `_partials/` search. The name must be

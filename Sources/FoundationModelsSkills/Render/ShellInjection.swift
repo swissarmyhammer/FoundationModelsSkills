@@ -3,15 +3,19 @@ import FoundationModelsExtras
 
 /// Pass 2 of the render pipeline: shell-command injection, body renders only.
 ///
-/// Recognizes two forms, both single-shot over the input text (a command's own output is never
-/// scanned again): inline `` !`command` ``, matched only when the `!` sits at the very start of the
+/// Recognizes two forms, both single-shot over the text of the skill (a command's own output is
+/// never scanned again, and neither is a value that pass 1 substituted: a command runs only where
+/// the text of the skill writes it): inline `` !`command` ``, matched only when the `!` sits at the very start of the
 /// text or immediately after a whitespace character (a mid-word `` foo!`cmd` `` never matches, so it
 /// is left untouched, verbatim); and fenced ` ```! ` blocks, whose entire fenced region -- opening
 /// fence line through closing fence line -- is replaced by its contents' execution. Every match is
 /// resolved from one left-to-right scan (`Self.injectionPattern.matches(in:options:range:)`)
 /// computed once against the pass's input, so a shell command's own output -- even output shaped
-/// like `$0`, another `` !`command` ``, or `{{ HOME }}` -- is spliced in after matching has already
-/// finished and can never trigger a second match.
+/// like `$0`, another `` !`command` ``, or `{{ HOME }}` -- is bound as a variable of the render
+/// after matching has already finished (`TemplateText.bind(_:)`), thus it can never trigger a
+/// second match, and Stencil reads it as data and not as template text. A value of pass 1 inside
+/// the command of the skill -- `` !`echo $1` `` -- is written into the command line for the
+/// shell, as the text of the command says.
 ///
 /// Each recognized command runs via `/bin/sh -c`, with `RenderRequest.skillDirectory` as its
 /// working directory and the host process's environment fully inherited. A scrubbed
@@ -85,33 +89,38 @@ public struct ShellInjection: ShellRenderPass {
         self.mode = mode
     }
 
-    /// Executes every recognized `` !`command` ``/fenced ` ```! ` injection in `text`, inlining
-    /// each command's merged, trimmed output at its injection site.
+    /// Executes every recognized `` !`command` ``/fenced ` ```! ` injection in `text`, binding
+    /// each command's merged, trimmed output as the variable of its injection site.
     ///
     /// - Parameters:
-    ///   - text: The input text to scan -- pass 1's output, since this pass always runs second
-    ///     in the body pass-set (`RenderPipeline.renderBody`).
+    ///   - text: The input to scan -- pass 1's output, since this pass always runs second
+    ///     in the body pass-set (`RenderPipeline.renderBody`). Only its `text` is scanned: the
+    ///     values that pass 1 bound are never read for a command.
     ///   - request: The render request this pass runs under; `skillDirectory` supplies the
     ///     working directory every command runs in, and `policy` supplies the limits of each
     ///     command.
-    /// - Returns: In `ToolMode.open`, `text` with every recognized injection replaced by its
-    ///   command's output (or, for a limit the command passed, by the matching marker). In
-    ///   `ToolMode.sandboxed`, `text` unchanged.
+    /// - Returns: In `ToolMode.open`, `text` with every recognized injection replaced by the
+    ///   reference of its command's output (or, for a limit the command passed, of the matching
+    ///   marker). In `ToolMode.sandboxed`, `text` unchanged.
     /// - Throws: `ProcessRunner.Failure` when a command never reached exec -- for example when
     ///   `request.skillDirectory` does not exist.
-    public func render(_ text: String, request: RenderRequest) async throws -> String {
+    public func render(_ text: TemplateText, request: RenderRequest) async throws -> TemplateText {
         guard mode == .open else { return text }
+        var result = text
         var injected = ""
-        for part in Self.parts(of: text) {
+        for part in Self.parts(of: text.text) {
             switch part {
             case .literal(let literal):
                 injected += literal
             case .command(let command):
-                injected += try await Self.run(
-                    command: command, workingDirectory: request.skillDirectory, policy: request.policy)
+                let output = try await Self.run(
+                    command: text.resolving(command), workingDirectory: request.skillDirectory,
+                    policy: request.policy)
+                injected += result.bind(output)
             }
         }
-        return injected
+        result.text = injected
+        return result
     }
 
     /// Gives `text` with a placeholder for each injection site, and starts no process.
@@ -122,16 +131,18 @@ public struct ShellInjection: ShellRenderPass {
     ///
     /// - Parameter text: The output of pass 1.
     /// - Returns: The text for the check of pass 3.
-    func skippingCommands(in text: String) -> String {
+    func skippingCommands(in text: TemplateText) -> TemplateText {
         guard mode == .open else { return text }
         var skipped = ""
-        for part in Self.parts(of: text) {
+        for part in Self.parts(of: text.text) {
             switch part {
             case .literal(let literal): skipped += literal
             case .command: skipped += Self.skippedCommandPlaceholder
             }
         }
-        return skipped
+        var result = text
+        result.text = skipped
+        return result
     }
 
     /// The text in place of a command that `skippingCommands(in:)` does not start.

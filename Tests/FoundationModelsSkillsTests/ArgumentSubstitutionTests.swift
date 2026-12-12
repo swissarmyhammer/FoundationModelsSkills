@@ -34,7 +34,9 @@ struct ArgumentSubstitutionTests {
     private func render(
         _ text: String, arguments: [String] = [], argumentNames: [String] = []
     ) throws -> String {
-        try pass.render(text, request: request(text: text, arguments: arguments, argumentNames: argumentNames))
+        try pass.render(
+            TemplateText(text), request: request(text: text, arguments: arguments, argumentNames: argumentNames)
+        ).resolvedText
     }
 
     // MARK: - Every $-token form
@@ -157,7 +159,7 @@ struct ArgumentSubstitutionTests {
         // `String`, so a missing table key is the only way into that branch -- no entry
         // can hand `nil` back.
         let body = "before ${NOT_A_REAL_VARIABLE} after"
-        let substituted = try pass.render(body, request: request(text: body))
+        let substituted = try pass.render(TemplateText(body), request: request(text: body)).resolvedText
 
         #expect(substituted == body)
     }
@@ -243,7 +245,7 @@ struct ArgumentSubstitutionTests {
 
         let rawArgument = "\"fix the off-by-one bug\""
         let result = try pass.render(
-            skill.body,
+            TemplateText(skill.body),
             request: RenderRequest(
                 text: skill.body,
                 arguments: [rawArgument],
@@ -252,7 +254,7 @@ struct ArgumentSubstitutionTests {
                 winningLayer: DotfolderStack.Layer(
                     source: .project, root: FixtureLibrary.url(relativePath: "project/.skills")),
                 policy: RenderPolicy())
-        )
+        ).resolvedText
 
         #expect(
             result.contains(
