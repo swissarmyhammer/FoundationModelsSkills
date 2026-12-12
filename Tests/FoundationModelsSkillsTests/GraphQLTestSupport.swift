@@ -28,9 +28,7 @@ enum GraphQLTestSupport {
 
     /// Makes the context of one tool call of the model of a root session.
     ///
-    /// The gate of the direct door of the endpoint refuses a mutation of a
-    /// call with no viewer and no `ToolContext` (`UNKNOWN_CALLER`). A run of
-    /// the agent in a test thus runs in this context.
+    /// A run of the agent in a test runs in this context.
     ///
     /// - Returns: The context.
     static func modelCall() -> ToolContext {

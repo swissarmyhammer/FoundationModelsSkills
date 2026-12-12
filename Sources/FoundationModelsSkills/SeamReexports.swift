@@ -22,8 +22,7 @@
 // `import FoundationModels`, which it already has for `LanguageModelSession`.
 //
 // The first line below gives a host `DotfolderStack`, and with it the rest of
-// the Layer 1-2 substrate (`FrontmatterValue`, `QuarantinedText`,
-// `SlashCommand`) that this package's own public API already names. It also
+// the Layer 1-2 substrate (`FrontmatterValue`, `SlashCommand`) that this package's own public API already names. It also
 // gives the embedder types: `PooledEmbedding` and `PooledEmbedder`. The same
 // line gives a host the render machinery of the loading boundary, which this
 // package holds none of: `TemplateEngine` and the stenciled stack above it.

@@ -670,11 +670,10 @@ struct SkillsGraphMutationTests {
         #expect(try fixture.skillFileText(Self.userSkillID, in: .user) == before)
     }
 
-    /// Fields that do not agree, and a path that leaves the skill folder,
-    /// give `INVALID_SKILL` and write nothing.
+    /// Fields that do not agree give `INVALID_SKILL` and write nothing.
     @Test(arguments: [
         "content: \"Text.\", body: \"Text.\"", "content: \"Text.\", enabled: false",
-        "path: \"a.md\", body: \"Text.\"", "path: \"a.md\"", "path: \"../a.md\", content: \"Text.\"",
+        "path: \"a.md\", body: \"Text.\"", "path: \"a.md\"",
     ])
     func updateSkillWithBadFieldsGivesInvalidSkill(fields: String) async throws {
         let fixture = try Fixture()

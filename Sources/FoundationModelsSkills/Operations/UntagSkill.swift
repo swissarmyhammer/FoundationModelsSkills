@@ -38,9 +38,6 @@ public struct UntagSkill: OperationDefinition {
         self.tags = tags
     }
 
-    /// What the operation does, for the deny rules: `[.change]`. It writes the tags of a skill.
-    public static let facts: [Fact] = [.change]
-
     /// The action this operation performs: `"untag"`.
     public static let verb = "untag"
 

@@ -120,7 +120,7 @@ struct DocumentationTests {
     /// rule.
     private static let absolutePathPhrases = [
         "an absolute path in a layer directory of the skill",
-        "each other absolute path is refused",
+        "each other absolute path finds no file",
     ]
 
     /// The phrase that says what `read resource` gives for a file that is not

@@ -177,12 +177,10 @@ struct SkillsGraphResourceTests {
         #expect(content["byteSize"] as? Int == Self.binaryBytes.count)
     }
 
-    /// An unknown id or file gives `NOT_FOUND`, and a path outside the skill
-    /// gives `INVALID_SKILL`.
+    /// An unknown id or file gives `NOT_FOUND`.
     @Test(arguments: [
         (id: "nope", path: textPath, code: "NOT_FOUND"),
         (id: pagedID, path: "references/none.md", code: "NOT_FOUND"),
-        (id: pagedID, path: "../off/SKILL.md", code: "INVALID_SKILL"),
     ])
     func aWrongReadGivesACode(id: String, path: String, code: String) async throws {
         let fixture = try Fixture()

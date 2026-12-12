@@ -8,7 +8,7 @@ import Testing
 /// `allowed-tools` grant of the skill, and no property of the layer that
 /// gives the script.
 ///
-/// The grant of a marketplace is gone. A marketplace layer is untrusted like
+/// The grant of a marketplace is gone. A marketplace layer is a layer like
 /// a `user` layer or a `project` layer, thus `ScriptGate` takes no
 /// marketplace input at all. Each test of this file runs one script two
 /// times -- one time from a marketplace layer, one time from a local layer

@@ -30,9 +30,8 @@ struct SkillDiagnosticCodeTests {
     /// A `SKILL.md` whose `enabled` value is not a bool.
     private static let invalidEnabledText = text("description: Greets a person.\nenabled: perhaps")
 
-    /// A template that does not render: the render of an untrusted layer
-    /// refuses the filter.
-    private static let brokenTemplate = "Greets {{ working_directory | uppercase }}."
+    /// A template that does not render: Stencil does not know the filter `noSuchFilter`.
+    private static let brokenTemplate = "Greets {{ working_directory | noSuchFilter }}."
 
     /// The number of lines of a body that is over the limit of 500 lines.
     private static let longBodyLineCount = 600
@@ -167,7 +166,7 @@ struct SkillDiagnosticCodeTests {
         #expect(findings.map(\.code) == [.failedRender])
         let message = try #require(findings.first?.message)
         #expect(message.hasPrefix("The \(field) template can’t be rendered, so its raw text is used. "))
-        #expect(message.contains("uppercase"), "the message must have the cause: \(message)")
+        #expect(message.contains("noSuchFilter"), "the message must have the cause: \(message)")
         #expect(contents[Self.skillID]?.diagnostics.map(\.code) == ["FAILED_RENDER"])
         let found = try await fixture.data(of: "{ diagnostics { items { code severity id } } }")
         let items = try #require((found["diagnostics"] as? [String: Any])?["items"] as? [[String: Any]])

@@ -51,9 +51,6 @@ struct SkillWriterTests {
     /// The names that are not one safe path component.
     private static let badNames = ["", ".", "..", "a/b", "../escape", "/absolute"]
 
-    /// The paths that leave the skill folder, or that are not relative.
-    private static let escapingPaths = ["../other-skill/SKILL.md", "/etc/hosts", "", "~/notes.md"]
-
     // MARK: - add
 
     @Test func addWritesTheSkillFileInTheUserLayerByDefault() throws {
@@ -327,31 +324,6 @@ struct SkillWriterTests {
             name: Self.skillName, layer: .project,
             path: fixture.url(of: Self.referencePath, of: Self.skillName, in: .project).path)
         #expect(outcome == expected)
-    }
-
-    @Test(arguments: SkillWriterTests.escapingPaths)
-    func editRefusesAPathOutOfTheSkillFolder(path: String) throws {
-        let fixture = try WriterFixture()
-        defer { fixture.remove() }
-        try fixture.writeSkill(Self.skillName, in: .user)
-
-        let refusal = Self.refusal {
-            try fixture.writer.edit(name: Self.skillName, path: path, content: Self.referenceText)
-        }
-
-        #expect(refusal != nil)
-    }
-
-    @Test(arguments: SkillWriterTests.escapingPaths)
-    func editOfAPathOutOfTheSkillFolderWritesNothing(path: String) throws {
-        let fixture = try WriterFixture()
-        defer { fixture.remove() }
-        try fixture.writeSkill(Self.skillName, in: .user)
-        let before = fixture.allFiles()
-
-        _ = try? fixture.writer.edit(name: Self.skillName, path: path, content: Self.referenceText)
-
-        #expect(fixture.allFiles() == before)
     }
 
     @Test func editRefusesASkillThatIsOnlyInTheDefaultsLayerWithACorrectiveThatNamesTheLayer() throws {

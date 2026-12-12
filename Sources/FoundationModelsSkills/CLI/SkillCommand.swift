@@ -40,9 +40,6 @@ where Operation.Context == SkillsToolContext {
     /// The `isReadOnly` of `Operation`.
     static var isReadOnly: Bool { Operation.isReadOnly }
 
-    /// The facts of `Operation`.
-    static var facts: [Fact] { Operation.facts }
-
     /// In the tool of the command line and in the group: the command line
     /// reads the model view of its tool, and it has each operation.
     static var exposure: Exposure { .both }

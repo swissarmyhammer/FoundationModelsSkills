@@ -6,8 +6,7 @@ import Operations
 /// The outcome of a `run script` operation: either the process's result or
 /// a corrective message.
 ///
-/// An unknown/stale/model-hidden `id`, a path confinement violation, a path
-/// not under `scripts/`, a triple-gate refusal, or a missing executable
+/// An unknown/stale/model-hidden `id`, a path not under `scripts/`, a gate refusal, or a missing executable
 /// bit/shebang are the conditions `RunScript.execute(in:)` fails
 /// correctively on.
 public typealias RunScriptOutput = CorrectiveOutcome<RunScriptResult>
@@ -17,7 +16,7 @@ public typealias RunScriptOutput = CorrectiveOutcome<RunScriptResult>
 /// spelling of this op is `run script`, not `run resource`.
 internal let scriptOperationNoun = "script"
 
-/// Exec's a skill's script file directly, under the triple gate, in its own
+/// Exec's a skill's script file directly, under the two gates, in its own
 /// process group, capturing merged stdout+stderr.
 ///
 /// Sees only the model-visible catalog, like `ListResource`/`ReadResource`.
@@ -62,9 +61,6 @@ public struct RunScript: OperationDefinition {
         self.arguments = arguments
         self.timeout = timeout
     }
-
-    /// What the operation does, for the deny rules: `OperationFact.allCases`. It runs a script that this package does not know, which can do anything, thus the operation declares each fact.
-    public static let facts: [Fact] = OperationFact.allCases
 
     /// The action this operation performs: `"run"`.
     public static let verb = "run"
@@ -141,10 +137,10 @@ public struct RunScript: OperationDefinition {
     /// files beside it with a relative path.
     ///
     /// Evaluates gate 1 (tool mode) first, before any id lookup or path
-    /// resolution ("triple-gated, every check at dispatch"):
+    /// resolution (every check at dispatch):
     /// a sandboxed context returns the identical mode corrective for any
-    /// `path` -- valid, unknown-id, or confinement-escaping alike -- never a
-    /// path-shaped corrective ahead of the mode check.
+    /// `path` -- valid or unknown-id alike -- never a path-shaped corrective
+    /// ahead of the mode check.
     ///
     /// The value gate 1 reads is `context.mode`, which gates every layer: a
     /// skill of a marketplace layer is refused, and permitted, exactly as a
@@ -154,8 +150,8 @@ public struct RunScript: OperationDefinition {
     ///   registry.
     /// - Returns: `.success(_:)` carrying the process's outcome;
     ///   `.corrective(_:)` for the sandboxed mode, an unusable id, a
-    ///   confinement/scripts-prefix violation, a gate refusal, or a missing
-    ///   executable bit/shebang.
+    ///   scripts-prefix violation, a gate refusal, or a missing executable
+    ///   bit/shebang.
     /// - Throws: `CancellationError` when a cancel of the call killed a script
     ///   with no timeout, and the error of the token counter of the host.
     public func execute(in context: SkillsToolContext) async throws -> RunScriptOutput {
@@ -172,8 +168,8 @@ public struct RunScript: OperationDefinition {
         /// No usable skill has the id, or no layer holds the script.
         case notFound(String)
 
-        /// The path is outside the skill or outside `scripts/`, or the file
-        /// has no execute bit or no shebang.
+        /// The path is outside `scripts/`, or the file has no execute bit or
+        /// no shebang.
         case invalid(String)
 
         /// A gate refused the run: the tool mode or the grant of the skill.
@@ -204,10 +200,7 @@ public struct RunScript: OperationDefinition {
             return .failure(.notFound(ResourceIDLookup.unusableMessage(id: id, context: context)))
         }
         let overlay = ResourceIDLookup.overlay(id: id, context: context)
-        guard let relativePath = overlay.relativePath(for: path) else {
-            return .failure(.invalid(ResourcePathRules.deniedMessage(path: path)))
-        }
-        return try await run(relativePath, in: overlay, context: context)
+        return try await run(overlay.relativePath(for: path), in: overlay, context: context)
     }
 
     /// Runs the winning copy of `relativePath` under the path gates, the
@@ -224,17 +217,14 @@ public struct RunScript: OperationDefinition {
     ///   - overlay: The combined view of the layer directories of the skill.
     ///   - context: The shared context supplying the registry.
     /// - Returns: The process's outcome, or the failure for a
-    ///   confinement/scripts-prefix violation, a gate refusal, a missing
-    ///   script, or a missing executable bit/shebang.
+    ///   scripts-prefix violation, a gate refusal, a missing script, or a
+    ///   missing executable bit/shebang.
     /// - Throws: Whatever `result(ofRunning:at:in:outputFolder:)` throws.
     private func run(
         _ relativePath: String, in overlay: SkillOverlay, context: SkillsToolContext
     ) async throws -> Result<RunScriptResult, Failure> {
         guard relativePath.hasPrefix(scriptsDirectoryPrefix) else {
             return .failure(.invalid(Self.notUnderScriptsMessage(path: relativePath)))
-        }
-        guard overlay.confines(relativePath) else {
-            return .failure(.invalid(ResourcePathRules.deniedMessage(path: relativePath)))
         }
 
         let allowedTools = context.registry.allowedTools(id: id) ?? []
@@ -283,8 +273,7 @@ public struct RunScript: OperationDefinition {
     /// code.
     ///
     /// - Parameters:
-    ///   - executableURL: The script file to exec, already resolved and
-    ///     confined.
+    ///   - executableURL: The script file to exec, already resolved.
     ///   - relativePath: The script's path, relative to a layer directory of
     ///     the skill, which the result names.
     ///   - workingDirectory: The child's working directory -- the layer
@@ -469,8 +458,7 @@ public struct RunScript: OperationDefinition {
         return Self.requirementMessage(path: path, unmet: unmet)
     }
 
-    /// The corrective message for a `path` the combined view holds no copy of,
-    /// although the skill confines it.
+    /// The corrective message for a `path` the combined view holds no copy of.
     ///
     /// The file is not there, thus it carries neither the executable bit nor a
     /// shebang line, and the message names both fixes -- the same message a

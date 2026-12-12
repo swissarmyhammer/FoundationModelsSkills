@@ -64,9 +64,6 @@ public struct UseSkill: OperationDefinition {
         self.arguments = arguments
     }
 
-    /// What the operation does, for the deny rules: `OperationFact.allCases`. In the open mode the render runs the shell commands of the body, which can do anything, thus the operation declares each fact. The sandboxed mode has `SandboxedUseSkill`, which only reads.
-    public static let facts: [Fact] = OperationFact.allCases
-
     /// The action this operation performs: `"use"`.
     public static let verb = "use"
 

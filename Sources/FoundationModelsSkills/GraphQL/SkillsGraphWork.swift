@@ -97,7 +97,7 @@ extension SkillsGraphResolver {
     }
 
     /// Resolves `Mutation.runScript`: runs `run script` of the tool, with the
-    /// context and the three gates of the tool. The schema has the field
+    /// context and the two gates of the tool. The schema has the field
     /// only in the open mode.
     ///
     /// - Parameters:

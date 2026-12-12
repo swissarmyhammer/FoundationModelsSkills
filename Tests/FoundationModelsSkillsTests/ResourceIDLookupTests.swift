@@ -115,12 +115,4 @@ struct ResourceIDLookupTests {
 
         #expect(output == .success(Self.fixtureFilePath))
     }
-
-    /// The closure does not run, and the denied corrective names the path that
-    /// the model gave.
-    @Test func anAbsolutePathOutsideTheSkillDrawsTheDeniedCorrective() async throws {
-        let output = try await Self.resolvedPath(of: ResourceTestSupport.systemFilePath)
-
-        #expect(output == .corrective(ResourcePathRules.deniedMessage(path: ResourceTestSupport.systemFilePath)))
-    }
 }

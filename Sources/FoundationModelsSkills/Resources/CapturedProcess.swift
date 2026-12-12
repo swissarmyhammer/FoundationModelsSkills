@@ -10,8 +10,7 @@ import FoundationModelsExtras
 /// folder stays, and no later run deletes it.
 ///
 /// `ToolOutputFile` of `FoundationModelsExtras` makes the folder at the first
-/// run. The output of a script can have secrets, thus only the user can open
-/// that folder.
+/// run.
 internal final class ProcessOutputFolder: Sendable {
     /// The folder.
     internal let url: URL

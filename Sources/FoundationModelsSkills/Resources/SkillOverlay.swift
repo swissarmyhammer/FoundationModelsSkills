@@ -12,9 +12,8 @@ import FoundationModelsExtras
 ///
 /// The `DotfolderStack` of `FoundationModelsExtras` walks the disk for
 /// `entries()`, finds the winning copy for `resolve(_:)`, and reads a file for
-/// `size(of:)`, `data(_:in:)` and `isExecutable(_:)`; `confines(_:)` asks the
-/// `PathConfinement` of that same package. Thus this type opens no directory
-/// and no file of its own.
+/// `size(of:)`, `data(_:in:)` and `isExecutable(_:)`. Thus this type opens no
+/// directory and no file of its own.
 internal struct SkillOverlay: Sendable {
     /// The layer directories of the skill, lowest precedence first.
     ///
@@ -37,44 +36,20 @@ internal struct SkillOverlay: Sendable {
 
     /// The winning copy of `relativePath`, and which layer directory gave it.
     ///
-    /// Only a copy that exists resolves. The stack of one directory applies
-    /// the confinement rule itself, thus a path that leaves its directory, and
-    /// a path that no directory holds, give `nil` alike. A caller tells the
-    /// two apart with `confines(_:)`.
+    /// Only a copy that exists resolves: a path that no directory holds gives
+    /// `nil`.
     ///
     /// - Parameter relativePath: A path relative to a layer directory, e.g.
     ///   `"references/notes.md"`.
     /// - Returns: The URL of the winning copy and the position of its
-    ///   directory in `directories`, or `nil` when no directory holds a
-    ///   confined copy of the path.
+    ///   directory in `directories`, or `nil` when no directory holds the
+    ///   path.
     internal func resolve(_ relativePath: String) -> (url: URL, directoryIndex: Int)? {
         for index in directories.indices.reversed() {
             guard let url = Self.stack(over: [directories[index]]).nearest(relativePath) else { continue }
             return (url: url, directoryIndex: index)
         }
         return nil
-    }
-
-    /// Whether `relativePath` is well formed and stays inside the highest
-    /// layer directory of the skill.
-    ///
-    /// The check opens no file of this package: the text half is
-    /// `ResourcePathRules.isWellFormedRelativePath(_:)`, and the filesystem
-    /// half is `PathConfinement.isConfined(_:to:)` of
-    /// `FoundationModelsExtras`, the same rule each lookup of the stack
-    /// applies. A caller asks this after `resolve(_:)` gave `nil`, to tell a
-    /// path that no directory holds from a path that leaves the skill.
-    ///
-    /// - Parameter relativePath: A path relative to a layer directory.
-    /// - Returns: Whether the path may name a file of the skill.
-    internal func confines(_ relativePath: String) -> Bool {
-        guard ResourcePathRules.isWellFormedRelativePath(relativePath),
-            let highestDirectory = directories.last
-        else {
-            return false
-        }
-        return PathConfinement.isConfined(
-            highestDirectory.appendingPathComponent(relativePath), to: highestDirectory)
     }
 
     /// The character that starts an absolute path.
@@ -89,21 +64,34 @@ internal struct SkillOverlay: Sendable {
     /// directory reads the winning copy, which can be the copy of a higher
     /// layer directory.
     ///
-    /// `PathConfinement.relativePath(of:in:)` of `FoundationModelsExtras`
-    /// resolves the symbolic links, thus this type resolves none. The `/tmp`
-    /// form and the `/private/tmp` form of one path give the same result.
+    /// The comparison is on the standardized text of the two paths, thus the
+    /// `/tmp` form and the `/private/tmp` form of one path give the same
+    /// result. No symbolic link is resolved.
     ///
     /// - Parameter path: The path that the model gave.
-    /// - Returns: `path` with no change when it does not start with `/`; a
-    ///   caller checks it with `ResourcePathRules.isWellFormedRelativePath(_:)`
-    ///   later. For an absolute path, the path relative to the highest layer
-    ///   directory that holds it, or `nil` when no layer directory holds it.
-    internal func relativePath(for path: String) -> String? {
+    /// - Returns: `path` with no change when it does not start with `/`. For
+    ///   an absolute path, the path relative to the highest layer directory
+    ///   that holds it, or `path` with no change when no layer directory holds
+    ///   it: `resolve(_:)` then finds no copy.
+    internal func relativePath(for path: String) -> String {
         guard path.hasPrefix(Self.rootPathPrefix) else { return path }
-        let candidate = URL(fileURLWithPath: path)
+        let candidate = URL(fileURLWithPath: path).standardizedFileURL.path
         return directories.reversed().lazy
-            .compactMap { PathConfinement.relativePath(of: candidate, in: $0) }
-            .first
+            .compactMap { Self.path(of: candidate, below: $0) }
+            .first ?? path
+    }
+
+    /// The path of `candidate` below `directory`.
+    ///
+    /// - Parameters:
+    ///   - candidate: The standardized absolute path.
+    ///   - directory: A layer directory.
+    /// - Returns: The path relative to `directory`, or `nil` when `candidate`
+    ///   is `directory` itself or is not below it.
+    private static func path(of candidate: String, below directory: URL) -> String? {
+        let prefix = directory.standardizedFileURL.path + rootPathPrefix
+        guard candidate.hasPrefix(prefix), candidate.count > prefix.count else { return nil }
+        return String(candidate.dropFirst(prefix.count))
     }
 
     /// Every file path of the skill, at every depth, each with its winning

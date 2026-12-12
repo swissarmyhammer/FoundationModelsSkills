@@ -40,10 +40,6 @@ public struct EmptyTrash: OperationDefinition {
         self.layer = layer
     }
 
-    /// What the operation does, for the deny rules: `[.delete]`. It deletes
-    /// skill folders for good.
-    public static let facts: [Fact] = [.delete]
-
     /// A call with no `op` never runs this operation. Each of its parameters
     /// is optional, thus an empty payload fits it, and with no `ids` it
     /// deletes each trashed skill. Only a call that names `empty trash` runs

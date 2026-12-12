@@ -10,7 +10,7 @@ import Testing
 ///
 /// `list resource`/`read resource` dispatched through the fused `skills`
 /// `OperationTool`, over both the static `release-notes` fixture and
-/// temp-directory fixtures generated for the confinement and size matrices.
+/// temp-directory fixtures generated for the size matrices.
 struct ResourceOpsTests {
     // MARK: - Fixture root (mirrors SkillOperationsTests)
 
@@ -343,69 +343,6 @@ struct ResourceOpsTests {
         #expect(!Self.isCorrective(json))
         #expect(json.contains(line))
         #expect(json.contains("\"totalLines\":\(Self.multiByteFixtureLineCount)"))
-    }
-
-    // MARK: - Confinement matrix
-
-    @Test func readResourceRejectsDotDotTraversal() async throws {
-        let tool = try Self.makeTool()
-        let arguments = GeneratedContent(
-            properties: ["op": "read resource", "id": "release-notes", "path": "../deploy/SKILL.md"])
-
-        let json = try await tool.call(arguments: arguments)
-
-        #expect(Self.isCorrective(json))
-        #expect(json.contains("not accessible"))
-    }
-
-    @Test func readResourceRejectsAnAbsolutePath() async throws {
-        let tool = try Self.makeTool()
-        let arguments = GeneratedContent(
-            properties: ["op": "read resource", "id": "release-notes", "path": "/etc/passwd"])
-
-        let json = try await tool.call(arguments: arguments)
-
-        #expect(Self.isCorrective(json))
-        #expect(json.contains("not accessible"))
-    }
-
-    @Test func readResourceRejectsASymlinkEscapingTheSkillDirectory() async throws {
-        let root = try HotReloadTestSupport.makeTempDirectory()
-        defer { try? FileManager.default.removeItem(at: root) }
-
-        let skillDirectory = try ResourceTestSupport.writeMinimalSkillFile(id: "escaper", in: root)
-        let outsideFile = root.appendingPathComponent("secret.txt")
-        try "top secret".write(to: outsideFile, atomically: true, encoding: .utf8)
-        try FileManager.default.createSymbolicLink(
-            at: skillDirectory.appendingPathComponent("escape-link"), withDestinationURL: outsideFile)
-
-        let tool = try Self.makeTool(roots: [root])
-        let arguments = GeneratedContent(
-            properties: ["op": "read resource", "id": "escaper", "path": "escape-link"])
-
-        let json = try await tool.call(arguments: arguments)
-
-        #expect(Self.isCorrective(json))
-        #expect(json.contains("not accessible"))
-    }
-
-    @Test func listResourceSkipsASymlinkEscapingTheSkillDirectory() async throws {
-        let root = try HotReloadTestSupport.makeTempDirectory()
-        defer { try? FileManager.default.removeItem(at: root) }
-
-        let skillDirectory = try ResourceTestSupport.writeMinimalSkillFile(id: "escaper", in: root)
-        let outsideFile = root.appendingPathComponent("secret.txt")
-        try "top secret".write(to: outsideFile, atomically: true, encoding: .utf8)
-        try FileManager.default.createSymbolicLink(
-            at: skillDirectory.appendingPathComponent("escape-link"), withDestinationURL: outsideFile)
-
-        let tool = try Self.makeTool(roots: [root])
-        let arguments = GeneratedContent(properties: ["op": "list resource", "id": "escaper"])
-
-        let json = try await tool.call(arguments: arguments)
-
-        #expect(json.contains("\"total\":0"))
-        #expect(!json.contains("escape-link"))
     }
 
     // MARK: - The description of the path parameter

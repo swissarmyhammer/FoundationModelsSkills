@@ -98,18 +98,17 @@ The tool operations: a model sees each one in the tool.
 | `search skills` | `query` (req), `filter?`, `limit?`, `cursor?` | Finds the skills for the kind of work that the model will do next. A `filter` keeps only the skills that pass it, with the syntax of the `filter` of `list skills`. Search by the kind of work, not by the topic of the task. The answer is plain text: one line for each match of the model-visible catalog, in rank order, and the instruction that names the exact `use skill` call. See [The `search skills` and `list skills` answers](#the-search-skills-and-list-skills-answers). |
 | `use skill` | `id` (req), `arguments?` | Loads the instructions of a skill for the model to follow: renders the pipeline with `arguments`. The answer is the rendered body as plain text. When the skill has files other than `SKILL.md`, the list of the files and the calls that read them follow the body. An unknown or hidden `id` returns a corrective sentence that names the closest usable ids and the `search skills` call. See [The `use skill` answer](#the-use-skill-answer). |
 | `list resource` | `id` (req), `limit?`, `cursor?` | Lists one page of the files of the combined view of the skill, except `SKILL.md`, sorted by path. `total` gives the count of all the files, and `nextCursor` gives the next page. See [The pages](#the-pages). |
-| `read resource` | `id` (req), `path` (req), `start?`, `end?` | Returns the winning copy of a file verbatim, from the line `start` to the line `end`. With no `start` and no `end` it returns the whole file. When the result does not fit in the context of the model, the content ends with a mark that gives the `start` of the next call, and `end` is the last full line. The tool never renders the file. `totalLines` is exact. See [development.md](development.md) for the rules of the cut. `path` is relative to the skill directory. The tool also accepts an absolute path in a layer directory of the skill, and the result gives the relative path; each other absolute path is refused. A file that is not UTF-8 text is binary, and a binary file gives its absolute path and its size, not its content: the result has `binary: true`, `absolutePath` (the winning copy) and `byteSize`, and `start`, `end` and `totalLines` are `0`. Give that absolute path to a different tool, or to `read resource` again. A text read gives `binary: false`. |
-| `run script` | `id` (req), `path` (req, in `scripts/`), `arguments?`, `timeout?` | Runs the winning copy of the file directly, in the layer directory that gave the winning copy. The file must have the executable bit and a shebang. Three gates apply: the tool mode, the skill's `allowed-tools: Script(<glob>)` grant, and the host trust posture. The process runs in its own process group. There is no timeout unless the call gives `timeout`, in seconds. The timeout, and a cancel of the call, send `SIGKILL` to the group. The result has each line of the output. When the output does not fit in the context of the model, it ends with a mark that names a temporary file with the full output. The host removes that file with its output folder, or the release of the tool deletes it (see [security.md](security.md)). The call ends when the script ends: a process that the script left in the background continues, and its later output is not in the result. The tool also accepts an absolute path in a layer directory of the skill, and the result gives the relative path; each other absolute path is refused. The tool mode gate applies before the path check. The tool has this operation only in the `.open` tool mode. |
+| `read resource` | `id` (req), `path` (req), `start?`, `end?` | Returns the winning copy of a file verbatim, from the line `start` to the line `end`. With no `start` and no `end` it returns the whole file. When the result does not fit in the context of the model, the content ends with a mark that gives the `start` of the next call, and `end` is the last full line. The tool never renders the file. `totalLines` is exact. See [development.md](development.md) for the rules of the cut. `path` is relative to the skill directory. The tool also accepts an absolute path in a layer directory of the skill, and the result gives the relative path; each other absolute path finds no file. A file that is not UTF-8 text is binary, and a binary file gives its absolute path and its size, not its content: the result has `binary: true`, `absolutePath` (the winning copy) and `byteSize`, and `start`, `end` and `totalLines` are `0`. Give that absolute path to a different tool, or to `read resource` again. A text read gives `binary: false`. |
+| `run script` | `id` (req), `path` (req, in `scripts/`), `arguments?`, `timeout?` | Runs the winning copy of the file directly, in the layer directory that gave the winning copy. The file must have the executable bit and a shebang. Two gates apply: the tool mode and the skill's `allowed-tools: Script(<glob>)` grant. The process runs in its own process group. There is no timeout unless the call gives `timeout`, in seconds. The timeout, and a cancel of the call, send `SIGKILL` to the group. The result has each line of the output. When the output does not fit in the context of the model, it ends with a mark that names a temporary file with the full output. The host removes that file with its output folder, or the release of the tool deletes it (see [security.md](security.md)). The call ends when the script ends: a process that the script left in the background continues, and its later output is not in the result. The tool also accepts an absolute path in a layer directory of the skill, and the result gives the relative path; each other absolute path finds no file. The tool mode gate applies before the path check. The tool has this operation only in the `.open` tool mode. |
 
 ### The operations of the group `skills` only
 
 These operations are in the GraphQL group `skills` only (`.graphQL`). A model
 reaches each one through the `graphql` tool, at the field of the group in the
 second column, for example `{ skills { list(first: 10) { items { id name } } } }`.
-The field marks of the group name each operation with its facts, thus a rule
-on an operation stops the field. The command line has each operation too, and
-a host can run one with `perform(_:)`; the answers below are the plain-text
-answers of those two paths.
+The command line has each operation too, and a host can run one with
+`perform(_:)`; the answers below are the plain-text answers of those two
+paths.
 
 | op | field of the group | parameters | behavior |
 |---|---|---|---|
@@ -204,13 +203,10 @@ The endpoint does not cut a page or a file for the context of a model.
 
 `useSkill(input:)` and `runScript(input:)` run the work of `use skill` and
 `run script` of the tool, in the context of the tool: the same mode, the same
-skills that the model can use, and the three gates of a script. They are
+skills that the model can use, and the two gates of a script. They are
 mutations: in the open mode the render of a body runs its shell commands, and a
-script can do anything. Thus each one declares each fact of
-`OperationFact` for the deny rules. The schema has `runScript` only in the open mode.
-The field marks of the endpoint name the operation of each root field, with its
-facts; a host calls `GraphQLGate.check` before it runs a call. The schema is
-version 4. Version 3: the lists are pages, and the four fields of the files
+script can do anything. The schema has `runScript` only in the open mode. The
+schema is version 4. Version 3: the lists are pages, and the four fields of the files
 and the work are new. Version 4: `Skill.tags`, and `addTags` and `removeTags`
 of `updateSkill`, are new.
 
@@ -308,7 +304,7 @@ the same code and the same two texts.
 | `NOT_FOUND` | `updateSkill` or `trashSkill` of an id that no layer, or not the given layer, holds. `restoreSkill` or `emptyTrash` of an id or a trash id that the Trash does not hold. `useSkill` of an id that the tool cannot use. `listResources` or `readResource` of an id that no skill has, or `readResource` of a path that no layer of the skill holds. |
 | `SKILL_EXISTS` | `addSkill` of an id that the layer already holds. `restoreSkill` of an id that the layer of the copy holds live. |
 | `SKILL_READ_ONLY` | A write to a read-only layer, or a change of a skill that only read-only layers hold, other than `enabled`, `addTags` and `removeTags`. |
-| `INVALID_SKILL` | The fields or the new file are not valid, or `readResource` or `runScript` has a path outside the skill (or outside `scripts/`), or a file that cannot be read or run. The message tells why. |
+| `INVALID_SKILL` | The fields or the new file are not valid, or `readResource` or `runScript` has a path outside `scripts/`, or a file that cannot be read or run. The message tells why. |
 | `INVALID_TAGS` | `updateSkill` with a tag in `addTags` and in `removeTags`, or an empty tag (`TagEditError` of Extras). |
 | `UNEDITABLE_FILE` | `addSkill` or `updateSkill` of a field of a frontmatter that the line edit cannot change, for example one flow mapping (`FrontmatterEditError` of Extras). Nothing is written. Give the full text with `content`, or change the file by hand. |
 | `SKILLS_UNAVAILABLE` | `updateSkill` of `enabled` or of the tags of a read-only skill in a registry with no user layer, thus with no facts file. |
@@ -471,8 +467,8 @@ Optional. Where to write: user (the user folder, for all projects) or project (t
   `DEFAULTS`, `USER` and `PROJECT`. `Skill.layer { name root }` gives the layer
   of a skill. A mutation that names `MARKETPLACE` or `DEFAULTS` gives
   `SKILL_READ_ONLY`.
-- A client with a valid token has full access: there is one kind of
-  connection (decision of the user, 2026-12-08).
+- Each client has full access: there is one kind of connection (decision of
+  the user, 2026-12-08).
 - No gate stands in front of a write. The host shows each write on the tool
   call card of the session.
 
@@ -595,12 +591,7 @@ The severity is `ERROR`, `WARNING` or `ADVISORY`. In Swift, `ERROR` is
 
 The `skills` tool has no marketplace operation. The GraphQL group
 `marketplaces` of `FoundationModelsMarketplaces` has them (D249), and a model
-reaches it through the `graphql` tool. An `op` of the `skills` tool that names a
-marketplace runs nothing, and its answer names that group:
-
-```text
-The `skills` tool has no operation `add marketplace`. To read or change a marketplace, use the group `marketplaces` through the `graphql` tool.
-```
+reaches it through the `graphql` tool.
 
 The `skills` GraphQL endpoint has no marketplace query, mutation or
 subscription from its version `2`. The `marketplaces` endpoint of

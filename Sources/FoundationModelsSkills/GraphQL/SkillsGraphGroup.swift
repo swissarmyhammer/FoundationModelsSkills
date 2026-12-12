@@ -53,11 +53,11 @@ extension SkillsGraph {
     /// endpoint for each session, because one endpoint serves one session
     /// folder.
     public var catalogGroup: GraphQLCatalogGroup {
-        Self.group(sdl: schema, fieldMarks: fieldMarks) { [self] _ in self }
+        Self.group(sdl: schema) { [self] _ in self }
     }
 
     /// The group of this endpoint with no registry: the same schema text,
-    /// field marks, fields, feeds and name hints as ``catalogGroup`` of an
+    /// fields, feeds and name hints as ``catalogGroup`` of an
     /// endpoint of the `skills` tool in `mode`. It opens no store, starts no
     /// task and reads no file. A host composes its schema from it before a
     /// session exists, and binds the endpoint of a session at the call with
@@ -72,35 +72,11 @@ extension SkillsGraph {
     /// - Returns: The group.
     /// - Throws: An error of the schema builder.
     public static func schemaOnlyGroup(mode: ToolMode) throws -> GraphQLCatalogGroup {
-        let executable = try SkillsGraphAPI.makeSchema(mode: mode).schema
-        let sdl = printSchema(schema: executable)
-        let descriptors = SkillsTool.operationDescriptors(for: mode)
-        // The marks before the derivation, as an endpoint with no tool has
-        // them: the derivation reads only the fields of the group.
-        let firstGroup = schemaOnlyGroup(
-            sdl: sdl, executableSchema: executable,
-            fieldMarks: GraphQLFieldMarks(operationMarks(descriptors: descriptors)))
-        return schemaOnlyGroup(
-            sdl: sdl, executableSchema: executable,
-            fieldMarks: derivedFieldMarks(of: firstGroup, toolName: SkillsTool.toolName, descriptors: descriptors))
-    }
-
-    /// Makes the group with a schema-only endpoint of `sdl` and
-    /// `fieldMarks`.
-    ///
-    /// - Parameters:
-    ///   - sdl: The schema of the endpoint in SDL.
-    ///   - executableSchema: The schema that the resolvers run on, built in
-    ///     Swift: the gate reads it, and not the SDL.
-    ///   - fieldMarks: The marks of the root fields of the endpoint.
-    /// - Returns: The group.
-    private static func schemaOnlyGroup(
-        sdl: String, executableSchema: GraphQLSchema, fieldMarks: GraphQLFieldMarks
-    ) -> GraphQLCatalogGroup {
+        let sdl = printSchema(schema: try SkillsGraphAPI.makeSchema(mode: mode).schema)
         let endpoint = SchemaOnlyGraphQLEndpoint(
             name: endpointName, version: schemaVersion, scope: endpointScope, schema: sdl,
-            executableSchema: executableSchema, fieldMarks: fieldMarks, nameHints: nameHints)
-        return group(sdl: sdl, fieldMarks: fieldMarks) { _ in endpoint }
+            nameHints: nameHints)
+        return group(sdl: sdl) { _ in endpoint }
     }
 
     /// Makes the group from the values that depend on the endpoint: the
@@ -108,11 +84,10 @@ extension SkillsGraph {
     ///
     /// - Parameters:
     ///   - sdl: The schema of the endpoint in SDL.
-    ///   - fieldMarks: The marks of the root fields of the endpoint.
     ///   - endpoint: Gives the endpoint of the group.
     /// - Returns: The group.
     private static func group(
-        sdl: String, fieldMarks: GraphQLFieldMarks,
+        sdl: String,
         endpoint: @escaping @Sendable (String?) -> any GraphQLEndpoint
     ) -> GraphQLCatalogGroup {
         GraphQLCatalogGroup(
@@ -129,7 +104,6 @@ extension SkillsGraph {
             ],
             nameHints: groupNameHints,
             feeds: GraphQLCatalogGroup.feeds(ofGroup: endpointName),
-            fieldMarks: fieldMarks,
             endpoint: endpoint)
     }
 }

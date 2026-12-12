@@ -130,7 +130,7 @@ enabled: false
 
 The source of each marketplace layer is
 `DotfolderStack.Source.marketplace`. That tag, and not the position of the
-layer, is what makes the layer render untrusted and what scopes its partials.
+layer, is what scopes its partials.
 
 ## Source forms
 
@@ -320,8 +320,7 @@ that the registry reads:
 
 ## Trust
 
-A marketplace layer always renders untrusted, as a `user` layer and a
-`project` layer do. It gets no permission switch of its own.
+A marketplace layer gets no permission switch of its own.
 
 The `ToolMode` of the host is the one gate of the shell injection and of
 `run script`, for every layer. In `.open`, a skill of a marketplace runs its
@@ -353,7 +352,7 @@ skill must be relative, must hold a minimum of one `/`, must not be
 starts with `.`). The same scope applies to this search: a skill of a
 marketplace layer reads the directories of the skill in that marketplace and
 in the local layers, and a skill of a local layer reads the directories of
-the skill in the local layers only. Thus a trusted `.defaults` skill never
+the skill in the local layers only. Thus a `.defaults` skill never
 includes a file that only a marketplace gives. A file that no directory in
 scope holds, and no `_partials/` folder holds, is a render error.
 

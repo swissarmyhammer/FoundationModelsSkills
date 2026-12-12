@@ -31,8 +31,6 @@ extension SkillRefusal {
             Trash.readOnlyMessage(id: name)
         case .invalidFile(let name, _):
             "“\(name)” wasn’t saved, because its SKILL.md has problems."
-        case .deniedPath:
-            "This file is outside the folder of the skill."
         case .nestedTag(let tag, _):
             "“\(tag)” can’t be removed, because it’s in a nested list of the SKILL.md."
         case .uneditableFile(let name, _, _):
@@ -85,8 +83,6 @@ extension SkillRefusal {
         case .invalidFile(let name, let problems):
             "The `\(SkillDiscovery.skillFileName)` of `\(name)` was not written: "
                 + "\(problems.joined(separator: "; ")). Correct the file and write it again."
-        case .deniedPath(let path):
-            ResourcePathRules.deniedMessage(path: path)
         case .nestedTag(let tag, let filePath):
             "The tag `\(tag)` is only in `metadata.tags`, and that nested key cannot be edited by lines. "
                 + "Move the tags of \(filePath) to the top-level key tags."

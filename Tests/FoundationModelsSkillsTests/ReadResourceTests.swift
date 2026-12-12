@@ -37,7 +37,7 @@ struct ReadResourceTests {
     /// the unreadable-file corrective cannot be reached under root.
     private static var isRoot: Bool { geteuid() == 0 }
 
-    /// The corrective `ReadResource` draws for a confined path it cannot read.
+    /// The corrective `ReadResource` draws for a path it cannot read.
     ///
     /// - Parameter path: The path that could not be read.
     /// - Returns: The message, in the operation's own wording.
@@ -52,7 +52,7 @@ struct ReadResourceTests {
     /// The macOS temp directory. `SkillDiscovery` lists a root under it as
     /// `/private/var/...`, and a resolution of the symbolic links gives
     /// `/var/...` for a path that exists under it, so a missing path under
-    /// such a root is a case that the confinement rule must handle.
+    /// such a root is a case that the lookup must handle.
     private static let temporaryScratchParent = FileManager.default.temporaryDirectory
 
     /// Creates a fresh scratch root under `parent`.
@@ -190,31 +190,6 @@ struct ReadResourceTests {
         #expect(output == .corrective(Self.unreadableMessage(path: "secret.txt")))
     }
 
-    // MARK: - Denied-path correctives
-
-    @Test func readResourceOnAPathThatWalksUpDrawsTheDeniedCorrective() async throws {
-        let output = try await Self.read(id: "walker", path: "../outside.md") { _ in }
-
-        #expect(output == .corrective(ResourcePathRules.deniedMessage(path: "../outside.md")))
-    }
-
-    /// A symbolic link inside the skill that points at a directory outside it.
-    /// The file is there through the link, and the path leaves the skill, thus
-    /// the read is denied and not reported as unreadable.
-    @Test func readResourceOnASymbolicLinkThatLeavesTheSkillDrawsTheDeniedCorrective() async throws {
-        let output = try await Self.read(id: "escaper", path: "escape/secret.md") { skillDirectory in
-            let outside = skillDirectory.deletingLastPathComponent()
-                .appendingPathComponent("outside", isDirectory: true)
-            try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
-            try "top secret\n".write(
-                to: outside.appendingPathComponent("secret.md"), atomically: true, encoding: .utf8)
-            try FileManager.default.createSymbolicLink(
-                at: skillDirectory.appendingPathComponent("escape"), withDestinationURL: outside)
-        }
-
-        #expect(output == .corrective(ResourcePathRules.deniedMessage(path: "escape/secret.md")))
-    }
-
     // MARK: - Absolute paths
 
     /// The id of the skill that the two layer directories of the layered
@@ -267,16 +242,6 @@ struct ReadResourceTests {
         let result = try #require(ResourceTestSupport.successResult(of: output))
         #expect(result.content == Self.higherLayerText)
         #expect(result.path == Self.samplePath)
-    }
-
-    /// The denied corrective names the path that the model gave.
-    @Test func anAbsolutePathOutsideTheSkillDrawsTheDeniedCorrective() async throws {
-        let context = try ResourceTestSupport.makeContext(roots: [ResourceTestSupport.projectSkillsRoot])
-        let path = ResourceTestSupport.systemFilePath
-
-        let output = try await ReadResource(id: Self.sampleID, path: path).execute(in: context)
-
-        #expect(output == .corrective(ResourcePathRules.deniedMessage(path: path)))
     }
 
     // MARK: - Binary files

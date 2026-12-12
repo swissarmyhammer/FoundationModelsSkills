@@ -1,8 +1,8 @@
 import Foundation
 import FoundationModelsExtras
 
-/// A refused call on a skill: a write of `SkillWriter`, or a path that a read
-/// of a file of a skill cannot reach. A refused call changes no file.
+/// A refused call on a skill: a write of `SkillWriter`. A refused call
+/// changes no file.
 ///
 /// Each refusal is one value with two texts (Extras `docs/SHARED-SURFACES.md`,
 /// "The two-part error"): ``message`` for a PERSON, in Apple's style, with no
@@ -46,9 +46,6 @@ enum SkillRefusal: CodedError, Equatable {
     /// `INVALID_SKILL`: the `SKILL.md` would load with a warning or a skip,
     /// or a template of it has a wrong syntax. `problems` tells each one.
     case invalidFile(name: String, problems: [String])
-
-    /// `INVALID_SKILL`: the path leaves the skill folder.
-    case deniedPath(String)
 
     /// `INVALID_SKILL`: a removal of a tag that only `metadata.tags` of a
     /// writable `SKILL.md` has (rule d2 of the tags design).
@@ -96,7 +93,7 @@ enum SkillRefusal: CodedError, Equatable {
     var code: String {
         switch self {
         case .invalidName, .missingLayer, .fieldConflict, .missingDescription, .noChange, .invalidFile,
-            .deniedPath, .nestedTag, .readOnlyTag, .noIDs:
+            .nestedTag, .readOnlyTag, .noIDs:
             Self.catalogCodes.invalid
         case .skillExists, .occupiedLayer: Self.catalogCodes.exists
         case .readOnly: Self.catalogCodes.readOnly

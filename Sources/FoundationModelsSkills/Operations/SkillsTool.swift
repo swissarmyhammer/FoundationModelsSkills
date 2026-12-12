@@ -75,13 +75,13 @@ public enum SkillsTool {
     ///   expected for this fixed operation set, but propagated per
     ///   `OperationTool.init`'s contract); rethrows `GenerationSchema.SchemaError`
     ///   on any other schema-fusion failure, and an error of the GraphQL
-    ///   schema builder from `SkillsGraph.init(context:descriptors:)`.
+    ///   schema builder from `SkillsGraph.init(context:)`.
     public static func make(
         context: SkillsToolContext, catalogCharacterLimit: Int? = nil
     ) throws -> SkillsCatalogTool {
         let catalog = context.visibleSkills
         let descriptors = try operationDescriptors(for: context)
-        let skillsGraph = try SkillsGraph(context: context, descriptors: descriptors)
+        let skillsGraph = try SkillsGraph(context: context)
         let groupGuidance = skillsGraph.catalogGroup.toolGuidance(operations: descriptors)
         return try SkillsCatalogTool(
             context: context, name: toolName,
@@ -92,9 +92,7 @@ public enum SkillsTool {
     }
 
     /// The descriptors of the operations of the tool in the mode of
-    /// `context`, with the facts of each operation and the aliases of its
-    /// parameters: for an endpoint that a caller makes with no tool
-    /// (`SkillsGraph(registry:)`), and for the endpoint and the guidance lines
+    /// `context`, with the aliases of its parameters: for the guidance lines
     /// of `make(context:)`, which it needs before the tool exists.
     ///
     /// - Parameter context: The context of the tool.
@@ -105,18 +103,6 @@ public enum SkillsTool {
             name: toolName, description: "", context: context, operations: operations(for: context.mode),
             resolver: makeResolver()
         ).operationDescriptors
-    }
-
-    /// The descriptors of the operations of the tool in `mode`, with no
-    /// context and no tool: for the schema-only group
-    /// (`SkillsGraph.schemaOnlyGroup(mode:)`), which opens no registry. They
-    /// are the descriptors of `operationDescriptors(for:)` for a context in
-    /// the same mode.
-    ///
-    /// - Parameter mode: The mode of the tools of the host.
-    /// - Returns: The descriptors, in schema order.
-    internal static func operationDescriptors(for mode: ToolMode) -> [OperationDescriptor] {
-        OperationDescriptor.descriptors(of: operations(for: mode), resolver: makeResolver())
     }
 
     /// The operations of the tool in `mode`, in schema order.

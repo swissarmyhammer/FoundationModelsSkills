@@ -18,18 +18,23 @@ import FoundationModelsExtras
 /// Step 1 searches only the directories of the skill whose layer is in the
 /// partial scope of the winning layer: the winning marketplace layer plus the
 /// local layers, or the local layers only. That is the same scope that the
-/// stenciled stack applies to the `_partials/` search. Thus a trusted
+/// stenciled stack applies to the `_partials/` search. Thus a
 /// `.defaults` skill never includes a file that only a marketplace layer
 /// gives.
 ///
 /// This type opens no file. The resolver asks a `DotfolderStack` of
 /// `FoundationModelsExtras` for the text, and that stack applies its text
-/// check and its symbolic-link confinement to each read. The stenciled stack
-/// renders the text of the resolver the same as a partial: the same
-/// variables, trust, limits and include-depth limit.
+/// check to each read. The stenciled stack renders the text of the resolver the
+/// same as a partial: the same variables, limits and include-depth limit.
 internal enum SkillFileInclude {
     /// The separator of the components of an include name.
     private static let pathSeparator: Character = "/"
+
+    /// The character that starts a path of the home folder.
+    private static let homePrefix: Character = "~"
+
+    /// The name of the component that goes up one folder.
+    private static let parentComponent = ".."
 
     /// The resolver that gives the text of a file of the skill that an
     /// `{% include %}` names.
@@ -56,8 +61,8 @@ internal enum SkillFileInclude {
     ///
     /// The name must:
     ///
-    /// - pass `ResourcePathRules.isWellFormedRelativePath(_:)` (not empty,
-    ///   not absolute, no `..` component);
+    /// - be a relative path: not empty, not starting with `/` or `~`, and
+    ///   with no `..` component;
     /// - hold a minimum of one `/`, thus a bare partial name never names a
     ///   file of the skill;
     /// - not name `SKILL.md` of the skill;
@@ -67,11 +72,14 @@ internal enum SkillFileInclude {
     /// - Parameter name: The include name as the template wrote it.
     /// - Returns: Whether step 1 may search for `name`.
     internal static func isSkillFileName(_ name: String) -> Bool {
-        guard ResourcePathRules.isWellFormedRelativePath(name), name.contains(pathSeparator) else {
+        guard let first = name.first, first != pathSeparator, first != homePrefix, name.contains(pathSeparator)
+        else {
             return false
         }
         let components = name.split(separator: pathSeparator).map(String.init)
-        guard components != [SkillDiscovery.skillFileName] else { return false }
+        guard !components.contains(parentComponent), components != [SkillDiscovery.skillFileName] else {
+            return false
+        }
         return !ResourcePathRules.hasHiddenComponent(name)
     }
 

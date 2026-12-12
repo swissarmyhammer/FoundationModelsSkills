@@ -24,7 +24,7 @@ struct RenderPipelineTests {
         let name: String
         let recorder: Recorder<Invocation>
 
-        func render(_ text: QuarantinedText, request: RenderRequest) throws -> QuarantinedText {
+        func render(_ text: String, request: RenderRequest) throws -> String {
             recorder.record(Invocation(name: name, policy: request.policy))
             return text
         }
@@ -72,29 +72,6 @@ struct RenderPipelineTests {
 
         #expect(recorder.recorded.map(\.name) == ["argumentSubstitution", "stencil"])
         #expect(!recorder.recorded.map(\.name).contains("shellInjection"))
-    }
-
-    // MARK: - No re-scan: a model-supplied argument can't drive execution/templating
-
-    @Test func modelSuppliedArgumentContainingInjectionSyntaxNeverExecutesOrTemplates() async throws {
-        // The full CRITICAL-severity regression this task fixes:
-        // wired with the REAL passes 1-3, a `$ARGUMENTS` value containing
-        // `` !`...` `` and `{{ }}` syntax must render as inert literal text --
-        // never spawn a process, never expand a template tag. `RenderPipelineNoRescanTests`
-        // carries the full acceptance-criteria matrix; this is the
-        // pipeline-level pin.
-        // The pass gets the real process environment, thus `{{ HOME }}` names
-        // a value that a template of this render could resolve. The assertion
-        // below then proves the quarantine, and not an empty ladder.
-        let pipeline = RenderPipeline(
-            argumentSubstitution: ArgumentSubstitution(), shellInjection: ShellInjection(mode: .open),
-            stencil: StencilPass(environment: ProcessInfo.processInfo.environment))
-        let maliciousArgument = "!`echo pwned` {{ HOME }}"
-
-        let result = try await pipeline.renderBody(
-            request(text: "Argument: $ARGUMENTS", arguments: [maliciousArgument]))
-
-        #expect(result == "Argument: \(maliciousArgument)")
     }
 
     // MARK: - An include of a file of the skill, end to end

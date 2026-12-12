@@ -233,27 +233,15 @@ struct SkillsGraphResolver: Sendable {
     /// tool.
     let toolContext: SkillsToolContext
 
-    /// The reader of the change log. Each viewer of the endpoint sees each
-    /// skill, thus each viewer is trusted, and gets the plain cursors of the
-    /// log.
-    private static let audience = ChangeLogAudience<String>.trusted
-
     /// The change log that `SkillChangeFeed` fills from the reloads of
     /// ``registry``, keyed by the skill id.
     let changeLog: KeyedChangeLog<ChangedIDs, String>
 
     /// Resolves `Query.cursor`.
     ///
-    /// The error of the log goes to the caller as the error of the field. A
-    /// trusted cursor is plain text, and only the seal of a restricted cursor
-    /// can fail, thus the endpoint does not expect the error. The field does
-    /// not give a cursor in its place: a wrong cursor makes the client miss
-    /// changes.
-    ///
     /// - Returns: The cursor of the newest change of the skills.
-    /// - Throws: The error of `KeyedChangeLog.cursor(for:)`.
-    func cursor(context _: SkillsGraphContext, arguments _: NoArguments) async throws -> String {
-        try await changeLog.cursor(for: Self.audience)
+    func cursor(context _: SkillsGraphContext, arguments _: NoArguments) async -> String {
+        await changeLog.cursor
     }
 
     /// Resolves the source stream of `Subscription.changes`.
@@ -266,7 +254,7 @@ struct SkillsGraphResolver: Sendable {
     func changes(
         context _: SkillsGraphContext, arguments: SkillsGraphChangesArguments
     ) async -> KeyedChangeLog<ChangedIDs, String>.Changes {
-        await changeLog.changes(after: arguments.after, for: Self.audience)
+        await changeLog.changes(after: arguments.after)
     }
 
     /// Resolves `Query.skills`.
@@ -556,7 +544,7 @@ struct SkillsGraphAPI: API {
                 }
                 .description(
                     "The lines of one file of a skill, as the file has them, not rendered. "
-                        + "Gives NOT_FOUND for an unknown id or file, and INVALID_SKILL for a path outside the skill or a file that cannot be read.")
+                        + "Gives NOT_FOUND for an unknown id or file, and INVALID_SKILL for a file that cannot be read.")
                 Field("skill", at: SkillsGraphResolver.skill) {
                     Argument("id", at: \.id).description("The id of the skill, which is its name.")
                 }
@@ -646,8 +634,8 @@ struct SkillsGraphAPI: API {
                     Argument("input", at: \.input).description("The script to run.")
                 }
                 .description(
-                    "Runs a script of a skill, with the gates of the tool: the tool mode, the grant of the skill "
-                        + "and the trust of the host. Gives NOT_FOUND, INVALID_SKILL or SCRIPT_REFUSED.")
+                    "Runs a script of a skill, with the gates of the tool: the tool mode and the grant of the skill. "
+                        + "Gives NOT_FOUND, INVALID_SKILL or SCRIPT_REFUSED.")
             }
     }
 }

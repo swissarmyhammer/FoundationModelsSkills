@@ -6,9 +6,8 @@ import Operations
 /// The outcome of a `read resource` operation: either the sliced content,
 /// the binary result, or a corrective message.
 ///
-/// An unknown/stale/model-hidden `id`, a path confinement violation, or an
-/// unreadable file are the conditions `ReadResource.execute(in:)` fails
-/// correctively on. A file that is not UTF-8 text is not a failure: it gives the binary
+/// An unknown/stale/model-hidden `id`, or an unreadable file, are the
+/// conditions `ReadResource.execute(in:)` fails correctively on. A file that is not UTF-8 text is not a failure: it gives the binary
 /// result.
 public typealias ReadResourceOutput = CorrectiveOutcome<ReadResourceResult>
 
@@ -165,14 +164,13 @@ public struct ReadResource: OperationDefinition {
     /// operation gave the model.
     /// `ResourceIDLookup.withResolvedPath(_:id:context:whenResolved:)` then
     /// gives the path relative to a layer directory of the skill, and the
-    /// read and the result use that relative path. An absolute path that no
-    /// layer directory of the skill holds is denied.
+    /// read and the result use that relative path.
     ///
     /// - Parameter context: The shared context supplying the model-visible
     ///   registry.
     /// - Returns: `.success(_:)` carrying the sliced content, or the binary
     ///   result for a file that is not UTF-8 text; `.corrective(_:)` for an
-    ///   unusable id, a confinement violation, or an unreadable file.
+    ///   unusable id, or an unreadable file.
     /// - Throws: The error of the token counter of the host, which makes the
     ///   content fit in the context of the model.
     public func execute(in context: SkillsToolContext) async throws -> ReadResourceOutput {
@@ -249,11 +247,11 @@ public struct ReadResource: OperationDefinition {
     ///     name it.
     ///   - overlay: The combined view of the layer directories of the skill.
     /// - Returns: `.success(_:)` carrying the sliced content, or the binary
-    ///   result for a file that is not UTF-8 text; `.corrective(_:)` for a
-    ///   confinement violation or an unreadable file.
+    ///   result for a file that is not UTF-8 text; `.corrective(_:)` for an
+    ///   unreadable file.
     internal func read(_ relativePath: String, in overlay: SkillOverlay) -> ReadResourceOutput {
         guard let winningCopy = overlay.resolve(relativePath) else {
-            return .corrective(Self.unresolvedMessage(path: relativePath, in: overlay))
+            return .corrective(Self.unreadableMessage(path: relativePath))
         }
         guard let statedSize = overlay.size(of: relativePath) else {
             return .corrective(Self.unreadableMessage(path: relativePath))
@@ -290,22 +288,7 @@ public struct ReadResource: OperationDefinition {
             end: window.first + lines.count - 1, totalLines: totalLines)
     }
 
-    /// The corrective message for a `path` the combined view gave no copy of.
-    ///
-    /// The view gives no copy for two different reasons, and the caller must
-    /// hear which one: a path that leaves the skill is denied, and a path the
-    /// skill confines but no layer holds could not be read.
-    ///
-    /// - Parameters:
-    ///   - path: The path that gave no copy.
-    ///   - overlay: The combined view of the layer directories of the skill.
-    /// - Returns: The corrective message.
-    private static func unresolvedMessage(path: String, in overlay: SkillOverlay) -> String {
-        overlay.confines(path)
-            ? Self.unreadableMessage(path: path) : ResourcePathRules.deniedMessage(path: path)
-    }
-
-    /// The corrective message for a confined `path` that could not be read.
+    /// The corrective message for a `path` that could not be read.
     ///
     /// - Parameter path: The path that could not be read.
     /// - Returns: The corrective message.

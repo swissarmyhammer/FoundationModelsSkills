@@ -81,9 +81,6 @@ public struct AddSkill: OperationDefinition {
         self.layer = layer
     }
 
-    /// What the operation does, for the deny rules: `[.change]`. It writes a new skill folder and its `SKILL.md`.
-    public static let facts: [Fact] = [.change]
-
     /// The action this operation performs: `"add"`.
     public static let verb = "add"
 

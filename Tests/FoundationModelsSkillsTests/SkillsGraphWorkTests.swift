@@ -6,7 +6,7 @@ import Testing
 
 /// The mutations `useSkill` and `runScript` of the `skills` endpoint: the
 /// same result as `use skill` and `run script` of the tool, with the same
-/// gates, and the field marks that name their operations and facts.
+/// gates.
 struct SkillsGraphWorkTests {
     /// The skill with a granted script.
     private static let grantedID = "granted"
@@ -123,65 +123,5 @@ struct SkillsGraphWorkTests {
 
         #expect(open.graph.schema.contains("runScript("))
         #expect(!sandboxed.graph.schema.contains("runScript("))
-        #expect(sandboxed.graph.fieldMarks["Mutation.runScript"] == nil)
-    }
-
-    // MARK: - The marks
-
-    /// The marks name the facts of each operation: each fact for the work of
-    /// `run script` and `use skill` in the open mode, `change` for `trash
-    /// skill` and `restore skill`, `delete` for `empty trash`, and `read` for
-    /// `use skill` in the sandboxed mode.
-    @Test func theMarksNameTheFactsOfEachOperation() throws {
-        let open = try Fixture()
-        defer { open.remove() }
-        let sandboxed = try Fixture(mode: .sandboxed)
-        defer { sandboxed.remove() }
-
-        let marks = open.graph.fieldMarks
-        #expect(marks["Mutation.runScript"]?.operation?.facts == OperationFact.allCases)
-        #expect(marks["Mutation.useSkill"]?.operation?.facts == OperationFact.allCases)
-        #expect(marks["Mutation.trashSkill"]?.operation?.facts == [.change])
-        #expect(marks["Mutation.restoreSkill"]?.operation?.facts == [.change])
-        #expect(marks["Mutation.emptyTrash"]?.operation?.facts == [.delete])
-        #expect(marks["Mutation.addSkill"]?.operation?.facts == [.change])
-        #expect(sandboxed.graph.fieldMarks["Mutation.useSkill"]?.operation?.facts == [.read])
-    }
-
-    /// The operations of the tool that have no root field of their own:
-    /// the catalog contract puts `enable <noun>` and `disable <noun>` in the
-    /// field `enabled` of the input of `update<Noun>`, and `tag <noun>` and
-    /// `untag <noun>` in the fields `addTags` and `removeTags`.
-    private static let operationsWithNoField: [GraphQLOperationException] = [
-        .operation("enable skill", reason: "the field enabled of the input of updateSkill does it (catalog contract)"),
-        .operation("disable skill", reason: "the field enabled of the input of updateSkill does it (catalog contract)"),
-        .operation("tag skill", reason: "the field addTags of the input of updateSkill does it (catalog contract)"),
-        .operation("untag skill", reason: "the field removeTags of the input of updateSkill does it (catalog contract)"),
-    ]
-
-    /// The statement of the one read-only operation on a mutation: in the
-    /// sandboxed mode `use skill` starts no process and only reads, and
-    /// `useSkill` is one mutation in both modes (decision of the
-    /// coordinator, 2026-12-07, option A).
-    private static let readOnlyUseSkill = GraphQLOperationException.readOnlyMutation(
-        "use skill",
-        reason: "useSkill is one mutation in both modes; in the open mode the render runs the shell commands of "
-            + "the body, and in the sandboxed mode it starts no process and only reads")
-
-    /// The check of Extras finds each operation of the tool on its root
-    /// field, with its facts and its names, in each mode. Only the sandboxed
-    /// mode states the read-only `use skill` on the mutation `useSkill`: in
-    /// the open mode the operation is not read-only, and the statement would
-    /// be a problem.
-    @Test(arguments: [ToolMode.open, .sandboxed])
-    func eachOperationHasItsField(mode: ToolMode) throws {
-        let fixture = try Fixture(mode: mode)
-        defer { fixture.remove() }
-        let exceptions = Self.operationsWithNoField + (mode == .sandboxed ? [Self.readOnlyUseSkill] : [])
-
-        let problems = GraphQLCatalogConformance.operationFieldProblems(
-            tool: fixture.tool, endpoint: fixture.graph, exceptions: exceptions)
-
-        #expect(problems == [])
     }
 }

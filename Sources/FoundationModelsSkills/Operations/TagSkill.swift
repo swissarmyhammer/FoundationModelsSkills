@@ -37,9 +37,6 @@ public struct TagSkill: OperationDefinition {
         self.tags = tags
     }
 
-    /// What the operation does, for the deny rules: `[.change]`. It writes the tags of a skill.
-    public static let facts: [Fact] = [.change]
-
     /// The action this operation performs: `"tag"`.
     public static let verb = "tag"
 

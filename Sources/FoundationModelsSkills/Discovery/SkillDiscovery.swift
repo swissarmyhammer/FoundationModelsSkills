@@ -48,9 +48,8 @@ public struct SkillDiscovery: Sendable {
     /// roots and no layers.
     ///
     /// Each root becomes a `.project` layer, the source `SkillsRegistry`
-    /// gives a bare root as well: a bare `[URL]` carries no trust signal of
-    /// its own, and `.project` is the local source that the render policy of
-    /// the host then gates.
+    /// gives a bare root as well: a bare `[URL]` carries no source of its
+    /// own.
     ///
     /// - Parameter roots: The layer roots to discover over, lowest precedence
     ///   first.

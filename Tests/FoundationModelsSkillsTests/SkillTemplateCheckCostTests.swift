@@ -55,16 +55,14 @@ struct SkillTemplateCheckCostTests {
         #expect(fixture.registry.syntaxLexCount - afterContents == Self.taggedIDs.count)
     }
 
-    /// The precheck: only the source text of an `.original` span counts, and
-    /// each of the three tag starts counts.
+    /// The precheck: each of the three tag starts counts.
     @Test(arguments: [
-        (QuarantinedText(original: "Plain text, { and } and %."), false),
-        (QuarantinedText(original: "A {{ value }}."), true),
-        (QuarantinedText(original: "A {% if x %}y{% endif %}."), true),
-        (QuarantinedText(original: "A {# note #}."), true),
-        (QuarantinedText(spans: [.original("Out: "), .quarantined("{{ not a tag }}")]), false),
+        ("Plain text, { and } and %.", false),
+        ("A {{ value }}.", true),
+        ("A {% if x %}y{% endif %}.", true),
+        ("A {# note #}.", true),
     ])
-    func theTagPrecheck(text: QuarantinedText, holdsTag: Bool) {
+    func theTagPrecheck(text: String, holdsTag: Bool) {
         #expect(StencilPass.holdsTagStart(text) == holdsTag)
     }
 

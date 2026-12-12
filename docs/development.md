@@ -70,7 +70,7 @@
   | # | where | what does the work |
   |---|---|---|
   | 1 | Marketplaces | `Marketplace` — fetch a marketplace, and materialize a layer root |
-  | 2 | Extras | `DotfolderStack` — find a file in the combined view; say which layer gave it; confine the path |
+  | 2 | Extras | `DotfolderStack` — find a file in the combined view; say which layer gave it |
   | 3 | Extras | `DotfolderStackWatch` — say that a layer root changed, over the one `DotfolderWatchService` of the host |
   | 4 | Extras | `FrontmatterDocumentStack` — split the frontmatter from the body |
   | 5 | Extras | `StenciledDotfolderStack` — Stencil, with the trust and the partial scope of the layer |

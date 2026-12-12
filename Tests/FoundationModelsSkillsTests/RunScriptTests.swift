@@ -8,9 +8,9 @@ import Testing
 
 @testable import FoundationModelsSkills
 
-/// Tests for the `run script` operation: the triple gate,
+/// Tests for the `run script` operation: the two gates,
 /// unknown/model-hidden id correctives, the two path guards (`scripts/`
-/// prefix, then confinement), the absolute paths, the direct-exec
+/// prefix), the absolute paths, the direct-exec
 /// eligibility check (executable bit + shebang), process-group timeout kill, the
 /// failed-to-start branch of `RunScript`, the `generatedContent`
 /// round trip, and a golden result against the static `release-notes`
@@ -69,7 +69,7 @@ struct RunScriptTests {
             (name: "a valid id and path", id: "release-notes", path: "scripts/build.sh"),
             (name: "an unknown id", id: "does-not-exist", path: "scripts/build.sh"),
             (name: "a path not under scripts/", id: "release-notes", path: "references/changelog.md"),
-            (name: "a path confinement escape", id: "release-notes", path: "../../etc/passwd"),
+            (name: "a path that walks up", id: "release-notes", path: "../../etc/passwd"),
             (name: "an absolute path outside the skill", id: "release-notes", path: ResourceTestSupport.systemFilePath),
             (
                 name: "an absolute path in the skill", id: "release-notes",
@@ -227,7 +227,7 @@ struct RunScriptTests {
         #expect(message.contains("deploy"))
     }
 
-    // MARK: - Path guards: the `scripts/` prefix check precedes confinement
+    // MARK: - Path guards: the `scripts/` prefix check
 
     /// Both guards sit past gate 1 (host policy), the id lookup, and before
     /// the grant check, so the fixture enables script execution (the default
@@ -235,18 +235,12 @@ struct RunScriptTests {
     /// guard reads the `path` string before any filesystem access, so no
     /// script file needs to exist for either corrective to fire.
     @Test(
-        "under a full grant, a path outside scripts/ draws the not-runnable corrective, and a scripts/-prefixed escape draws the confinement one",
+        "under a full grant, a path outside scripts/ draws the not-runnable corrective",
         arguments: [
             (
                 name: "a script at the skill root, not under scripts/",
                 path: "hello.sh",
                 expected: "The path `hello.sh` is not runnable: `run script` only executes files under `scripts/`."
-            ),
-            (
-                name: "a scripts/-prefixed path that escapes the skill directory",
-                path: "scripts/../../outside.sh",
-                expected:
-                    "The path `scripts/../../outside.sh` is not accessible: it must resolve to a location inside the skill directory."
             ),
         ])
     func pathGuardsFireInOrderUnderAFullGrant(name: String, path: String, expected: String) async throws {
@@ -288,15 +282,6 @@ struct RunScriptTests {
             ResourceTestSupport.successResult(of: output), "expected a success outcome, got \(output)")
         #expect(result.status == "completed")
         #expect(result.path == Self.fixtureScriptPath)
-    }
-
-    /// The denied corrective names the path that the model gave.
-    @Test func anAbsolutePathOutsideTheSkillDrawsTheDeniedCorrective() async throws {
-        let path = ResourceTestSupport.systemFilePath
-
-        let output = try await RunScript(id: Self.fixtureSkillID, path: path).execute(in: Self.makeContext())
-
-        #expect(ResourceTestSupport.correctiveMessage(of: output) == ResourcePathRules.deniedMessage(path: path))
     }
 
     // MARK: - Direct-exec eligibility: executable bit + shebang

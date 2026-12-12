@@ -75,7 +75,6 @@ struct SkillsGraphGroupTests {
                     query: ["listResources": "listResources", "readResource": "readResource"],
                     mutation: [:]))
         #expect(group.feeds == ["skillsChanged": "changes"])
-        #expect(group.fieldMarks == fixture.graph.fieldMarks)
     }
 
     /// A skill has no standard field `enable`, `disable` or `remove`:

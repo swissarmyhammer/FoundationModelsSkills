@@ -83,42 +83,6 @@ struct SkillsRegistryTests {
         #expect(Set(viaStack.commandListing().map(\.id)) == Set(viaRoots.commandListing().map(\.id)))
     }
 
-    @Test func stackConvenienceInitRendersTheDefaultsLayerTrustedUnlikeTheSameDirectoryPassedAsABareRoot()
-        throws
-    {
-        let defaultsDirectory = try Self.makeTempDirectory()
-        defer { try? FileManager.default.removeItem(at: defaultsDirectory) }
-        try Self.writeMetadataRenderFailureSkill(in: defaultsDirectory)
-
-        // Same directory, two construction paths: `init(stack:)` preserves
-        // this layer's `.defaults` tag (renders trusted, so `| uppercase`
-        // succeeds); `init(roots:)` has no such signal from a bare `[URL]`
-        // (renders untrusted, so it falls back to raw text, matching
-        // `metadataRenderFailureFallsBackToUnrenderedTextRatherThanThrowing`).
-        var stack = DotfolderStack(
-            name: "skills", workingDirectory: try Self.makeTempDirectory(),
-            defaultsDirectory: defaultsDirectory, userDirectory: try Self.makeTempDirectory())
-        defer {
-            for layer in stack.layers { try? FileManager.default.removeItem(at: layer.root) }
-        }
-        // `DotfolderStack.init` always appends a user and project layer even
-        // though this test only cares about the defaults one; harmless
-        // (both roots stay empty) but tidied up above regardless.
-        stack.layers = [DotfolderStack.Layer(source: .defaults, root: defaultsDirectory)]
-
-        let viaStack = SkillsRegistry(stack: stack, mode: .open, watch: .none)
-        let viaRoots = SkillsRegistry(roots: [defaultsDirectory], mode: .open, watch: .none)
-
-        let expectedWorkingDirectory = FileManager.default.currentDirectoryPath
-        let stackEntry = try #require(viaStack.metadata().first { $0.id == "metadata-render-failure" })
-        #expect(
-            stackEntry.metadata["filtered-value"]
-                == .string("will-fail=\(expectedWorkingDirectory.uppercased())"))
-
-        let rootsEntry = try #require(viaRoots.metadata().first { $0.id == "metadata-render-failure" })
-        #expect(rootsEntry.metadata["filtered-value"] == .string("will-fail={{ working_directory | uppercase }}"))
-    }
-
     // MARK: - Visibility matrix (the four-row table)
 
     /// One row of the visibility table, expressed as a fixture
@@ -348,10 +312,9 @@ struct SkillsRegistryTests {
     // MARK: - metadata() render failure falls back to unrendered text
 
     /// Writes a `SKILL.md` under `root` whose `metadata.filtered-value:`
-    /// uses a real Stencil filter (`uppercase`) that untrusted rendering's
-    /// empty filter whitelist genuinely rejects -- unlike
+    /// uses a filter that Stencil does not have -- unlike
     /// `writeMetadataTemplatingSkill(in:)`'s inert shell-injection syntax,
-    /// this is a syntactically valid template that fails to render, proving
+    /// this is a template that fails to render, proving
     /// `renderedMetadataText(text:entry:)`'s `try?` fallback path is reached
     /// by an actual failure, not merely syntax Stencil never recognized in
     /// the first place.
@@ -367,7 +330,7 @@ struct SkillsRegistryTests {
                 name: metadata-render-failure
                 description: A registry test fixture proving a genuine render failure falls back to raw text.
                 metadata:
-                  filtered-value: "will-fail={{ working_directory | uppercase }}"
+                  filtered-value: "will-fail={{ working_directory | noSuchFilter }}"
                 ---
                 Body text, unused by this fixture's own tests.
                 """,
@@ -379,14 +342,9 @@ struct SkillsRegistryTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try Self.writeMetadataRenderFailureSkill(in: root)
 
-        // `init(roots:)` renders every layer untrusted (no `.defaults`
-        // signal available from a bare `[URL]`), and untrusted rendering's
-        // filter whitelist starts empty -- `| uppercase` is a real Stencil
-        // filter that would succeed under `.trusted`, so this genuinely
-        // fails here rather than never having been valid syntax.
         let registry = SkillsRegistry(roots: [root], mode: .open, watch: .none)
         let entry = try #require(registry.metadata().first { $0.id == "metadata-render-failure" })
-        #expect(entry.metadata["filtered-value"] == .string("will-fail={{ working_directory | uppercase }}"))
+        #expect(entry.metadata["filtered-value"] == .string("will-fail={{ working_directory | noSuchFilter }}"))
     }
 
     // MARK: - preload composes independently of model/user visibility

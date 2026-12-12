@@ -7,13 +7,9 @@ import FoundationModelsExtras
 /// This pass holds no Stencil work of its own. For each render it makes a
 /// stenciled stack over the layer roots of the host, gives it the variables
 /// of that render, and calls `render(_:in:)` with the layer that won the
-/// skill. The stack takes the trust from that layer -- a `.defaults` layer
-/// renders trusted, and each other layer, a marketplace layer included,
-/// renders untrusted -- it scopes the `{% include %}` partials to that layer
-/// plus the local layers, and it gives each `.quarantined` span to Stencil
-/// as a value, never as template text. Thus a `{{ x }}` inside a value that
-/// pass 1 or pass 2 spliced in comes out as it stands, and the whole text is
-/// still ONE template, under ONE set of the limits of an untrusted render.
+/// skill. The stack scopes the `{% include %}` partials to that layer plus
+/// the local layers, and the whole text is ONE template, under ONE set of the
+/// limits of the render.
 ///
 /// An `{% include %}` can also name a file of the skill. This pass gives the
 /// include resolver of `SkillFileInclude` to the include hook of the
@@ -114,63 +110,53 @@ public struct StencilPass: RenderPass {
         self.makeStack = makeStack
     }
 
-    /// Renders `text` as ONE Stencil template, with the trust and the
-    /// partial scope of `request.winningLayer`.
+    /// Renders `text` as ONE Stencil template, with the partial scope of
+    /// `request.winningLayer`.
     ///
     /// - Parameters:
     ///   - text: The input text -- the output of pass 2 for a body render,
     ///     and the output of pass 1 for a metadata render, since this pass
     ///     always runs last in both pass-sets.
     ///   - request: The render request this pass runs under. `winningLayer`
-    ///     gives the trust and the partial scope, `arguments` with
-    ///     `argumentNames` give the named arguments of the skill, and
-    ///     `contributingDirectories` gives the files of the skill that an
-    ///     `{% include %}` can name.
-    /// - Returns: The rendered text as one `.quarantined` span: each byte of
-    ///   it is the output of this pass, which no later pass may scan.
+    ///     gives the partial scope, `arguments` with `argumentNames` give the
+    ///     named arguments of the skill, and `contributingDirectories` gives
+    ///     the files of the skill that an `{% include %}` can name.
+    /// - Returns: The rendered text.
     /// - Throws: The render failure of the stenciled stack, when Stencil
-    ///   cannot parse or render the template, when the checks of an
-    ///   untrusted render refuse it, or when a `.quarantined` span sits
-    ///   inside an open Stencil delimiter.
-    public func render(_ text: QuarantinedText, request: RenderRequest) throws -> QuarantinedText {
-        let rendered = try stack(for: request).render(text, in: request.winningLayer)
-        return QuarantinedText(spans: [.quarantined(rendered)])
+    ///   cannot parse or render the template.
+    public func render(_ text: String, request: RenderRequest) throws -> String {
+        try stack(for: request).render(text, in: request.winningLayer)
     }
 
-    /// Checks the syntax of `text` with the trust of `request.winningLayer`,
-    /// and stops after the parse. It opens no partial.
+    /// Checks the syntax of `text`, and stops after the parse. It opens no
+    /// partial.
     ///
     /// - Parameters:
     ///   - text: The input text of this pass.
     ///   - request: The render request of the text.
     /// - Throws: The error that the render gives for the same syntax fault.
     ///
-    /// A text with no tag start in its source text has no template syntax,
-    /// thus it can have no syntax fault, and the check returns with no lex.
-    /// The lex of Stencil is the cost of a load: most bodies have no tag.
-    func checkSyntax(of text: QuarantinedText, request: RenderRequest) throws {
+    /// A text with no tag start has no template syntax, thus it can have no
+    /// syntax fault, and the check returns with no lex. The lex of Stencil is
+    /// the cost of a load: most bodies have no tag.
+    func checkSyntax(of text: String, request: RenderRequest) throws {
         guard Self.holdsTagStart(text) else { return }
         syntaxLexCount.add()
-        try stack(for: request).checkSyntax(text, in: request.winningLayer)
+        try stack(for: request).checkSyntax(text)
     }
 
     /// The starts of a Stencil tag: a variable, a block and a comment.
     static let tagStarts = ["{{", "{%", "{#"]
 
-    /// Tells if the source text of `text` holds the start of a Stencil tag.
+    /// Tells if `text` holds the start of a Stencil tag.
     ///
-    /// Only an `.original` span is template text: the stenciled stack gives
-    /// each `.quarantined` span to Stencil as a value. The lexer of Stencil
-    /// starts a token only at a tag start, thus a text with none is plain
-    /// text.
+    /// The lexer of Stencil starts a token only at a tag start, thus a text
+    /// with none is plain text.
     ///
     /// - Parameter text: The text of the check.
-    /// - Returns: `true` when an `.original` span holds `{{`, `{%` or `{#`.
-    static func holdsTagStart(_ text: QuarantinedText) -> Bool {
-        text.spans.contains { span in
-            guard case .original(let source) = span else { return false }
-            return tagStarts.contains { source.contains($0) }
-        }
+    /// - Returns: `true` when `text` holds `{{`, `{%` or `{#`.
+    static func holdsTagStart(_ text: String) -> Bool {
+        tagStarts.contains { text.contains($0) }
     }
 
     /// Makes the stenciled stack of one request.

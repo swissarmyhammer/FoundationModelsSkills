@@ -162,7 +162,7 @@ public struct SkillsRegistry: Sendable {
     /// `init(stack:mode:policy:watch:templateContext:)` keep the source of each
     /// layer that they get. `init(roots:mode:policy:watch:templateContext:)` gets
     /// bare roots, which carry no source, thus it labels each root
-    /// `.project` (`untrustedLayers(for:)`), and such a registry has no
+    /// `.project` (`projectLayers(for:)`), and such a registry has no
     /// `.user` layer. A marketplace-backed registry holds the marketplace
     /// layers of its first plan in front of the local layers.
     ///
@@ -531,7 +531,7 @@ public struct SkillsRegistry: Sendable {
 
     // MARK: - The public initializers
 
-    /// Creates a registry over `roots`, each one an untrusted layer, lowest
+    /// Creates a registry over `roots`, each one a `.project` layer, lowest
     /// precedence first, and builds its catalog once, immediately.
     ///
     /// With `.service`, the registry watches each root and rebuilds its
@@ -552,7 +552,7 @@ public struct SkillsRegistry: Sendable {
         watch: Watch, templateContext: [String: TemplateValue] = [:]
     ) {
         self.init(
-            layers: Self.untrustedLayers(for: roots), mode: mode, policy: policy, watch: watch,
+            layers: Self.projectLayers(for: roots), mode: mode, policy: policy, watch: watch,
             templateContext: templateContext)
     }
 
@@ -824,15 +824,14 @@ public struct SkillsRegistry: Sendable {
         reloadCoordinator = base.reloadCoordinator
     }
 
-    /// Wraps every root in a `DotfolderStack.Layer` under Stencil's
-    /// untrusted source, so `StencilPass` (partials resolution and the
-    /// per-skill trust lookup) and each catalog entry's `winningLayer` have
-    /// a `Layer` to work with despite a bare `roots` list carrying no trust
-    /// signal of its own.
+    /// Wraps every root in a `.project` `DotfolderStack.Layer`, so
+    /// `StencilPass` (partials resolution) and each catalog entry's
+    /// `winningLayer` have a `Layer` to work with despite a bare `roots`
+    /// list carrying no source of its own.
     ///
     /// - Parameter roots: The layer roots to wrap, in the order given.
-    /// - Returns: One untrusted `Layer` per root, same order.
-    private static func untrustedLayers(for roots: [URL]) -> [DotfolderStack.Layer] {
+    /// - Returns: One `.project` `Layer` per root, same order.
+    private static func projectLayers(for roots: [URL]) -> [DotfolderStack.Layer] {
         roots.map { DotfolderStack.Layer(source: .project, root: $0) }
     }
 
@@ -1527,8 +1526,7 @@ public struct SkillsRegistry: Sendable {
     /// - Parameters:
     ///   - skill: The skill.
     ///   - folder: The folder of the skill.
-    ///   - layer: The layer of the write. Its trust decides which tags and
-    ///     filters the check permits.
+    ///   - layer: The layer of the write, which gives the partial scope.
     /// - Returns: One text for each wrong template: the name of the template,
     ///   and the cause.
     func templateProblems(of skill: ValidatedSkill, in folder: URL, layer: DotfolderStack.Layer) -> [String] {

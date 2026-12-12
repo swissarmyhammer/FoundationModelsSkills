@@ -176,7 +176,7 @@ struct LoadingBoundaryTests {
             exemptFiles: []),
         Rule(
             name: "resolvingSymlinksInPath",
-            reason: "the stack of Extras confines each path and resolves each link",
+            reason: "the stack of Extras resolves each link",
             exemptFiles: []),
         Rule(
             name: "FrontmatterDocument.split",
@@ -193,7 +193,7 @@ struct LoadingBoundaryTests {
         Rule(
             name: "TemplateValue",
             reason: """
-                the stenciled stack of Extras carries each quarantined span as a value; only the \
+                the stenciled stack of Extras carries the values of a render; only the \
                 carriers of the session template context of a host pass values into it
                 """,
             exemptFiles: templateContextCarrierFiles),

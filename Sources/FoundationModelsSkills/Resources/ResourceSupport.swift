@@ -7,35 +7,12 @@ import Operations
 internal let resourceOperationNoun = "resource"
 
 /// The directory `RunScript` and `ScriptGate`'s bare-`Script` grant both
-/// confine execution to.
+/// limit execution to.
 internal let scriptsDirectoryPrefix = "scripts/"
 
-/// The rules of a skill-relative resource path that open no file: whether the
-/// path is well formed, whether it is hidden, and the text a resource
-/// operation gives for a path it denies.
-///
-/// `ReadResource` and `RunScript` each read these, thus the two can never
-/// differ on what counts as a relative path, or on the wording of the refusal.
-/// The other half of the confinement rule is
-/// `PathConfinement.isConfined(_:to:)` of `FoundationModelsExtras`, which each
-/// lookup of the stack applies; `SkillOverlay.confines(_:)` puts the two
-/// halves together.
+/// The rules of a skill-relative resource path that open no file: whether it
+/// is hidden, and the texts the operations give for the path of a file.
 internal enum ResourcePathRules {
-    /// Whether `path` is not empty, is truly relative, and holds no `..`
-    /// component.
-    ///
-    /// The check reads the text of the path alone, before any file access,
-    /// thus `../x` and `/etc/passwd` are refused although nothing stands at
-    /// that path. The text check of the Extras stack accepts a leading `~`,
-    /// thus this check keeps that case of its own.
-    ///
-    /// - Parameter path: The candidate path.
-    /// - Returns: Whether `path` is well formed.
-    internal static func isWellFormedRelativePath(_ path: String) -> Bool {
-        guard !path.isEmpty, !path.hasPrefix("/"), !path.hasPrefix("~") else { return false }
-        return !path.split(separator: "/", omittingEmptySubsequences: true).contains("..")
-    }
-
     /// The separator of the components of a path relative to a layer
     /// directory.
     private static let pathSeparator: Character = "/"
@@ -54,17 +31,6 @@ internal enum ResourcePathRules {
     /// - Returns: Whether `path` holds a hidden component.
     internal static func hasHiddenComponent(_ path: String) -> Bool {
         path.split(separator: pathSeparator).contains { $0.hasPrefix(hiddenComponentPrefix) }
-    }
-
-    /// The corrective message for a `path` that leaves the skill directory --
-    /// shared by every resource operation that applies the confinement rule
-    /// (`ReadResource`, `RunScript`), thus they can never differ on its
-    /// wording.
-    ///
-    /// - Parameter path: The path that was refused.
-    /// - Returns: The corrective message.
-    internal static func deniedMessage(path: String) -> String {
-        "The path `\(path)` is not accessible: it must resolve to a location inside the skill directory."
     }
 
     /// The example of a path relative to the skill directory that the texts
@@ -160,33 +126,27 @@ internal enum ResourceIDLookup {
     /// `ReadResource` and `RunScript` each read one file of the skill, and the
     /// model can give the path of that file as an absolute path. This is the
     /// one place where the two find the relative path, thus the two can never
-    /// differ on which absolute path they accept, or on the refusal.
+    /// differ on which absolute path they accept.
     ///
     /// `SkillOverlay.relativePath(for:)` gives the relative path: a path
     /// with no leading `/` comes back with no change, and an absolute path
     /// gives its path relative to the highest layer directory that holds it.
-    /// An absolute path that no layer directory of the skill holds gives the
-    /// denied corrective, which names `path` as the model gave it.
     ///
     /// - Parameters:
     ///   - path: The path of the file, as the model gave it.
     ///   - id: The skill id to resolve.
     ///   - context: The shared context supplying the registry.
     ///   - whenResolved: Runs with the relative path and the overlay of the
-    ///     skill; never runs when `id` does not resolve, or when no layer
-    ///     directory of the skill holds an absolute `path`.
-    /// - Returns: `whenResolved`'s result, the corrective message for an id
-    ///   that did not resolve, or the denied corrective for `path`.
+    ///     skill; never runs when `id` does not resolve.
+    /// - Returns: `whenResolved`'s result, or the corrective message for an id
+    ///   that did not resolve.
     /// - Throws: Whatever `whenResolved` throws.
     internal static func withResolvedPath<Success: Encodable & Sendable & Equatable>(
         _ path: String, id: String, context: SkillsToolContext,
         whenResolved: (String, SkillOverlay) async throws -> CorrectiveOutcome<Success>
     ) async rethrows -> CorrectiveOutcome<Success> {
         try await withResolvedOverlay(id: id, context: context) { overlay in
-            guard let relativePath = overlay.relativePath(for: path) else {
-                return .corrective(ResourcePathRules.deniedMessage(path: path))
-            }
-            return try await whenResolved(relativePath, overlay)
+            try await whenResolved(overlay.relativePath(for: path), overlay)
         }
     }
 

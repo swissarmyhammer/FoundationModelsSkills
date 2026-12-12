@@ -157,17 +157,15 @@ extension SkillsGraphResolver {
     ) throws -> SkillsGraphResourceContent {
         let id = arguments.id.text
         let overlay = try overlay(id: id)
-        guard let relativePath = overlay.relativePath(for: arguments.path) else {
-            throw SkillRefusal.deniedPath(arguments.path)
-        }
+        let relativePath = overlay.relativePath(for: arguments.path)
         let read = ReadResource(id: id, path: arguments.path, start: arguments.start, end: arguments.end)
         switch read.read(relativePath, in: overlay) {
         case .success(let result):
             return SkillsGraphResourceContent(result)
         case .corrective(let message):
-            // A path in the skill that no layer holds is not found; a path
-            // outside the skill, or a file that cannot be read, is wrong.
-            guard overlay.resolve(relativePath) != nil || !overlay.confines(relativePath) else {
+            // A path that no layer of the skill holds is not found; a file
+            // that cannot be read is wrong.
+            guard overlay.resolve(relativePath) != nil else {
                 throw GraphQLToolkitError.notFound(kind: Self.fileNotFoundKind, id: relativePath)
             }
             throw SkillsGraphError.unreadableFile(correction: message)

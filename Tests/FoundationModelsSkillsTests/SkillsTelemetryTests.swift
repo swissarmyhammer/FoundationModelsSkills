@@ -144,7 +144,7 @@ struct SkillsTelemetryTests {
     @Test func aPreloadedBodyThatDoesNotRenderGivesOneWarning() async throws {
         let root = try HotReloadTestSupport.makeTempDirectory()
         defer { LayerFixtureSupport.removeDirectories([root]) }
-        let body = "Secret {{ working_directory | uppercase }}."
+        let body = "Secret {{ working_directory | noSuchFilter }}."
         try ReloadTestSupport.writeSkillFile(id: "broken", in: root, extraFrontmatter: "preload: true\n", body: body)
         let capture = TelemetryRecording()
         let registry = SkillsRegistry(
@@ -157,7 +157,7 @@ struct SkillsTelemetryTests {
         let warnings = capture.logs.recorded.filter { $0.level == .warning }
         #expect(warnings.count == 1)
         #expect(warnings.first?.metadata[SkillsTracing.MetadataKey.errorType] != nil)
-        #expect(!warnings.contains { $0.holds("Secret") || $0.holds("uppercase") })
+        #expect(!warnings.contains { $0.holds("Secret") || $0.holds("noSuchFilter") })
     }
 
     /// Makes a registry over the fixture library, with a static catalog.

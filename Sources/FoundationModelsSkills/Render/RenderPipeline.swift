@@ -94,8 +94,8 @@ public struct RenderRequest: Sendable {
     public var skillDirectory: URL
     /// The dotfolder layer that won this skill.
     ///
-    /// From `DotfolderStack` -- pass 3's trust mapping (defaults ->
-    /// `.trusted`, user/project -> `.untrusted`).
+    /// From `DotfolderStack` -- the layer that gives the partial scope of
+    /// pass 3.
     public var winningLayer: DotfolderStack.Layer
     /// Every layer directory of the skill, lowest precedence first, each
     /// with the layer that gives it.
@@ -149,29 +149,23 @@ public struct RenderRequest: Sendable {
 ///
 /// A single-shot text transform over a render request.
 /// `RenderPipeline` invokes each pass at most once per `render` call, in a
-/// fixed order, feeding it the previous pass's output. Operates on
-/// `QuarantinedText`, not a plain `String`, so the no-re-scan contract is
-/// structural rather than a convention each pass must remember: a
-/// conforming pass scans and substitutes only within `.original` spans (via
-/// `QuarantinedText.mappingOriginalSpans(_:)`), marking anything it splices
-/// in as `.quarantined` so no later pass -- in this call or any other --
-/// ever scans text it, or an earlier pass, already produced.
+/// fixed order, feeding it the previous pass's output.
 public protocol RenderPass: Sendable {
     /// Transforms `text` for `request`.
     ///
     /// - Parameters:
-    ///   - text: The input text -- the render request's original `text`,
-    ///     wrapped as a single `.original` span, for the first pass in a
-    ///     pass-set; the previous pass's output for every pass after it.
+    ///   - text: The input text -- the render request's original `text` for
+    ///     the first pass in a pass-set; the previous pass's output for every
+    ///     pass after it.
     ///   - request: The render request this pass runs under, including the
     ///     `RenderPolicy` every side-effecting pass must honor.
     /// - Returns: The transformed text, passed unchanged to the next pass in
-    ///   the set (or flattened into the pipeline's final result, for the
-    ///   set's last pass).
+    ///   the set (or given as the pipeline's final result, for the set's last
+    ///   pass).
     /// - Throws: Any error a conforming pass raises while transforming
     ///   `text`; see each conforming type for the specific errors it can
     ///   throw.
-    func render(_ text: QuarantinedText, request: RenderRequest) throws -> QuarantinedText
+    func render(_ text: String, request: RenderRequest) throws -> String
 }
 
 /// The one render-pipeline pass that waits for a child process.
@@ -195,7 +189,7 @@ public protocol ShellRenderPass: Sendable {
     /// - Throws: Any error a conforming pass raises while transforming
     ///   `text`; see each conforming type for the specific errors it can
     ///   throw.
-    func render(_ text: QuarantinedText, request: RenderRequest) async throws -> QuarantinedText
+    func render(_ text: String, request: RenderRequest) async throws -> String
 }
 
 /// A pass that returns its input unchanged.
@@ -220,7 +214,7 @@ public struct IdentityRenderPass: RenderPass, ShellRenderPass {
     /// - Returns: `text`, unchanged.
     /// - Throws: Never; this pass performs an identity transformation and
     ///   never fails.
-    public func render(_ text: QuarantinedText, request: RenderRequest) throws -> QuarantinedText {
+    public func render(_ text: String, request: RenderRequest) throws -> String {
         text
     }
 }
@@ -233,8 +227,7 @@ public struct IdentityRenderPass: RenderPass, ShellRenderPass {
 /// execution must never fire while building `description`/`metadata.*`
 /// values (a watcher-driven reload path, not a per-call one). Both methods
 /// run their pass-set exactly once, in order, threading each pass's output
-/// into the next -- the single-shot, no-re-scan contract `RenderPass`
-/// documents.
+/// into the next.
 public struct RenderPipeline: Sendable {
     /// Pass 1: argument + variable substitution.
     ///
@@ -294,7 +287,7 @@ public struct RenderPipeline: Sendable {
     public func renderBody(_ request: RenderRequest) async throws -> String {
         let substituted = try substitutedText(of: request)
         let injected = try await shellInjection.render(substituted, request: request)
-        return try stencil.render(injected, request: request).flattened
+        return try stencil.render(injected, request: request)
     }
 
     /// Renders a `description`/`metadata.*` value: passes 1 and 3 only.
@@ -351,8 +344,8 @@ public struct RenderPipeline: Sendable {
     /// - Parameter request: The render request.
     /// - Returns: The output of pass 1.
     /// - Throws: Any error thrown by pass 1.
-    private func substitutedText(of request: RenderRequest) throws -> QuarantinedText {
-        try argumentSubstitution.render(QuarantinedText(original: request.text), request: request)
+    private func substitutedText(of request: RenderRequest) throws -> String {
+        try argumentSubstitution.render(request.text, request: request)
     }
 
     /// Checks the syntax of the input of pass 3.
@@ -364,7 +357,7 @@ public struct RenderPipeline: Sendable {
     ///   - text: The input of pass 3.
     ///   - request: The render request of the text.
     /// - Throws: The syntax error of pass 3.
-    private func checkSyntax(of text: QuarantinedText, request: RenderRequest) throws {
+    private func checkSyntax(of text: String, request: RenderRequest) throws {
         try (stencil as? StencilPass)?.checkSyntax(of: text, request: request)
     }
 
@@ -374,7 +367,7 @@ public struct RenderPipeline: Sendable {
     /// - Parameter request: The render request of the body.
     /// - Returns: The text.
     /// - Throws: Any error thrown by pass 1.
-    private func textSkippingCommands(of request: RenderRequest) throws -> QuarantinedText {
+    private func textSkippingCommands(of request: RenderRequest) throws -> String {
         let substituted = try substitutedText(of: request)
         return (shellInjection as? ShellInjection)?.skippingCommands(in: substituted) ?? substituted
     }
@@ -384,23 +377,18 @@ public struct RenderPipeline: Sendable {
     /// Threads each pass's output through to the next as input -- the
     /// single-shot execution engine `renderMetadata` builds on.
     /// `renderBody` runs its own three passes, because pass 2 suspends.
-    /// Starts from `request.text` wrapped as a
-    /// single `.original` `QuarantinedText` span, and flattens the last
-    /// pass's output back to a plain `String` only once every pass has run,
-    /// so a `.quarantined` span any pass produces stays invisible to every
-    /// later pass in `passes`.
     ///
     /// - Parameters:
     ///   - passes: The ordered pass-set to run, exactly once each.
     ///   - request: The render request; only `request.text` is superseded
     ///     between passes, by each pass's returned output.
-    /// - Returns: The last pass's output, flattened.
+    /// - Returns: The last pass's output.
     /// - Throws: Any error thrown by a pass in `passes`.
     private func run(passes: [any RenderPass], request: RenderRequest) throws -> String {
-        var text = QuarantinedText(original: request.text)
+        var text = request.text
         for pass in passes {
             text = try pass.render(text, request: request)
         }
-        return text.flattened
+        return text
     }
 }

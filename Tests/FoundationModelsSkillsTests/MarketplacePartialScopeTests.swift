@@ -155,6 +155,6 @@ struct MarketplacePartialScopeTests {
 
         #expect(
             !error.description.contains(Self.marketplaceReferenceText),
-            "a trusted .defaults skill must get a render error, not the text of a marketplace file")
+            "a .defaults skill must get a render error, not the text of a marketplace file")
     }
 }

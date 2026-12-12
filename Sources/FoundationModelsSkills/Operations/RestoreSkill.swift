@@ -42,10 +42,6 @@ public struct RestoreSkill: OperationDefinition {
         self.layer = layer
     }
 
-    /// What the operation does, for the deny rules: `[.change]`. It moves a
-    /// skill folder from the Trash back to its layer.
-    public static let facts: [Fact] = [.change]
-
     /// The action this operation performs: `"restore"`.
     public static let verb = "restore"
 

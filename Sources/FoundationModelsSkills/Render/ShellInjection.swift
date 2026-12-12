@@ -3,20 +3,15 @@ import FoundationModelsExtras
 
 /// Pass 2 of the render pipeline: shell-command injection, body renders only.
 ///
-/// Recognizes two forms, both single-shot over the *original* input text (never re-scanning
-/// substituted output, honoring the same no-re-scan contract that `RenderPass` documents and
-/// `ArgumentSubstitution` keeps): inline `` !`command` ``, matched only when the `!` sits at the
-/// very start of the flattened text or immediately after a whitespace character (a mid-word
-/// `` foo!`cmd` `` never matches, so it is left untouched, verbatim); and fenced ` ```! ` blocks,
-/// whose entire fenced region -- opening fence line through closing fence line -- is replaced by
-/// its contents' execution. Both anchors read the *flattened* text, not the span: a `$1` splice
-/// directly before a `!` or a fence never turns a mid-word site into a text-start one, because
-/// each `.original` span is scanned together with the character that precedes it (see
-/// `injectedSpans(in:precededBy:request:)`). Every match is resolved from one left-to-right
-/// scan (`Self.injectionPattern.matches(in:options:range:)`) computed once against the pass's
-/// input, so a shell command's own output -- even output shaped like `$0`, another
-/// `` !`command` ``, or `{{ HOME }}`, none of which this pass or an earlier one ever sees again --
-/// is spliced in after matching has already finished and can never trigger a second match.
+/// Recognizes two forms, both single-shot over the input text (a command's own output is never
+/// scanned again): inline `` !`command` ``, matched only when the `!` sits at the very start of the
+/// text or immediately after a whitespace character (a mid-word `` foo!`cmd` `` never matches, so it
+/// is left untouched, verbatim); and fenced ` ```! ` blocks, whose entire fenced region -- opening
+/// fence line through closing fence line -- is replaced by its contents' execution. Every match is
+/// resolved from one left-to-right scan (`Self.injectionPattern.matches(in:options:range:)`)
+/// computed once against the pass's input, so a shell command's own output -- even output shaped
+/// like `$0`, another `` !`command` ``, or `{{ HOME }}` -- is spliced in after matching has already
+/// finished and can never trigger a second match.
 ///
 /// Each recognized command runs via `/bin/sh -c`, with `RenderRequest.skillDirectory` as its
 /// working directory and the host process's environment fully inherited. A scrubbed
@@ -93,31 +88,33 @@ public struct ShellInjection: ShellRenderPass {
     /// Executes every recognized `` !`command` ``/fenced ` ```! ` injection in `text`, inlining
     /// each command's merged, trimmed output at its injection site.
     ///
-    /// Scans only `text`'s `.original` spans -- a `.quarantined` span (pass 1's substituted
-    /// argument values, e.g.) is never scanned for `` !`command` ``/fenced injection, satisfying
-    /// the no-re-scan contract: a model-supplied argument containing `` !`echo pwned` ``
-    /// is inserted as inert text, never executed. Each command's own output becomes its own
-    /// `.quarantined` span in turn, so a later pass (Stencil) never re-scans it either.
-    ///
     /// - Parameters:
     ///   - text: The input text to scan -- pass 1's output, since this pass always runs second
     ///     in the body pass-set (`RenderPipeline.renderBody`).
     ///   - request: The render request this pass runs under; `skillDirectory` supplies the
     ///     working directory every command runs in, and `policy` supplies the limits of each
     ///     command.
-    /// - Returns: In `ToolMode.open`, `text` with every recognized injection (found within an
-    ///   `.original` span) replaced by its command's output (or, for a limit the command passed,
-    ///   by the matching marker), quarantined. In `ToolMode.sandboxed`, `text` unchanged.
+    /// - Returns: In `ToolMode.open`, `text` with every recognized injection replaced by its
+    ///   command's output (or, for a limit the command passed, by the matching marker). In
+    ///   `ToolMode.sandboxed`, `text` unchanged.
     /// - Throws: `ProcessRunner.Failure` when a command never reached exec -- for example when
     ///   `request.skillDirectory` does not exist.
-    public func render(_ text: QuarantinedText, request: RenderRequest) async throws -> QuarantinedText {
+    public func render(_ text: String, request: RenderRequest) async throws -> String {
         guard mode == .open else { return text }
-        return try await text.mappingOriginalSpans(awaiting: { spanText, precedingCharacter in
-            try await Self.injectedSpans(in: spanText, precededBy: precedingCharacter, request: request)
-        })
+        var injected = ""
+        for part in Self.parts(of: text) {
+            switch part {
+            case .literal(let literal):
+                injected += literal
+            case .command(let command):
+                injected += try await Self.run(
+                    command: command, workingDirectory: request.skillDirectory, policy: request.policy)
+            }
+        }
+        return injected
     }
 
-    /// Gives `text` with a quarantined placeholder for each injection site, and starts no process.
+    /// Gives `text` with a placeholder for each injection site, and starts no process.
     ///
     /// The check of a body uses it: Stencil then reads the same template text as in a
     /// render, and not the text of a command. In `ToolMode.sandboxed`, `text` stays unchanged, as
@@ -125,25 +122,22 @@ public struct ShellInjection: ShellRenderPass {
     ///
     /// - Parameter text: The output of pass 1.
     /// - Returns: The text for the check of pass 3.
-    func skippingCommands(in text: QuarantinedText) -> QuarantinedText {
+    func skippingCommands(in text: String) -> String {
         guard mode == .open else { return text }
-        return text.mappingOriginalSpans { spanText, precedingCharacter in
-            var builder = SpanBuilder()
-            for part in Self.parts(of: spanText, precededBy: precedingCharacter) {
-                switch part {
-                case .literal(let literal): builder.appendOriginal(literal)
-                case .command: builder.appendQuarantined(Self.skippedCommandPlaceholder)
-                }
+        var skipped = ""
+        for part in Self.parts(of: text) {
+            switch part {
+            case .literal(let literal): skipped += literal
+            case .command: skipped += Self.skippedCommandPlaceholder
             }
-            return builder.finish()
         }
+        return skipped
     }
 
-    /// The text in place of a command that `skippingCommands(in:)` does not start. It is not empty,
-    /// because an empty span is no span, and a command inside an open Stencil delimiter must fail.
+    /// The text in place of a command that `skippingCommands(in:)` does not start.
     private static let skippedCommandPlaceholder = " "
 
-    /// One part of a scanned span.
+    /// One part of the scanned text.
     private enum Part {
         /// Text with no injection.
         case literal(Substring)
@@ -152,63 +146,22 @@ public struct ShellInjection: ShellRenderPass {
         case command(String)
     }
 
-    /// Runs each command of one `.original` span, and builds the span list that replaces the span.
+    /// Scans `text` left to right for every recognized injection.
     ///
-    /// - Parameters:
-    ///   - text: One `.original` span's text to scan.
-    ///   - precedingCharacter: The character immediately before `text` in the flattened text,
-    ///     or `nil` when `text` starts the flattened text.
-    ///   - request: The render request this pass runs under.
-    /// - Returns: The spans that replace `text`: literal runs as `.original`, every command's
-    ///   output (or the marker that stands in its place) as its own `.quarantined` span.
-    /// - Throws: Whatever `run(command:workingDirectory:policy:)` throws.
-    private static func injectedSpans(
-        in text: String, precededBy precedingCharacter: Character?, request: RenderRequest
-    ) async throws -> [QuarantinedText.Span] {
-        var builder = SpanBuilder()
-        for part in parts(of: text, precededBy: precedingCharacter) {
-            switch part {
-            case .literal(let literal):
-                builder.appendOriginal(literal)
-            case .command(let command):
-                builder.appendQuarantined(
-                    try await run(
-                        command: command, workingDirectory: request.skillDirectory, policy: request.policy))
-            }
-        }
-        return builder.finish()
-    }
-
-    /// Scans one `.original` span's `text` left to right for every recognized injection.
-    ///
-    /// The scan runs over `precedingCharacter` + `text`, with the match range restricted to
-    /// `text` itself: the carried character is visible to the grammar's lookbehind and
-    /// start-of-line anchor (`.withTransparentBounds`, plus `.withoutAnchoringBounds` so `^` does
-    /// not simply bind to the range's own start) but is never part of a match, never re-emitted,
-    /// and never scanned for an injection of its own. That is how the grammar reads the flattened
-    /// text's `abc$1!`cmd`` as mid-word -- the `c` that ends the argument value precedes the `!`
-    /// -- while still reading a `$1` value that ends in whitespace, or a newline before a fence,
-    /// as the anchor it is.
-    ///
-    /// - Parameters:
-    ///   - text: One `.original` span's text to scan.
-    ///   - precedingCharacter: The character immediately before `text` in the flattened text,
-    ///     or `nil` when `text` starts the flattened text.
+    /// - Parameter text: The text to scan.
     /// - Returns: The parts of `text`, in order.
-    private static func parts(of text: String, precededBy precedingCharacter: Character?) -> [Part] {
-        let scanned = precedingCharacter.map { String($0) + text } ?? text
-        let contentStart = precedingCharacter == nil ? scanned.startIndex : scanned.index(after: scanned.startIndex)
+    private static func parts(of text: String) -> [Part] {
         var parts: [Part] = []
-        var lastEnd = contentStart
-        let contentRange = NSRange(contentStart..<scanned.endIndex, in: scanned)
+        var lastEnd = text.startIndex
+        let range = NSRange(text.startIndex..<text.endIndex, in: text)
 
-        for match in injectionPattern.matches(in: scanned, options: spanScanOptions, range: contentRange) {
-            guard let matchRange = Range(match.range, in: scanned) else { continue }
-            parts.append(.literal(scanned[lastEnd..<matchRange.lowerBound]))
-            parts.append(.command(command(from: match, in: scanned)))
+        for match in injectionPattern.matches(in: text, range: range) {
+            guard let matchRange = Range(match.range, in: text) else { continue }
+            parts.append(.literal(text[lastEnd..<matchRange.lowerBound]))
+            parts.append(.command(command(from: match, in: text)))
             lastEnd = matchRange.upperBound
         }
-        return parts + [.literal(scanned[lastEnd...])]
+        return parts + [.literal(text[lastEnd...])]
     }
 
     // MARK: - Injection classification
@@ -247,7 +200,7 @@ public struct ShellInjection: ShellRenderPass {
     ///
     /// Two alternatives: inline `` !`command` `` -- whose leading `(?<![^\s])` lookbehind
     /// requires that no non-whitespace character precede the `!`, i.e. that it sit at the very
-    /// start of the flattened text or immediately after whitespace (a mid-word `` foo!`cmd` `` has
+    /// start of the text or immediately after whitespace (a mid-word `` foo!`cmd` `` has
     /// a letter immediately before its `!`, so it never matches either alternative) -- and a
     /// fenced ` ```! ` block, anchored to its own lines via `.anchorsMatchLines` so `^`/`$` bind
     /// per line rather than only at the whole text's start and end. The fenced content capture
@@ -258,16 +211,6 @@ public struct ShellInjection: ShellRenderPass {
         pattern:
             #"(?<![^\s])!`(?<\#(GroupName.inlineCommand)>[^`\n]+)`|^```![ \t]*\n(?<\#(GroupName.fencedCommand)>[\s\S]*?)\n```[ \t]*$"#,
         options: [.anchorsMatchLines])
-
-    /// The matching options `parts(of:precededBy:)` scans each span under.
-    ///
-    /// `.withTransparentBounds` lets the inline form's lookbehind see the carried preceding
-    /// character outside the match range; `.withoutAnchoringBounds` stops `^` from matching at
-    /// the range's own start, so the fenced form's line anchor binds only at the flattened text's
-    /// true start or after a real newline -- one the carried character may itself supply.
-    private static let spanScanOptions: NSRegularExpression.MatchingOptions = [
-        .withTransparentBounds, .withoutAnchoringBounds,
-    ]
 
     // MARK: - Execution
 

@@ -78,7 +78,7 @@ public struct SkillWriteResult: Sendable, Equatable, Encodable {
 /// `registry.layers` whose source is the source of the `SkillWriteLayer`.
 /// The host gives these roots through its `DotfolderStack`; this type never
 /// computes a path of its own. A registry from `init(roots:)` labels each root
-/// `.project` (`untrustedLayers(for:)`), thus such a registry has no `.user`
+/// `.project` (`projectLayers(for:)`), thus such a registry has no `.user`
 /// layer, and a write to `.user` is refused.
 ///
 /// The `.defaults` and `.marketplace` layers are read-only. A write never
@@ -95,8 +95,6 @@ public struct SkillWriteResult: Sendable, Equatable, Encodable {
 /// - a layer that the registry does not have;
 /// - `add` of a folder that the layer already holds;
 /// - `edit`, `update` or `trash` of a folder that the layer does not hold;
-/// - `edit` of a path that leaves the skill folder (the path rules of
-///   `ReadResource`);
 /// - a `SKILL.md` that `SkillValidator` gives a warning or a skip for;
 /// - a `SKILL.md` with a template whose syntax is wrong;
 /// - a frontmatter that the line edit cannot change (`UNEDITABLE_FILE`).
@@ -143,12 +141,10 @@ public struct SkillWriter: Sendable {
 
     /// Writes `content` to the file `path` of the skill `name` in `layer`.
     ///
-    /// The skill folder must be in `layer`. The path uses the rules of
-    /// `ReadResource`: it is relative, it has no `..` component, and it stays
-    /// in `<root>/<name>/` after its symbolic links are resolved. A new file
-    /// gets the folders above it. A write of `SKILL.md` is valid only when
-    /// `SkillValidator` gives no warning and no skip for it, and the syntax of
-    /// each template is correct.
+    /// The skill folder must be in `layer`. The path is relative to
+    /// `<root>/<name>/`. A new file gets the folders above it. A write of
+    /// `SKILL.md` is valid only when `SkillValidator` gives no warning and no
+    /// skip for it, and the syntax of each template is correct.
     ///
     /// - Parameters:
     ///   - name: The name of the skill.
@@ -166,12 +162,8 @@ public struct SkillWriter: Sendable {
                 throw folderRefusal(target, for: .edit)
             }
             let fileURL = target.folder.appendingPathComponent(path)
-            guard ResourcePathRules.isWellFormedRelativePath(path),
-                let relativePath = PathConfinement.relativePath(of: fileURL, in: target.folder)
-            else {
-                throw SkillRefusal.deniedPath(path)
-            }
-            if relativePath == Self.skillFileName {
+            let skillFileURL = target.folder.appendingPathComponent(Self.skillFileName)
+            if fileURL.standardizedFileURL == skillFileURL.standardizedFileURL {
                 try checkSkillFile(content, at: fileURL, of: target)
             }
             try FileManager.default.createDirectory(
@@ -475,7 +467,7 @@ public struct SkillWriter: Sendable {
     /// The check is the check of a load: the frontmatter split of Extras,
     /// the decode of `FrontmatterDecoder`, the `enabled` rule of Extras, and
     /// `SkillValidator` with `target` as the winning layer, and the syntax of
-    /// each template with the trust of the layer of `target`.
+    /// each template.
     ///
     /// - Parameters:
     ///   - text: The full text of the skill file.

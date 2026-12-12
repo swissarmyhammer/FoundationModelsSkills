@@ -593,7 +593,7 @@ type Query {
   ): SkillResourcePage!
 
   """
-  The lines of one file of a skill, as the file has them, not rendered. Gives NOT_FOUND for an unknown id or file, and INVALID_SKILL for a path outside the skill or a file that cannot be read.
+  The lines of one file of a skill, as the file has them, not rendered. Gives NOT_FOUND for an unknown id or file, and INVALID_SKILL for a file that cannot be read.
   """
   readResource(
     """The id of the skill, which is its name."""
@@ -668,7 +668,7 @@ type Mutation {
   ): EmptyTrashPayload!
 
   """
-  Runs a script of a skill, with the gates of the tool: the tool mode, the grant of the skill and the trust of the host. Gives NOT_FOUND, INVALID_SKILL or SCRIPT_REFUSED.
+  Runs a script of a skill, with the gates of the tool: the tool mode and the grant of the skill. Gives NOT_FOUND, INVALID_SKILL or SCRIPT_REFUSED.
   """
   runScript(
     """The script to run."""

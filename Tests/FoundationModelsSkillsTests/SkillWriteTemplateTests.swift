@@ -18,16 +18,16 @@ struct SkillWriteTemplateTests {
     /// A template that is not closed.
     private static let openTemplate = "{% if a %} Not closed."
 
-    /// A template with a filter that only a trusted layer permits.
-    private static let trustedTemplate = "Says {{ a | uppercase }}."
+    /// A template with a filter that Stencil does not have.
+    private static let unknownFilterTemplate = "Says {{ a | noSuchFilter }}."
 
     /// The word of the cause of ``openTemplate``: the tag that the template
     /// does not have.
     private static let openTemplateCause = "endif"
 
-    /// The word of the cause of ``trustedTemplate``: the filter that an
-    /// untrusted layer does not permit.
-    private static let trustedTemplateCause = "uppercase"
+    /// The word of the cause of ``unknownFilterTemplate``: the filter that Stencil
+    /// does not have.
+    private static let unknownFilterCause = "noSuchFilter"
 
     /// Makes the text of a `SKILL.md`.
     private static func text(
@@ -42,7 +42,7 @@ struct SkillWriteTemplateTests {
         ("description", text(description: openTemplate), openTemplateCause),
         ("metadata.note", text(note: openTemplate), openTemplateCause),
         ("body", text(body: openTemplate), openTemplateCause),
-        ("body", text(body: trustedTemplate), trustedTemplateCause),
+        ("body", text(body: unknownFilterTemplate), unknownFilterCause),
     ]
 
     // MARK: - The content of updateSkill

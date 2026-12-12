@@ -34,10 +34,7 @@ struct ArgumentSubstitutionTests {
     private func render(
         _ text: String, arguments: [String] = [], argumentNames: [String] = []
     ) throws -> String {
-        try pass.render(
-            QuarantinedText(original: text),
-            request: request(text: text, arguments: arguments, argumentNames: argumentNames)
-        ).flattened
+        try pass.render(text, request: request(text: text, arguments: arguments, argumentNames: argumentNames))
     }
 
     // MARK: - Every $-token form
@@ -153,18 +150,16 @@ struct ArgumentSubstitutionTests {
 
     // MARK: - ${VAR} whose name is not a special variable stays literal
 
-    @Test func unresolvedSpecialVariableStaysLiteralAndIsNotQuarantined() throws {
+    @Test func unresolvedSpecialVariableStaysLiteral() throws {
         // Pins the fallback branch of the `.specialVariable` case: a `${VAR}` token whose
-        // name is not a `specialVariables` key is original text, not untrusted input, so
-        // it passes through verbatim inside the surrounding `.original` span and never
-        // becomes a `.quarantined` one. `SpecialVariable.resolve` returns a non-optional
+        // name is not a `specialVariables` key passes through verbatim.
+        // `SpecialVariable.resolve` returns a non-optional
         // `String`, so a missing table key is the only way into that branch -- no entry
         // can hand `nil` back.
         let body = "before ${NOT_A_REAL_VARIABLE} after"
-        let substituted = try pass.render(QuarantinedText(original: body), request: request(text: body))
+        let substituted = try pass.render(body, request: request(text: body))
 
-        #expect(substituted.spans == [.original(body)])
-        #expect(substituted.flattened == body)
+        #expect(substituted == body)
     }
 
     // MARK: - Missing positional/named references substitute empty
@@ -248,7 +243,7 @@ struct ArgumentSubstitutionTests {
 
         let rawArgument = "\"fix the off-by-one bug\""
         let result = try pass.render(
-            QuarantinedText(original: skill.body),
+            skill.body,
             request: RenderRequest(
                 text: skill.body,
                 arguments: [rawArgument],
@@ -257,7 +252,7 @@ struct ArgumentSubstitutionTests {
                 winningLayer: DotfolderStack.Layer(
                     source: .project, root: FixtureLibrary.url(relativePath: "project/.skills")),
                 policy: RenderPolicy())
-        ).flattened
+        )
 
         #expect(
             result.contains(

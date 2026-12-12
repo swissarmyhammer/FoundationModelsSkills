@@ -11,12 +11,11 @@ import Testing
 /// package wires it: the variables of one render
 /// (the environment values, and the named arguments of the skill above
 /// them), the well-known values that the stenciled stack of Extras adds
-/// below them, and the layer that the stack takes the trust from.
+/// below them, and the layer that the stack takes the partial scope from.
 ///
 /// The Stencil work itself belongs to `StenciledDotfolderStack` of
-/// `FoundationModelsExtras`, and the tests of that type prove the trust
-/// rule, the partial scope rule, the bridge from a quarantined span to one
-/// template and the limits of one render. Each case below runs through the
+/// `FoundationModelsExtras`, and the tests of that type prove the
+/// partial scope rule and the limits of one render. Each case below runs through the
 /// real stack, never a mock.
 struct StencilPassTests {
     // MARK: - Test helpers
@@ -92,10 +91,9 @@ struct StencilPassTests {
             policy: RenderPolicy())
     }
 
-    /// Runs `pass.render` over `text`, wrapping/flattening `QuarantinedText` so every call site
-    /// below can pass/receive plain `String`s.
+    /// Runs `pass.render` over `text`.
     private func render(_ text: String, using pass: StencilPass, request: RenderRequest) throws -> String {
-        try pass.render(QuarantinedText(original: text), request: request).flattened
+        try pass.render(text, request: request)
     }
 
     // MARK: - Ladder precedence
@@ -173,41 +171,7 @@ struct StencilPassTests {
         #expect(rendered == "/Users/fixture")
     }
 
-    // MARK: - Marketplace layers render untrusted
-
-    /// A body made of one bare `{% now %}` -- a real Stencil tag that an
-    /// untrusted render does not allow. So it renders the current date under
-    /// a `.defaults` layer and draws the untrusted rejection under each
-    /// other layer.
-    private static let nowTagBody = "{% now %}"
-
-    /// The error text a render gives when an untrusted render rejects the
-    /// tag of `nowTagBody`.
-    private static let nowTagUntrustedRejection = "untrusted rendering does not allow the 'now' tag"
-
-    @Test func marketplaceLayerDrawsTheUntrustedRejectionForTheNowTag() throws {
-        let pass = Self.pinnedPass()
-        let marketplaceLayer = DotfolderStack.Layer(
-            source: .marketplace,
-            root: URL(fileURLWithPath: "/tmp/stencil-pass-tests/marketplace", isDirectory: true))
-
-        let error = try #require(throws: TemplateEngineError.self) {
-            try render(
-                Self.nowTagBody, using: pass, request: request(text: Self.nowTagBody, winningLayer: marketplaceLayer))
-        }
-
-        #expect(
-            error.description.contains(Self.nowTagUntrustedRejection),
-            "a .marketplace layer must render untrusted, so the 'now' tag must be rejected")
-    }
-
-    // MARK: - Labeled roots: `SkillsRegistry.init(layers:)` trust matrix
-
-    /// A minimal body using `{% ifnot %}` -- a real Stencil tag that an
-    /// untrusted render does not allow -- so it renders under a `.defaults`
-    /// layer and is rejected under each other layer, which drives both
-    /// halves of the registry trust matrix below with one body.
-    private static let nonWhitelistedTagBody = "{% ifnot flag %}no{% endif %}"
+    // MARK: - Throwaway skill files
 
     /// Creates a fresh, empty throwaway directory under
     /// `FileManager.default.temporaryDirectory`.
@@ -236,50 +200,6 @@ struct StencilPassTests {
         try FileManager.default.createDirectory(at: skillDirectory, withIntermediateDirectories: true)
         try "---\nname: \(id)\ndescription: fixture.\n---\n\(body)"
             .write(to: skillDirectory.appendingPathComponent("SKILL.md"), atomically: true, encoding: .utf8)
-    }
-
-    @Test func registryConstructedFromLabeledLayersRendersTheDefaultsRootTrustedAndOthersUntrusted() async throws {
-        let root = try Self.makeTempDirectory()
-        defer { try? FileManager.default.removeItem(at: root) }
-        let defaultsRoot = root.appendingPathComponent("defaults", isDirectory: true)
-        let projectRoot = root.appendingPathComponent("project", isDirectory: true)
-        try Self.writeMinimalSkillFile(id: "trusted-tag", body: Self.nonWhitelistedTagBody, in: defaultsRoot)
-        try Self.writeMinimalSkillFile(id: "untrusted-tag", body: Self.nonWhitelistedTagBody, in: projectRoot)
-
-        // The one sanctioned way to label a bare-`[URL]` root's trust
-        //: `SkillsRegistry.init(layers:)`, not an override table.
-        let registry = SkillsRegistry(
-            layers: [
-                DotfolderStack.Layer(source: .defaults, root: defaultsRoot),
-                DotfolderStack.Layer(source: .project, root: projectRoot),
-            ], mode: .open, watch: .none)
-
-        #expect(try await registry.call(id: "trusted-tag") == "no")
-
-        do {
-            _ = try await registry.call(id: "untrusted-tag")
-            Issue.record("expected a render error for the untrusted layer")
-        } catch is TemplateEngineError {
-            // Expected.
-        }
-    }
-
-    @Test func unlabeledRootsConvenienceKeepsEveryRootUntrusted() async throws {
-        let root = try Self.makeTempDirectory()
-        defer { try? FileManager.default.removeItem(at: root) }
-        try Self.writeMinimalSkillFile(id: "untrusted-tag", body: Self.nonWhitelistedTagBody, in: root)
-
-        // `init(roots:)` (no labels) must keep today's all-untrusted
-        // behavior, even for a root that would render trusted if labeled
-        // `.defaults`.
-        let registry = SkillsRegistry(roots: [root], mode: .open, watch: .none)
-
-        do {
-            _ = try await registry.call(id: "untrusted-tag")
-            Issue.record("expected a render error since init(roots:) labels no layer .defaults")
-        } catch is TemplateEngineError {
-            // Expected.
-        }
     }
 
     // MARK: - `{{ dotfolder_name }}` derives from the highest-precedence project layer
@@ -481,20 +401,6 @@ struct StencilPassTests {
         let rendered = try renderSkillBody(Self.changelogInclude, layers: [marketplace], winningLayer: marketplace)
 
         #expect(rendered == Self.lowerChangelogText)
-    }
-
-    @Test func aFileThatAMarketplaceSkillIncludesRendersWithTheUntrustedLimits() throws {
-        let root = try MarketplaceTestSupport.makeTempDirectory(withFiles: [
-            Self.skillFile(Self.changelogPath, inLayerFolder: Self.lowerFolder): Self.nowTagBody
-        ])
-        defer { try? FileManager.default.removeItem(at: root) }
-        let marketplace = Self.layer(.marketplace, folder: Self.lowerFolder, in: root)
-
-        let error = try #require(throws: TemplateEngineError.self) {
-            try renderSkillBody(Self.changelogInclude, layers: [marketplace], winningLayer: marketplace)
-        }
-
-        #expect(error.description.contains(Self.nowTagUntrustedRejection))
     }
 
     // MARK: - The name rules of a skill-file include

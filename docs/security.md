@@ -23,7 +23,7 @@
   `FoundationModelsExtras`. Each command runs in a process group of its own,
   its pid stands in `ProcessRegistry.global` while it runs, and the whole
   group dies with `SIGKILL` at a cancel or at the timeout. The command writes
-  its output to a temporary file that only the user can read, thus a command
+  its output to a temporary file, thus a command
   that writes without end does not use the memory of the host. It uses the
   disk until a cancel or a timeout. There is no default timeout and no default
   output limit. For the `` !`shell` `` injection the host can set the two with
@@ -32,10 +32,9 @@
   instead of its output. For `run script` the caller can set the `timeout`
   parameter. A process that a command left in the background continues after
   the command ends.
-- **Each output file has an owner.** The output of a command can have secrets.
-  Each output file has the mode 0600, and a folder that this package makes has
-  the mode 0700. The package deletes a file at once when the result has the
-  full output, and after an error or a cancel. When `run script` cuts the
+- **The package deletes an output file when the result holds the output.** The
+  package deletes a file at once when the result has the full output, and
+  after an error or a cancel. When `run script` cuts the
   output, the result names the file, and the file stays:
   - The host can give a folder for the session, with
     `ToolContext.toolOutputFolder` of `FoundationModelsExtras`. The host removes
@@ -45,32 +44,26 @@
     deletes it when the host releases the tool and each copy of it. After a
     crash, or an exit that does not release the tool, the folder stays, and this
     package does not delete it later.
-- **Untrusted layers render untrusted.** Only the layer a host tags
-  `.defaults` (shipped, consumer-controlled content) renders
-  Stencil-trusted. Each user or project layer renders through the
-  untrusted path in `FoundationModelsExtras`: a tag and filter whitelist,
-  plus include-depth, output-size, and iteration budgets. These budgets
-  bound the *template* pass only. Shell injection and scripts have their
-  own gates, and Stencil trust never grants them. The budgets apply for
-  each *render*: a body renders as one template. The pipeline gives each
-  substituted argument value and each shell output to Stencil as an opaque
-  context value, not as template text. Thus `{% if %}…{% endif %}` can
-  straddle a `$N` splice, a spliced value can never become template
-  syntax, and a splice *inside* a variable, tag, or comment (`{{ $1 }}`,
-  `{% if $1 %}`, `{# $1 #}`) is a rendering error.
+- **A body renders as one template, with limits.** The stenciled stack of
+  `FoundationModelsExtras` bounds each render with include-depth, output-size,
+  and iteration budgets. These budgets bound the *template* pass only. Shell
+  injection and scripts have their own gates. The budgets apply for each
+  *render*: a body renders as one template. The pipeline substitutes each
+  argument value into the text before the shell injection and Stencil run, and
+  it puts each shell output into the text before Stencil runs. A value is
+  inserted as it stands, and the later passes read it as they read the rest of
+  the text.
 - **An include reads only files in the scope of the skill.** An
   `{% include %}` can name a file of the skill, such as
   `references/changelog.md`, before the `_partials/` search. The name must be
   relative, must hold a minimum of one `/`, must not be `SKILL.md`, and must
   not hold `..` or a hidden component (a component that starts with `.`). The
-  `DotfolderStack` of `FoundationModelsExtras` reads the file, and it refuses
-  a symbolic link that goes out of the directory of the skill. The search
+  `DotfolderStack` of `FoundationModelsExtras` reads the file. The search
   reads only the layer directories in the partial scope of the layer that won
   the skill: a marketplace skill reads its own marketplace and the local
-  layers, and a local skill reads the local layers only. Thus a trusted
+  layers, and a local skill reads the local layers only. Thus a
   `.defaults` skill never renders text that only a marketplace gives. The
-  included file renders with the trust and the budgets of the skill that
-  includes it.
+  included file renders with the budgets of the skill that includes it.
 - **Server-side providers see the transcript.** A rendered skill body —
   with all environment variables exposed and shell output inlined — goes
   off-device if a session routes to a cloud provider. The search agent
@@ -98,9 +91,7 @@ product.
 [`marketplaces.md`](marketplaces.md) is the host guide. These are the rules that
 hold for every marketplace:
 
-1. **A marketplace is untrusted content.** It always renders untrusted, as a
-   `user` layer and a `project` layer do, and it gets no permission switch of
-   its own. The `ToolMode` of the host is the one gate of the `` !`shell` ``
+1. **A marketplace gets no permission switch of its own.** The `ToolMode` of the host is the one gate of the `` !`shell` ``
    injection and of `run script`, for every layer, and the `allowed-tools`
    grant of the skill is still necessary for a script.
 2. **The allow-list and the block-list run before any I/O.**

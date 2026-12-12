@@ -9,8 +9,8 @@ import Testing
 /// before a session exists. It must give the same group as the endpoint of a
 /// `skills` tool in the same mode.
 struct SchemaOnlyGroupTests {
-    /// The schema-only group in a mode has the same schema text, field
-    /// marks, fields, feeds and name hints as the group of the endpoint of a
+    /// The schema-only group in a mode has the same schema text, fields,
+    /// feeds and name hints as the group of the endpoint of a
     /// tool in that mode. The two modes have different schemas: only the
     /// open mode has `runScript`.
     @Test(arguments: [ToolMode.open, .sandboxed])
@@ -28,7 +28,6 @@ struct SchemaOnlyGroupTests {
         #expect(problems.isEmpty, "\(problems)")
         #expect(group.sdl.contains("runScript") == (mode == .open))
         let endpoint = group.endpoint(nil)
-        #expect(endpoint.executableSchema != nil, "the gate reads the schema that runs, not the SDL")
         #expect(endpoint.version == graph.version && endpoint.scope == graph.scope)
     }
 }

@@ -40,10 +40,6 @@ public struct TrashSkill: OperationDefinition {
         self.layer = layer
     }
 
-    /// What the operation does, for the deny rules: `[.change]`. It moves the
-    /// folder of a skill to the Trash and deletes nothing.
-    public static let facts: [Fact] = [.change]
-
     /// The action this operation performs: `"trash"`.
     public static let verb = "trash"
 

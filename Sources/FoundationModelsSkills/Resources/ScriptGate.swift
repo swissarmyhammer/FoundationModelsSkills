@@ -11,7 +11,7 @@ internal enum ScriptGateResult {
     case corrective(String)
 }
 
-/// The triple gate `run script` enforces at dispatch, before ever touching
+/// The two gates `run script` enforces at dispatch, before ever touching
 /// the filesystem for the requested script:
 ///
 /// 1. **Tool mode** -- `SkillsToolContext.mode`, set once at composition.
@@ -23,14 +23,6 @@ internal enum ScriptGateResult {
 ///    path, or a bare `Script` token (grants everything under `scripts/`).
 ///    A skill without a matching grant has not pre-approved script
 ///    execution.
-/// 3. **Trust posture** -- the guidance that a host should not
-///    construct an open-mode registry over an untrusted project root at
-///    all. This is documentation-only: neither `evaluateMode(_:)` nor
-///    `evaluateGrant(path:allowedTools:)`
-///    has any way to observe how trustworthy its own registry's roots are,
-///    so there is no third code path here to enforce it -- a host that
-///    needs this guarantee enforces it itself, at the point it decides
-///    which roots to construct a registry over.
 ///
 /// The gate opens no file, thus it stands inside the loading boundary of
 /// this package, and `LoadingBoundaryTests` names it in no rule: the `fnmatch`
@@ -42,9 +34,9 @@ internal enum ScriptGate {
     ///
     /// Callable before `RunScript.execute(in:)` ever looks up the requested
     /// id or resolves its path, so a sandboxed context returns the identical
-    /// corrective for any path -- valid, bogus, or confinement-escaping alike
+    /// corrective for any path -- valid or bogus alike
     /// -- rather than leaking a path-shaped corrective ahead of the mode
-    /// check ("triple-gated, every check at dispatch").
+    /// check (every check at dispatch).
     ///
     /// - Parameter mode: The mode of the tools of the host.
     /// - Returns: `.granted` in `ToolMode.open`; `.corrective(_:)` naming the

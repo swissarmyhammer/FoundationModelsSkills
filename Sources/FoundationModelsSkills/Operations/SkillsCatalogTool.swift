@@ -108,8 +108,7 @@ public struct SkillsCatalogTool: Tool {
     ///     `parameters` into the prompt.
     ///   - skillIDs: The visible skill ids, in catalog order.
     ///   - skillsGraph: The `skills` GraphQL endpoint over the registry of
-    ///     `context`. The tool derives its field marks from the group and
-    ///     the operations of this tool.
+    ///     `context`.
     /// - Throws: Whatever `OperationTool.init`,
     ///   `SkillsToolSchema.make(name:operations:)` or
     ///   `PlainTextOperations.init(mirroring:resolver:)` throws.
@@ -130,8 +129,6 @@ public struct SkillsCatalogTool: Tool {
         parameters = try SkillsToolSchema.make(name: operationTool.name, operations: operationTool.modelOperations)
         plainTextOperations = try PlainTextOperations(
             mirroring: operationTool.operations, inTool: operationTool.name, resolver: resolver)
-        // The marks of the endpoint come from its group and this tool.
-        skillsGraph.deriveFieldMarks(from: operationTool)
     }
 
     /// The model-facing and command-line name of the tool: `skills`.
@@ -185,13 +182,9 @@ public struct SkillsCatalogTool: Tool {
     ///
     /// - Parameter arguments: The payload of the model or the command line.
     /// - Returns: The plain text of a skill operation, the JSON output of a
-    ///   resource operation, or a corrective message. An op that names a
-    ///   marketplace gets the sentence of `MarketplaceOperationRefusal`.
+    ///   resource operation, or a corrective message.
     /// - Throws: Whatever `OperationTool.call(arguments:)` throws.
     public func call(arguments: GeneratedContent) async throws -> String {
-        if let refusal = MarketplaceOperationRefusal(arguments: arguments) {
-            return refusal.description
-        }
         return try await dispatchAsPlainText(arguments, through: operationTool.call(arguments:))
     }
 
@@ -266,12 +259,8 @@ extension SkillsCatalogTool: OperationDescribing {
     ///   of one operation.
     /// - Returns: The plain text of a skill operation, or the JSON output of
     ///   a resource operation.
-    /// - Throws: `MarketplaceOperationRefusal` for an op that names a
-    ///   marketplace, or whatever `OperationTool.perform(_:)` throws.
+    /// - Throws: Whatever `OperationTool.perform(_:)` throws.
     public func perform(_ arguments: GeneratedContent) async throws -> String {
-        if let refusal = MarketplaceOperationRefusal(arguments: arguments) {
-            throw refusal
-        }
         return try await dispatchAsPlainText(arguments, through: operationTool.perform)
     }
 }

@@ -52,17 +52,16 @@ struct ShellInjectionTests {
             policy: policy)
     }
 
-    /// Runs `ShellInjection.render` in `mode` over `text`, wrapping/flattening `QuarantinedText` so
-    /// every call site below can pass/receive plain `String`s.
+    /// Runs `ShellInjection.render` in `mode` over `text`.
     ///
     /// - Parameters:
     ///   - text: The text to render.
     ///   - mode: The tool mode of the pass. Defaults to `.open`.
     ///   - request: The render request.
-    /// - Returns: The flattened result of the pass.
+    /// - Returns: The result of the pass.
     /// - Throws: Whatever `ShellInjection.render` throws.
     private func render(_ text: String, mode: ToolMode = .open, request: RenderRequest) async throws -> String {
-        try await ShellInjection(mode: mode).render(QuarantinedText(original: text), request: request).flattened
+        try await ShellInjection(mode: mode).render(text, request: request)
     }
 
     // MARK: - Recognition grammar
@@ -109,13 +108,13 @@ struct ShellInjectionTests {
         #expect(result == expected, "\(name)")
     }
 
-    // MARK: - Span-boundary grammar: the flattened text decides, not the span
+    // MARK: - Splice-boundary grammar: the text after the splice decides
 
-    /// A pipeline of the REAL passes 1 and 2 -- pass 1 splits the body into
-    /// `.original`/`.quarantined` spans around every `$ARGUMENTS` splice, so
-    /// pass 2 scans span edges that sit mid-word, after whitespace, or after
-    /// a newline in the flattened text. Pass 3 stays identity by default: nothing below
-    /// carries Stencil syntax, and the span matrix is this pass's own.
+    /// A pipeline of the REAL passes 1 and 2 -- pass 1 splices each
+    /// `$ARGUMENTS` value into the text, so pass 2 reads a `!` that sits
+    /// mid-word, after whitespace, or after a newline in the spliced text.
+    /// Pass 3 stays identity by default: nothing below carries Stencil
+    /// syntax, and the matrix is this pass's own.
     ///
     /// - Parameter stencil: Pass 3. Defaults to `IdentityRenderPass`.
     /// - Returns: The pipeline, with the shell injection in the `.open` mode.
@@ -126,7 +125,7 @@ struct ShellInjectionTests {
     }
 
     @Test(
-        "span-boundary grammar: only a line start or whitespace in the FLATTENED text enables an injection",
+        "splice-boundary grammar: only a line start or whitespace in the spliced text enables an injection",
         arguments: [
             (
                 name: "mid-word after a splice does not execute",
@@ -283,43 +282,6 @@ struct ShellInjectionTests {
 
         #expect(result == text)
         #expect(!FileManager.default.fileExists(atPath: probeFile.path))
-    }
-
-    // MARK: - Single-shot: injected output is never re-scanned, end to end
-
-    @Test func fullBodyRenderKeepsInjectedShellOutputLiteralThroughLaterPasses() async throws {
-        // The sentinel file's content is written directly to disk -- never through this pass's
-        // own regex or through `ArgumentSubstitution` -- so it can carry `$0`, another
-        // `` !`command` ``, and `{{ HOME }}` verbatim with no quoting gymnastics at all. If either
-        // pass re-scanned pass 2's injected output, one of these three would be transformed;
-        // none is. Wired with the REAL `StencilPass`, not `IdentityRenderPass` -- an identity
-        // pass 3 can never disprove re-scanning, since it never interprets `{{ }}` either way.
-        let workingDirectory = try makeTempDirectory()
-        let sentinel = "$0 !`echo hi` {{ HOME }}"
-        try sentinel.write(
-            to: workingDirectory.appendingPathComponent("sentinel.txt"), atomically: true, encoding: .utf8)
-
-        let body = """
-            Argument zero is: $0
-
-            Shell says: !`cat sentinel.txt`
-            """
-        // Pass 3 gets the real process environment, thus `{{ HOME }}` names a
-        // value that a template of this render could resolve. The assertion
-        // below then proves the quarantine, and not an empty ladder.
-        let pipeline = passOneAndTwoPipeline(stencil: StencilPass(environment: ProcessInfo.processInfo.environment))
-        var renderRequest = request(text: body, workingDirectory: workingDirectory)
-        renderRequest.arguments = ["real-value"]
-
-        let result = try await pipeline.renderBody(renderRequest)
-
-        // Pass 1 legitimately substituted the `$0` outside the injection...
-        #expect(result.contains("Argument zero is: real-value"))
-        // ...but the sentinel text pass 2 spliced in afterward stays byte-for-byte literal:
-        // its own `$0` was never handed back to pass 1, its own `` !`echo hi` `` was never
-        // handed back to this pass, and its own `{{ HOME }}` was never handed to the REAL pass
-        // 3 -- if it had been, this would read the host's actual `$HOME` value instead.
-        #expect(result.contains("Shell says: \(sentinel)"))
     }
 
     // MARK: - The limits the policy carries
