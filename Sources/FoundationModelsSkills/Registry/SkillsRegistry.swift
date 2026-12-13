@@ -344,13 +344,15 @@ public struct SkillsRegistry: Sendable {
         reloadCoordinator?.batchesRead.subscribe() ?? AsyncStream { $0.finish() }
     }
 
-    /// Returns when the start of the watch of this registry is complete: the
-    /// registry keeps the watch, or it stopped a watch that came back after
-    /// a stop. Internal, for `@testable` access only: a test sends the
-    /// changes of a layer only to a watch that runs. Returns at once for a
-    /// registry that watches no folder.
-    func watchStarted() async {
-        await reloadCoordinator?.watchStarted()
+    /// Returns when the start of the watch of this registry has ended: the
+    /// registry watches its folders, or the start failed and
+    /// ``watchFailures`` names each root. After this call,
+    /// ``watchStates`` and ``watchFailures`` are final for the start. It
+    /// has no time limit and does not throw, because the start of a watch
+    /// can wait behind the system. Returns at once for a registry that
+    /// watches no folder.
+    public func awaitWatchStart() async {
+        await reloadCoordinator?.awaitWatchStart()
     }
 
     /// Returns when each watch of this registry has stopped, after
@@ -365,10 +367,10 @@ public struct SkillsRegistry: Sendable {
     ///
     /// `stopWatching()` stopped the kept watch already, thus the one thing
     /// left is the task that starts the watch: a late watch is stopped in
-    /// that task, and this call waits for it (``watchStarted()``).
+    /// that task, and this call waits for it (``awaitWatchStart()``).
     @_spi(Testing)
     public func waitForWatchStops() async {
-        await watchStarted()
+        await awaitWatchStart()
     }
 
     /// Reads every layer again, now, and swaps in the new catalog before it
@@ -648,7 +650,8 @@ public struct SkillsRegistry: Sendable {
     /// The layer roots that the watch could not watch, one entry for each,
     /// in a stable order of the path.
     ///
-    /// Empty while the watch runs, before the start of the watch completes,
+    /// Empty while the watch runs, before the start of the watch ends
+    /// (call ``awaitWatchStart()`` first),
     /// after `stopWatching()`, and for a registry that watches no folder
     /// (`watch: .none`). A layer that waits for its proof, or whose root
     /// does not exist yet, is not a failure. The catalog loads the same
@@ -2634,7 +2637,7 @@ public struct SkillsRegistry: Sendable {
 
         /// Returns when the task that starts the watch is complete, or at
         /// once when no watch started.
-        func watchStarted() async {
+        func awaitWatchStart() async {
             await watchStart.withLock { $0 }?.value
         }
 

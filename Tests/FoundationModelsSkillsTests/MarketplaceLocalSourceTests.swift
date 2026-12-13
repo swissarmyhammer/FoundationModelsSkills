@@ -110,7 +110,7 @@ struct MarketplaceLocalSourceTests {
         let watch = ReloadTestSupport.GivenWatch()
         let registry = provider.makeRegistry(projectRoot: localRoot, watch: .service(watch.service))
 
-        await registry.watchStarted()
+        await registry.awaitWatchStart()
         await registry.stopWatching()
 
         #expect(watch.events.newestStreamWatches(layerRoot: localRoot))

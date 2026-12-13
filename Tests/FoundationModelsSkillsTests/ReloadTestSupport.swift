@@ -58,7 +58,7 @@ enum ReloadTestSupport {
         /// - Parameter registry: The registry that this watch watches for.
         func makeLive(of registry: SkillsRegistry) async {
             var batches = registry.watchBatchesRead.makeAsyncIterator()
-            await registry.watchStarted()
+            await registry.awaitWatchStart()
             let layers = await registry.watchStates.keys
             for layer in layers {
                 events.sendProof(ofLayerRoot: layer.root)

@@ -407,7 +407,7 @@ struct SkillsRegistryReloadTests {
         let registry = SkillsRegistry(roots: [lateRoot], mode: .open, watch: .service(watch.service))
         #expect(registry.metadata().isEmpty)
         var batches = registry.watchBatchesRead.makeAsyncIterator()
-        await registry.watchStarted()
+        await registry.awaitWatchStart()
 
         try ReloadTestSupport.writeSkillFile(id: "late-arrival", in: lateRoot, descriptionSuffix: "v1")
         watch.events.sendCreation(ofLayerRoot: lateRoot)

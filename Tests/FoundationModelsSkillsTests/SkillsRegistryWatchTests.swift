@@ -145,7 +145,7 @@ struct SkillsRegistryWatchTests {
         var published = fixture.registry.onReload.makeAsyncIterator()
         #expect(fixture.registry.metadata().isEmpty)
 
-        await fixture.registry.watchStarted()
+        await fixture.registry.awaitWatchStart()
         try fixture.makeRoot(withSkill: "late")
         let appeared = try #require(await published.next())
 
@@ -159,7 +159,7 @@ struct SkillsRegistryWatchTests {
         defer { fixture.remove() }
         var published = fixture.registry.onReload.makeAsyncIterator()
 
-        await fixture.registry.watchStarted()
+        await fixture.registry.awaitWatchStart()
         try fixture.makeRoot(withSkill: "first")
         let made = try #require(await published.next())
         try FileManager.default.removeItem(at: fixture.root)
@@ -199,7 +199,7 @@ struct SkillsRegistryWatchTests {
         let failed = SkillsRegistry(roots: roots, mode: .open, watch: .service(refusing.service))
         let live = SkillsRegistry(roots: roots, mode: .open, watch: .service(running.service))
         let unwatched = SkillsRegistry(roots: roots, mode: .open, watch: .none)
-        await failed.watchStarted()
+        await failed.awaitWatchStart()
         await running.makeLive(of: live)
 
         let failures = await failed.watchFailures

@@ -25,7 +25,7 @@ struct GivenWatchTests {
         let registry = SkillsRegistry(
             layers: [DotfolderStack.Layer(source: .project, root: root)], mode: .open,
             watch: .service(watch.service))
-        await registry.watchStarted()
+        await registry.awaitWatchStart()
         for _ in 0..<Self.earlyChangeCount {
             watch.events.sendChange(ofLayerRoot: root, relativePaths: ["early"])
         }
